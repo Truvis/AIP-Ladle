@@ -1,0 +1,286 @@
+"""A thin layer over Starlette. Each address is handled by a plain function that gets a Ctx and returns data.
+
+    @route("/api/pantry", need="user")
+    def pantry(ctx):
+        return {"foods": ctx.all("SELECT ...", ctx.hid)}
+
+The layer takes care of everything the handlers have in common: who is signed in, whether they are allowed,
+opening and closing the database, reading the request, and turning errors into answers.
+"""
+
+import json
+import logging
+import math
+import sqlite3
+
+from starlette.concurrency import run_in_threadpool
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
+
+from . import auth, config, db
+
+log = logging.getLogger("ladle")
+routes: list[Route] = []  # filled by @route, read by main.py
+described: list[dict] = []  # the same routes with what docs/make_api.py needs to describe them
+
+BIGGEST_ID = 2**53  # beyond this, JavaScript can't tell neighbouring numbers apart
+
+
+class Fail(Exception):
+    """Stops a request with a message for the person.
+
+    status: the HTTP status, 400 unless given.
+    extra:  more fields for the answer, such as code="blocked", which the interface acts on.
+    """
+
+    def __init__(self, message, status=400, **extra):
+        super().__init__(message)
+        self.status, self.extra = status, extra
+
+
+# --- reading values that came from outside -------------------------------------------------------
+
+
+def as_id(value):
+    """A row id from a request, or 0 if it isn't one. No row has id 0, so a look-up simply finds nothing."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    return number if 0 < number <= BIGGEST_ID else 0
+
+
+def as_number(value, most=1000):
+    """A positive number up to `most`, or None. Refuses NaN and infinity, which would break the JSON answer."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) and 0 < number <= most else None
+
+
+# --- context -------------------------------------------------------------------------------------
+
+
+class Ctx:
+    """Everything a handler needs to know about one request.
+
+    con       database connection. Saved when the handler returns, undone if it raises.
+    user      the signed-in user's row as a dict, or None
+    settings  the site's settings (see db.DEFAULTS)
+    data      what was sent: a JSON object, or the fields of a form
+    files     uploaded files: {"file": [(name, bytes), ...]}
+    path      values from the address, such as {"id": 3}
+    query     values after "?"
+    cookies   cookies to set with the answer. None removes one.
+    """
+
+    def __init__(self, request, con, user, settings, data, files):
+        self.request, self.con, self.user, self.settings = request, con, user, settings
+        self.data, self.files = data, files
+        self.path = request.path_params if request else {}  # there is no request for work in the background
+        self.query = request.query_params if request else {}
+        self.cookies: dict[str, str | None] = {}
+
+    @property
+    def uid(self):
+        """The signed-in user's id, or None."""
+        return self.user["id"] if self.user else None
+
+    @property
+    def hid(self):
+        """The signed-in user's household id. Only for handlers that need a user."""
+        return self.user["household_id"]
+
+    @property
+    def admin(self):
+        """Whether the signed-in user is an admin."""
+        return bool(self.user and self.user["is_admin"])
+
+    @property
+    def ip(self):
+        """The visitor's address, used to limit password guesses."""
+        forwarded = self.request.headers.get("x-forwarded-for") if config.TRUST_PROXY else None
+        if forwarded:  # the last entry was added by our own proxy; earlier ones could be made up
+            return forwarded.split(",")[-1].strip()
+        return self.request.client.host if self.request.client else "?"
+
+    @property
+    def https(self):
+        """Whether the visitor is using https, so the cookie can insist on it."""
+        forwarded = config.TRUST_PROXY and self.request.headers.get("x-forwarded-proto") == "https"
+        return self.request.url.scheme == "https" or forwarded
+
+    def lock(self):
+        """Take the database's write lock now, instead of at the first change.
+
+        Between reading something and changing it, nobody else can then change it too. Handlers get this by
+        default (see route()); only those marked slow need to call it.
+        """
+        if not self.con.in_transaction:
+            self.con.execute("BEGIN IMMEDIATE")
+
+    def one(self, sql, *args):
+        """The first row of a query as a dict, or None."""
+        row = self.con.execute(sql, args).fetchone()
+        return dict(row) if row else None
+
+    def all(self, sql, *args):
+        """All rows of a query as a list of dicts."""
+        return [dict(row) for row in self.con.execute(sql, args)]
+
+    def text(self, key, limit=300, required=None, default=""):
+        """A piece of text that was sent, trimmed.
+
+        limit:    the most characters to accept
+        required: the message to stop with if it is empty
+        default:  used when the field wasn't sent at all
+        """
+        value = self.data.get(key, default)
+        value = str(value).strip() if isinstance(value, (str, int, float)) else ""
+        if required and not value:
+            raise Fail(required)
+        if len(value) > limit:
+            raise Fail(f"That's too long. The limit is {limit} characters.")
+        return value
+
+    def items(self, key):
+        """A list that was sent. Anything else counts as empty."""
+        value = self.data.get(key)
+        return value if isinstance(value, list) else []
+
+    def ids(self, key, most=500):
+        """A list of row ids that was sent, without the ones that can't be ids."""
+        return [number for number in map(as_id, self.items(key)[:most]) if number]
+
+
+# --- reading a request ---------------------------------------------------------------------------
+
+TOO_LARGE = f"That's too large. The limit is {config.MAX_UPLOAD // 1048576} MB."
+UNREADABLE = "That request couldn't be read."
+
+
+async def _read_json(request):
+    """The JSON object in a request. Stops as soon as it is too large, whatever size it claimed to be."""
+    pieces, size = [], 0
+    async for piece in request.stream():
+        size += len(piece)
+        if size > config.MAX_UPLOAD:
+            raise Fail(TOO_LARGE, 413)
+        pieces.append(piece)
+    raw = b"".join(pieces)
+    if not raw:
+        return {}
+    try:
+        # NUL characters turn up in some pages and cut text short in places, so they are dropped.
+        data = json.loads(raw.replace(b"\\u0000", b""))
+        # Half of an emoji ("\\ud83c") is valid JSON, but can't be stored.
+        json.dumps(data, ensure_ascii=False).encode("utf-8")
+    except (ValueError, RecursionError) as e:
+        raise Fail(UNREADABLE) from e
+    if not isinstance(data, dict):
+        raise Fail(UNREADABLE)
+    return data
+
+
+async def _read_form(request):
+    """The fields and files of an uploaded form, as (data, files)."""
+    if not request.headers.get("content-length"):  # browsers always send it; without it the size is unknown
+        raise Fail(UNREADABLE, 411)
+    data, files = {}, {}
+    async with request.form(max_files=10, max_part_size=config.MAX_UPLOAD) as form:
+        for name, value in form.multi_items():
+            if hasattr(value, "read"):
+                files.setdefault(name, []).append((value.filename, await value.read()))
+            else:
+                data[name] = value
+    return data, files
+
+
+async def _read_request(request):
+    """What was sent, as (data, files). Refuses requests that another website made in someone's name."""
+    # A browser lets another site send a form here with the person's cookie, but not add this header.
+    if request.headers.get("x-ladle") != "1":
+        raise Fail("That request didn't come from the app.", 403)
+    if int(request.headers.get("content-length") or 0) > config.MAX_UPLOAD:
+        raise Fail(TOO_LARGE, 413)
+    if request.headers.get("content-type", "").startswith("multipart/"):
+        return await _read_form(request)
+    return await _read_json(request), {}
+
+
+# --- routes --------------------------------------------------------------------------------------
+
+
+def _set_cookies(ctx, answer):
+    """Put a handler's cookies on its answer. Scripts can't read them, and other sites can't send them."""
+    for name, value in ctx.cookies.items():
+        answer.set_cookie(
+            name,
+            value or "",
+            max_age=auth.SESSION_DAYS * auth.DAY if value else 0,
+            httponly=True,
+            samesite="lax",
+            secure=ctx.https,
+        )
+
+
+def route(path, method="GET", need=None, slow=False):
+    """Connect an address to the function below it.
+
+    path:   for example "/api/recipes/{id:int}"
+    method: GET only reads. Everything else may change something.
+    need:   who may use it. None is anyone, "user" is signed in, "admin" is admins.
+    slow:   for handlers that wait on something else, such as another website. Changes normally hold the
+            database's write lock from start to finish, so two at once can't trip over each other. A slow one
+            would make everybody wait, so it takes the lock itself, once it has what it needs (ctx.lock()).
+
+    The function returns something that can be sent as JSON, nothing (which answers {"ok": true}), or a
+    Starlette Response. To refuse, it raises Fail.
+    """
+
+    def decorate(handler):
+        """Wraps one function and adds its address to `routes`."""
+
+        def work(request, data, files):
+            """Runs in a worker thread, because the database and pictures would hold up other visitors."""
+            with db.session() as con:
+                user = auth.user_for(con, request.cookies.get(auth.COOKIE))
+                if need and not user:
+                    raise Fail("Sign in to do that.", 401)
+                if need == "admin" and not user["is_admin"]:
+                    raise Fail("Only an admin can do that.", 403)
+                ctx = Ctx(request, con, user, db.get_settings(con), data, files)
+                if method != "GET" and not slow:
+                    ctx.lock()
+                result = handler(ctx)
+            answer = result if isinstance(result, Response) else JSONResponse(result or {"ok": True})
+            _set_cookies(ctx, answer)
+            return answer
+
+        async def endpoint(request):
+            """Reads the request, runs the handler, and turns anything that goes wrong into an answer."""
+            try:
+                data, files = await _read_request(request) if method != "GET" else ({}, {})
+                return await run_in_threadpool(work, request, data, files)
+            except Fail as e:
+                return JSONResponse({"error": str(e), **e.extra}, e.status)
+            except OverflowError:  # a number in the address too large for the database: nothing has that id
+                return JSONResponse({"error": "Not found."}, 404)
+            except sqlite3.OperationalError as e:
+                log.exception("%s %s", method, request.url.path)
+                busy = "locked" in str(e)
+                text = (
+                    "The site is busy. Try again in a moment." if busy else "The database couldn't be used."
+                )
+                return JSONResponse({"error": text}, 503)
+            except Exception:
+                log.exception("%s %s", method, request.url.path)
+                text = "Something went wrong on the server. The log has the details."
+                return JSONResponse({"error": text}, 500)
+
+        routes.append(Route(path, endpoint, methods=[method]))
+        described.append({"path": path, "method": method, "need": need, "handler": handler})
+        return handler
+
+    return decorate

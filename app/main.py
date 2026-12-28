@@ -1,0 +1,164 @@
+"""Starts the app: puts the API, the interface files and the hourly upkeep together.
+
+Run with:  uvicorn app.main:app
+"""
+
+import json
+import logging
+import threading
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
+
+# These modules add their addresses to web.routes when they are imported.
+from . import VERSION, batch, db, duplicates, importing, kitchen, manage, recipes, web  # noqa: F401
+
+STATIC = Path(__file__).parent / "static"
+log = logging.getLogger("ladle")
+
+# --- headers -------------------------------------------------------------------------------------
+
+# Tells the browser to load nothing from any other address. So even if some code tried to, it couldn't.
+CONTENT_POLICY = (
+    "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; "
+    "base-uri 'none'; frame-ancestors 'self'; form-action 'self'"
+)
+EXTRA_HEADERS = [
+    (b"content-security-policy", CONTENT_POLICY.encode()),
+    (b"x-content-type-options", b"nosniff"),  # an uploaded file is never run as a script
+    (b"referrer-policy", b"same-origin"),  # other sites don't see which recipe a link was on
+]
+
+
+class Headers:
+    """Adds the headers above to every answer."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        """Called by the server for each request."""
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                message["headers"] += EXTRA_HEADERS
+                if not any(name == b"cache-control" for name, _ in message["headers"]):
+                    # "Ask each time whether it changed", so an update of the app shows up straight away.
+                    message["headers"].append((b"cache-control", b"no-cache"))
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers if scope["type"] == "http" else send)
+
+
+# --- upkeep --------------------------------------------------------------------------------------
+
+HOUR = 3600  # seconds
+
+
+def _upkeep(stop):
+    """Runs beside the app and does the housekeeping every hour until it stops."""
+    while not stop.wait(HOUR):
+        try:
+            manage.housekeeping()
+        except Exception:
+            log.exception("The hourly upkeep failed")  # and try again in an hour
+
+
+@asynccontextmanager
+async def lifespan(app):
+    """Before the first request, and after the last."""
+    db.init()
+    stop = threading.Event()
+    threading.Thread(target=_upkeep, args=(stop,), daemon=True).start()
+    batch.start(stop)
+    yield
+    stop.set()
+
+
+# --- addresses that aren't part of the API -------------------------------------------------------
+
+
+async def health(request):
+    """For Docker, to see whether the app is running."""
+    return JSONResponse({"ok": True, "version": VERSION})
+
+
+async def page(request):
+    """The one HTML file, whatever the address. The interface then draws the right page (js/router.js)."""
+    return FileResponse(STATIC / "index.html")
+
+
+def _interface_files():
+    """Every file the interface is made of, so the service worker can keep a copy for offline use."""
+    kinds = {".js", ".css", ".woff", ".png"}
+    found = sorted(file for file in STATIC.rglob("*") if file.suffix in kinds and file.name != "sw.js")
+    return ["/", *("/static/" + file.relative_to(STATIC).as_posix() for file in found)]
+
+
+async def service_worker(request):
+    """sw.js with the version and file list filled in. A new version makes browsers replace their copy.
+
+    It has to be served from the top of the site: a service worker only looks after addresses below its own.
+    """
+    text = (STATIC / "sw.js").read_text("utf-8")
+    text = text.replace("__VERSION__", VERSION).replace("__FILES__", json.dumps(_interface_files()))
+    return Response(text, media_type="text/javascript")
+
+
+def manifest(request):
+    """What a phone needs to install the site as an app, and to offer it in its Share menu."""
+    with db.session() as con:
+        name = db.get_settings(con)["site_name"]
+    icons = [("192", 192, "any"), ("512", 512, "any"), ("maskable", 512, "maskable")]
+    data = {
+        "name": name,
+        "short_name": name,
+        "start_url": "/",
+        "display": "standalone",
+        "background_color": "#ffffff",
+        "theme_color": "#ffffff",
+        "share_target": {
+            "action": "/import",
+            "method": "GET",
+            "params": {"title": "title", "text": "text", "url": "url"},
+        },
+        "icons": [
+            {
+                "src": f"/static/icons/{file}.png",
+                "sizes": f"{size}x{size}",
+                "type": "image/png",
+                "purpose": use,
+            }
+            for file, size, use in icons
+        ],
+    }
+    return Response(json.dumps(data), media_type="application/manifest+json")
+
+
+async def api_missing(request):
+    """An API address that doesn't exist. Without this it would get the HTML page."""
+    return JSONResponse({"error": "Not found."}, 404)
+
+
+# --- the app -------------------------------------------------------------------------------------
+
+app = Starlette(
+    lifespan=lifespan,
+    middleware=[Middleware(Headers), Middleware(GZipMiddleware, minimum_size=1000)],
+    routes=[
+        # The first match is used, so fixed addresses ("/api/recipes/bulk") go before "/api/recipes/{id}".
+        *sorted(web.routes, key=lambda route: "{" in route.path),
+        Route("/health", health),
+        Route("/sw.js", service_worker),
+        Route("/manifest.webmanifest", manifest),
+        Mount("/static", StaticFiles(directory=STATIC)),
+        Route("/api/{rest:path}", api_missing, methods=["GET", "POST", "PUT", "PATCH", "DELETE"]),
+        Route("/{rest:path}", page),
+    ],
+)

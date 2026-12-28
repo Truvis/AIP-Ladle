@@ -1,0 +1,354 @@
+"""Reads ingredient lines and adds them up for shopping lists.
+
+A line such as "1 ½ cups (360 ml) all-purpose flour, sifted" is split into
+
+    qty       1.5      the amount, or None when there isn't one ("salt to taste")
+    qty_max   None     the upper end of a range ("3-4 cloves" gives 3 and 4)
+    unit      "cup"    one of the standard names in UNIT_WORDS, or "" for things that are simply counted
+    rest      "(360 ml) all-purpose flour, sifted"
+    original  the line as it was written, which is always kept
+
+Which food the rest refers to is worked out separately, in vocab.py.
+"""
+
+import re
+import unicodedata
+
+# How much one of each unit holds (millilitres) or weighs (grams). Only units in the same table can be added up.
+VOL = {
+    "tsp": 4.92892,
+    "tbsp": 14.7868,
+    "fl oz": 29.5735,
+    "cup": 236.588,
+    "pint": 473.176,
+    "quart": 946.353,
+    "gallon": 3785.41,
+    "ml": 1.0,
+    "cl": 10.0,
+    "dl": 100.0,
+    "l": 1000.0,
+}
+WEIGHT = {"g": 1.0, "kg": 1000.0, "oz": 28.3495, "lb": 453.592, "mg": 0.001}
+
+# Every way of writing a unit, by its standard name.
+UNIT_WORDS = {
+    "tsp": "tsp tsps teaspoon teaspoons t. ts",
+    "tbsp": "tbsp tbsps tbs tbl tablespoon tablespoons tblsp",
+    "cup": "cup cups c. c",
+    "fl oz": "fl-oz floz",
+    "pint": "pint pints pt pts",
+    "quart": "quart quarts qt qts",
+    "gallon": "gallon gallons gal",
+    "ml": "ml mls milliliter milliliters millilitre millilitres",
+    "cl": "cl",
+    "dl": "dl deciliter deciliters decilitre",
+    "l": "l liter liters litre litres",
+    "g": "g gr gram grams gramme grammes gms",
+    "kg": "kg kgs kilo kilos kilogram kilograms",
+    "oz": "oz ounce ounces",
+    "lb": "lb lbs pound pounds #",
+    "mg": "mg",
+    "clove": "clove cloves",
+    "can": "can cans tin tins",
+    "jar": "jar jars",
+    "package": "package packages pkg pkgs packet packets pack packs",
+    "bag": "bag bags",
+    "box": "box boxes",
+    "bottle": "bottle bottles",
+    "carton": "carton cartons",
+    "container": "container containers tub tubs",
+    "bunch": "bunch bunches",
+    "handful": "handful handfuls",
+    "sprig": "sprig sprigs",
+    "stalk": "stalk stalks rib ribs",
+    "stick": "stick sticks",
+    "slice": "slice slices",
+    "piece": "piece pieces",
+    "head": "head heads",
+    "ear": "ear ears",
+    "sheet": "sheet sheets",
+    "pinch": "pinch pinches",
+    "dash": "dash dashes",
+    "splash": "splash splashes",
+    "drop": "drop drops",
+    "knob": "knob knobs",
+    "scoop": "scoop scoops",
+    "strip": "strip strips",
+    "fillet": "fillet fillets",
+    "inch": "inch inches",
+}
+UNITS = {word: unit for unit, words in UNIT_WORDS.items() for word in words.split()}
+
+# "Pinch of salt" means one pinch, even without a number.
+IMPLIED_ONE = ("pinch", "dash", "handful", "splash", "knob", "bunch", "drop")
+WORD_NUMBERS = {
+    "a": 1,
+    "an": 1,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "twelve": 12,
+    "dozen": 12,
+    "half": 0.5,
+    "quarter": 0.25,
+    "couple": 2,
+}
+MOST = 1_000_000  # a larger amount is a mistake, and very large ones can't be stored
+
+# --- patterns ------------------------------------------------------------------------------------
+
+# 1 1/2, 1/2, 1.5, 1,5 or .5
+NUMBER = r"(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?|\.\d+)"
+# A number, or a range: "3-4", "1 to 2"
+QTY = re.compile(rf"^\s*({NUMBER})(?:\s*(?:-|–|—|to|or)\s*({NUMBER}))?")
+PACKAGE = r"(cans?|tins?|jars?|packages?|pkgs?|packets?|packs?|bags?|box(?:es)?|bottles?|cartons?|containers?|tubs?)"
+# After the count: "x 400g tins tomatoes", "(14.5 oz) can tomatoes", "14-ounce can tomatoes"
+SIZED_PACKAGE = re.compile(
+    rf"\s*(?:x|×)?\s*\(?\s*({NUMBER})\s*-?\s*(g|kg|ml|l|oz|ounces?|lbs?|pounds?|grams?)\.?\s*\)?\s*{PACKAGE}\b\s*(.*)$",
+    re.I,
+)
+# After "10 1/2 oz": "can condensed soup"
+PACKAGE_NEXT = re.compile(rf"\s*{PACKAGE}\b\s*(.*)$", re.I)
+# After "1 cup": "plus 2 tbsp sugar"
+PLUS_MORE = re.compile(rf"\s*(?:plus|\+|and)\s+({NUMBER})\s+(\w+)\b\s*(.*)$", re.I)
+DOZEN = re.compile(r"\s*dozen\s+(.*)$", re.I)
+GARLIC_CLOVES = re.compile(r"\s*((?:\w+\s+)?garlic)\s+cloves?\b(.*)$", re.I)
+# "two lemons", "half an onion", "a dozen eggs", "a pinch of salt"
+IN_WORDS = re.compile(
+    r"\s*(a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve|half|quarter)\b"
+    r"(?:\s+(dozen|couple))?(\s+(?:a|an|of))?\s+(.*)$",
+    re.I,
+)
+FLUID_OUNCE = re.compile(r"\s*(fl\.?\s*oz\.?|fluid\s+ounces?)\b\.?\s*(.*)$", re.I)
+FIRST_WORD = re.compile(r"\s*([A-Za-z#]+\.?)(?=[\s,/)(]|$)\s*(.*)$")
+
+
+# --- reading a line ------------------------------------------------------------------------------
+
+
+def normalise_fractions(text):
+    """Write every fraction as "1/2" and tidy the spaces, so one pattern can read them all.
+
+    "1½" becomes "1 1/2". So do "1-1/2" and "1 and 1/2", which would otherwise look like a range.
+    """
+    out = []
+    for char in text:
+        # NFKC turns "½" into "1⁄2" with a special slash (U+2044). Only number characters are changed.
+        plain = unicodedata.normalize("NFKC", char) if unicodedata.category(char) == "No" else char
+        if "\u2044" in plain:
+            plain = plain.replace("\u2044", "/")
+            if out and out[-1][-1:].isdigit():
+                plain = " " + plain
+        out.append(plain)
+    text = "".join(out).replace("\u2044", "/")
+    text = re.sub(r"(\d)\s+/\s+(\d)", r"\1/\2", text)
+    # Not after a slash: "1/2-3/4 cup" really is a range.
+    text = re.sub(r"(?<![/\d.,])(\d+)(?:\s+and\s+|\s*-\s*)(\d+/\d+)", r"\1 \2", text)
+    return re.sub(r"[\s\u00a0\u2009]+", " ", text).strip()
+
+
+def to_number(text):
+    """ "1 1/2" to 1.5. None if it isn't a sensible amount."""
+    text = text.strip()
+    try:
+        if " " in text:
+            whole, fraction = text.split()
+            value = int(whole) + to_number(fraction)
+        elif "/" in text:
+            top, bottom = text.split("/")
+            value = int(top) / int(bottom)
+        elif re.fullmatch(r"\d{1,3},\d{3}", text):  # "1,000"
+            value = float(text.replace(",", ""))
+        else:
+            value = float(text.replace(",", "."))  # "1,5" as written in much of Europe
+    except (ValueError, TypeError, ZeroDivisionError, OverflowError):
+        return None
+    return value if value <= MOST else None
+
+
+def _take_unit(text):
+    """Split off a unit at the start: "cups flour" gives ("cup", "flour"). The unit is "" if there is none."""
+    m = FLUID_OUNCE.match(text)
+    if m:
+        return "fl oz", m.group(2)
+    m = FIRST_WORD.match(text)
+    if not m:
+        return "", text.strip()
+    word, after = m.groups()
+    if word.rstrip(".") == "T":  # a capital T is a tablespoon, a small t a teaspoon
+        return "tbsp", after
+    unit = UNITS.get(word.lower()) or UNITS.get(word.lower().rstrip("."))
+    if not unit or (unit == "clove" and not after):  # "2 cloves" with nothing after it is the spice
+        return "", text.strip()
+    return unit, after
+
+
+def _after_number(qty, qty_max, text, number_text):
+    """Read what follows a number. Returns (qty, qty_max, unit, rest)."""
+    m = SIZED_PACKAGE.match(text)
+    if m:  # "2 (14.5 oz) cans tomatoes" is two cans. The size stays in the text.
+        size, size_unit, package, food = m.groups()
+        return qty, qty_max, UNITS[package.lower()], f"({size} {size_unit}) {food}"
+
+    unit, rest = _take_unit(re.sub(r"^\s*-\s*(?=[a-z])", "", text))  # "2-inch piece"
+    m = PACKAGE_NEXT.match(rest)
+    if m and unit in ("oz", "g", "ml", "lb", "kg", "l"):  # "10 1/2 oz can soup" is one can
+        return 1.0, None, UNITS[m.group(1).lower()], f"({number_text} {unit}) {m.group(2)}"
+    m = PLUS_MORE.match(rest)
+    if m and unit in VOL and UNITS.get(m.group(2).lower()) in VOL:  # "1 cup plus 2 tbsp"
+        more = (to_number(m.group(1)) or 0) * VOL[UNITS[m.group(2).lower()]]
+        return round(qty + more / VOL[unit], 4), None, unit, m.group(3)
+    m = DOZEN.match(rest)
+    if m and not unit:
+        return qty * 12, qty_max * 12 if qty_max else None, "", m.group(1)
+    m = GARLIC_CLOVES.match(rest)
+    if m and not unit:  # "3 garlic cloves" and "3 cloves garlic" have to add up
+        return qty, qty_max, "clove", m.group(1) + m.group(2)
+    return qty, qty_max, unit, rest
+
+
+def _amount_in_words(text):
+    """Read "two lemons", "half an onion" or "pinch of salt". Returns (qty, unit, rest)."""
+    m = IN_WORDS.match(text)
+    if m:
+        number, group, joiner, after = m.groups()
+        number = number.lower()
+        qty = float(WORD_NUMBERS[number] * WORD_NUMBERS.get((group or "").lower(), 1))
+        unit, rest = _take_unit(after)
+        # "A few leaves" and "half-ripe" aren't amounts, so "a" and "half" need a unit or a joining word.
+        if unit or group or joiner or number not in ("a", "an", "half", "quarter"):
+            return qty, unit, rest
+        return None, "", text
+    unit, rest = _take_unit(text)
+    if unit in IMPLIED_ONE:
+        return 1.0, unit, rest
+    return None, "", text
+
+
+def parse(line):
+    """Split one ingredient line. See the top of this file for what comes back."""
+    original = re.sub(r"\s+", " ", str(line)).strip(" \t-•*▢☐□·")
+    text = normalise_fractions(original)
+    qty, qty_max, unit, rest = None, None, "", text
+    m = QTY.match(text)
+    first = to_number(m.group(1)) if m else None
+    if first is not None:
+        last = to_number(m.group(2)) if m.group(2) else None
+        qty, qty_max, unit, rest = _after_number(first, last, text[m.end() :], m.group(1))
+    elif not m:
+        qty, unit, rest = _amount_in_words(text)
+    rest = re.sub(r"^\s*of\s+", "", rest).strip()
+    if qty_max is not None and qty_max <= qty:  # "4-3 eggs" isn't a range
+        qty_max = None
+    return {"original": original, "qty": qty, "qty_max": qty_max, "unit": unit, "rest": rest or original}
+
+
+def is_heading(line):
+    """The heading in "For the sauce:" or "# Sauce", which starts a group. None for an ordinary line."""
+    text = line.strip()
+    if text.startswith("#") and not re.match(r"#\s*\d", text):  # "# 2 can" is a size
+        return text.lstrip("# ").rstrip(": ")
+    if text.endswith(":") and len(text) < 70 and not re.match(r"[\d½¼¾⅓⅔]", text):
+        return text.rstrip(": ")
+    return None
+
+
+def parse_block(lines, vocab):
+    """Read a whole list of ingredients.
+
+    lines: text, or {"section": ..., "text": ...} from an import. Heading lines start a new group.
+    vocab: the Vocab that says which standard food each line is.
+
+    Returns one dict per ingredient: everything from parse(), plus section, name, and food_id, food and tag,
+    which are None when the food isn't in the dictionary.
+    """
+    out, section = [], ""
+    for line in lines:
+        if isinstance(line, dict):
+            section = str(line.get("section", section) or "")
+            line = line.get("text") or line.get("original") or ""
+        line = str(line or "")
+        if not line.strip():
+            continue
+        heading = is_heading(line)
+        if heading is not None:
+            section = heading
+            continue
+        item = parse(line)
+        if not item["original"]:  # just a dash or bullet
+            continue
+        food = vocab.food_for(item["rest"], item["unit"])
+        item.update(
+            section=section,
+            food_id=food["id"] if food else None,
+            food=food["name"] if food else None,
+            tag=food["tag"] if food else None,
+            name=food["name"] if food else vocab.clean_name(item["rest"]),
+        )
+        out.append(item)
+    return out
+
+
+# --- adding up -----------------------------------------------------------------------------------
+
+
+def _dimension(unit):
+    """What a unit measures. Amounts can only be added within the same one."""
+    if unit in VOL:
+        return "volume"
+    if unit in WEIGHT:
+        return "weight"
+    return "count:" + unit  # two cans and three bunches don't add up
+
+
+def add_amounts(amounts, qty, unit):
+    """Add an amount to a list of {"qty", "unit"}, changing the list.
+
+    Cups and tablespoons are added together. Cups and grams are kept side by side, because turning one into
+    the other would need to know how heavy the food is.
+    """
+    if qty is None:
+        return amounts
+    for amount in amounts:
+        if _dimension(amount["unit"]) != _dimension(unit):
+            continue
+        if amount["unit"] == unit:
+            amount["qty"] += qty
+        else:
+            size = VOL if unit in VOL else WEIGHT
+            # Keep the larger of the two units, so 1 tbsp + 1/4 cup stays readable.
+            larger = max(amount["unit"], unit, key=size.__getitem__)
+            total = amount["qty"] * size[amount["unit"]] + qty * size[unit]
+            amount["qty"], amount["unit"] = total / size[larger], larger
+        return amounts
+    amounts.append({"qty": qty, "unit": unit})
+    return amounts
+
+
+def tidy(amounts):
+    """Move each amount to a sensible unit: 16 tbsp becomes 1 cup, 0.06 cup 1 tbsp, 1500 g 1.5 kg."""
+    out = []
+    for amount in amounts:
+        qty, unit = amount["qty"], amount["unit"]
+        if unit in ("tsp", "tbsp", "cup"):
+            teaspoons = qty * {"tsp": 1, "tbsp": 3, "cup": 48}[unit]
+            # Just under the limits, because converted amounts carry small rounding errors.
+            if teaspoons >= 11.99:
+                qty, unit = teaspoons / 48, "cup"
+            elif teaspoons >= 2.99:
+                qty, unit = teaspoons / 3, "tbsp"
+            else:
+                qty, unit = teaspoons, "tsp"
+        elif unit in ("g", "ml") and qty >= 1000:
+            qty, unit = qty / 1000, {"g": "kg", "ml": "l"}[unit]
+        elif unit == "oz" and qty >= 16:
+            qty, unit = qty / 16, "lb"
+        out.append({"qty": round(qty, 3), "unit": unit})
+    return out

@@ -1,0 +1,55 @@
+# What the name of a dish says about it. "tags: words". Words are matched whole, in the singular, in a recipe's title.
+# Every tag has to be in tag_seed.txt. The first matching line for each kind of tag wins, so specific words go first.
+# These are suggestions for when a site doesn't label a recipe itself. They are never used for diets or allergies.
+
+## course
+sauce: salad dressing, vinaigrette, marinade, dry rub, pesto, chutney, gravy, aioli, tzatziki, hummus, guacamole, salsa, dip, barbecue sauce, bbq sauce, hot sauce, caramel sauce, cranberry sauce, jam, marmalade, syrup, frosting, icing, seasoning mix, spice mix
+salad: salad, slaw, coleslaw, tabbouleh, panzanella
+soup: soup, stew, chowder, bisque, chili, chilli, gumbo, pho, ramen, minestrone, gazpacho, pozole, borscht, goulash, laksa, consomme, broth, tom kha, tom yum, tom kha gai, hot pot, egg drop
+drink: smoothie, cocktail, margarita, mojito, lemonade, latte, milkshake, punch, sangria, hot chocolate, iced tea, eggnog, martini, juice, spritz, mocktail
+breakfast: pancake, waffle, omelette, omelet, frittata, french toast, granola, oatmeal, overnight oat, porridge, breakfast burrito, breakfast casserole, breakfast, scrambled egg, egg benedict, shakshuka, hash, crepe, scone, breakfast sandwich, quiche, avocado toast, baked oat, egg muffin, bagel sandwich
+dessert: cake, cookie, brownie, pie, tart, cheesecake, cupcake, pudding, ice cream, sorbet, tiramisu, mousse, fudge, cobbler, crumble, crisp, truffle, macaron, macaroon, blondie, panna cotta, flan, churro, baklava, doughnut, donut, trifle, gelato, eclair, meringue, pavlova, buckle, custard, shortcake, creme brulee, whoopie, candy, brittle, bar cookie, lemon bar, rice krispies treat, cannoli
+baking: bread, muffin, biscuit, bagel, focaccia, roll, bun, naan, pretzel, loaf cake, cornbread, croissant, challah, brioche, sourdough, baguette, pita, flatbread
+sandwich: sandwich, burger, cheeseburger, sub, hoagie, panini, wrap, grilled cheese, slider, blt, sloppy joe, gyro, banh mi, quesadilla, hot dog, melt, po boy, reuben, french dip
+appetizer: bruschetta, deviled egg, stuffed mushroom, crostini, spring roll, egg roll, samosa, nacho, spinach artichoke, jalapeno popper, cheese ball, charcuterie, meatball appetizer, dumpling, potsticker, wonton, empanada, arancini, ceviche, chicken wing, buffalo wing, hot wing
+side dish: mashed potato, roasted potato, roast potato, french fry, potato wedge, rice pilaf, cauliflower rice, roasted vegetable, roasted broccoli, roasted cauliflower, roasted carrot, roasted brussels sprout, green bean casserole, scalloped potato, potato gratin, au gratin, creamed spinach, stuffing, baked bean, corn on the cob, elote, garlic bread, cilantro lime rice, spanish rice, mexican rice, fried plantain, sauteed green bean, glazed carrot, refried bean, polenta, sweet potato casserole, baked potato, candied yam
+main dish: taco, burrito, enchilada, fajita, lasagna, lasagne, spaghetti, pasta, alfredo, carbonara, bolognese, casserole, curry, stir fry, meatloaf, meatball, pot roast, roast chicken, steak, pork chop, pizza, risotto, paella, fried rice, pad thai, lo mein, noodle, biryani, kebab, shepherd pie, cottage pie, pot pie, mac and cheese, macaroni and cheese, ratatouille, schnitzel, jambalaya, stroganoff, tikka masala, butter chicken, teriyaki, general tso, orange chicken, sheet pan, skillet, salmon, tilapia, cod, shrimp scampi, short rib, brisket, pulled pork, carnitas, rib, tamale, gnocchi, ravioli, bibimbap, bulgogi, chicken parmesan, chicken parmigiana, marsala, piccata, cacciatore, moussaka, tagine, adobo, dal, daal, chana masala, burrito bowl, rice bowl, poke bowl, roast beef, turkey breast, leg of lamb, lamb chop, katsu, kung pao, mapo tofu, ziti, wellington, fish and chip, pierogi, stuffed pepper, stuffed shell, tinga, barbacoa, birria, eggplant parmesan, eggplant parmigiana, crab cake, fish cake, salmon patty, souvlaki, shawarma, falafel, kofta, tortellini, orzo, cutlet, tenderloin
+
+## cuisine
+mexican: taco, burrito, enchilada, fajita, quesadilla, salsa, guacamole, carnitas, tamale, pozole, elote, tinga, barbacoa, birria, mole, al pastor, chilaquiles, huevos rancheros, tostada, carne asada, churro, tex mex, nacho, mexican, salsa verde
+italian: lasagna, lasagne, carbonara, bolognese, risotto, bruschetta, tiramisu, pesto, gnocchi, minestrone, focaccia, panna cotta, caprese, parmigiana, chicken parmesan, eggplant parmesan, piccata, marsala, cacciatore, osso buco, alfredo, cacio e pepe, arrabbiata, puttanesca, aglio e olio, ravioli, panzanella, cannoli, arancini, tortellini, ziti, scampi, italian, orecchiette, calzone, stromboli
+indian: tikka masala, butter chicken, biryani, dal, daal, chana masala, naan, samosa, korma, vindaloo, saag, palak paneer, paneer, tandoori, raita, rogan josh, aloo gobi, masala, indian, dosa, chole
+chinese: kung pao, lo mein, chow mein, general tso, orange chicken, fried rice, mapo tofu, wonton, egg roll, sweet and sour, char siu, hot and sour soup, egg drop soup, potsticker, dan dan, beef and broccoli, mongolian beef, chinese, congee, scallion pancake
+japanese: teriyaki, sushi, ramen, miso, tempura, katsu, udon, soba, okonomiyaki, yakitori, gyoza, donburi, onigiri, yakisoba, japanese, oyakodon, gyudon
+korean: bulgogi, bibimbap, kimchi, japchae, tteokbokki, korean, gochujang, kimbap, galbi
+thai: pad thai, tom yum, tom kha, massaman, panang, larb, thai, pad see ew, pad kra pao, satay
+vietnamese: pho, banh mi, vietnamese, bun cha, nuoc cham, summer roll
+greek: moussaka, souvlaki, gyro, tzatziki, spanakopita, greek, pastitsio, avgolemono
+spanish: paella, gazpacho, tortilla espanola, patatas bravas, spanish, romesco, tapas
+french: ratatouille, coq au vin, bourguignon, crepe, quiche, nicoise, bouillabaisse, creme brulee, cassoulet, croque monsieur, gratin, souffle, french onion, french, au poivre, galette
+middle eastern: shawarma, falafel, hummus, tabbouleh, shakshuka, kofta, baba ganoush, fattoush, baklava, labneh, middle eastern, muhammara
+cajun: gumbo, jambalaya, etouffee, cajun, po boy, blackened, creole, beignet
+caribbean: jerk chicken, jerk, caribbean, cuban, ropa vieja, jamaican
+moroccan: tagine, harira, moroccan, chermoula
+german: schnitzel, spaetzle, sauerbraten, german, rouladen
+british: shepherd pie, cottage pie, bangers, yorkshire pudding, fish and chip, scotch egg, sticky toffee, trifle, english, irish, cornish pasty, toad in the hole, full english, wellington
+american: cheeseburger, mac and cheese, macaroni and cheese, meatloaf, pot pie, sloppy joe, cornbread, buffalo, philly cheesesteak, tater tot casserole, southern, biscuit and gravy, corn dog, clam chowder, lobster roll, cobb, thanksgiving
+
+## method
+slow cooker: slow cooker, crockpot, crock pot
+pressure cooker: instant pot, pressure cooker, instapot
+air fryer: air fryer, air fried
+grilled: grilled, bbq, barbecue, barbecued, charred
+one-pot: one pot, one pan, sheet pan, skillet, traybake, dutch oven
+stir-fry: stir fry, stir fried, fried rice, lo mein, chow mein
+no-bake: no bake, no churn, no cook, icebox
+smoked: smoked brisket, smoked pork, smoked chicken, smoked turkey, smoked rib
+roasted: roast, roasted
+make-ahead: overnight, make ahead, meal prep, freezer
+
+## occasion
+thanksgiving: thanksgiving, turkey stuffing, cranberry sauce, sweet potato casserole, green bean casserole
+christmas: christmas, gingerbread, eggnog, yule log, fruitcake
+halloween: halloween, spooky
+easter: easter, hot cross bun
+kid-friendly: kid, toddler, lunchbox

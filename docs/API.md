@@ -1,0 +1,505 @@
+# API
+
+Everything the interface does goes through these addresses, so a script or another app can do the same.
+This page is made from the code by `docs/make_api.py`.
+
+- Send and receive JSON. Files are sent as a form.
+- Every request that isn't a GET needs the header `X-Ladle: 1`. Another website can't add that, which is what stops
+  one from acting in your name.
+- Sign in with `POST /api/login`, and keep the cookie it sets.
+- A refusal has a fitting status and `{"error": "a sentence you can show"}`. Something that changes data and has nothing
+  to report answers `{"ok": true}`.
+
+```sh
+curl -c jar -H 'X-Ladle: 1' -H 'Content-Type: application/json' -d '{"username":"ana","password":"..."}' http://localhost:8080/api/login
+curl -b jar 'http://localhost:8080/api/recipes?with=chicken&with=cilantro&max_min=45'
+```
+
+## Accounts, settings, names and backups
+
+### GET /api/boot
+
+For: anyone
+
+The first thing the interface asks for: what this site is like, and who is signed in.
+
+### POST /api/setup
+
+For: anyone
+
+Create the first account, which becomes the admin. Only works while there are none.
+
+### POST /api/register
+
+For: anyone
+
+Create an account for yourself, if the site allows it.
+
+### POST /api/login
+
+For: anyone
+
+Sign in with a username and password.
+
+### POST /api/logout
+
+For: anyone
+
+Sign this browser out.
+
+### PATCH /api/me
+
+For: signed in
+
+Change your own name, preferences or password. A new password signs out your other devices.
+
+### GET /api/users
+
+For: admins
+
+Everyone with an account, and the households.
+
+### POST /api/users
+
+For: admins
+
+Create an account for someone: {"username", "name", "password", "admin", "household_id"}.
+
+### PATCH /api/users/{id:int}
+
+For: admins
+
+Change someone's account: "admin", "active", "household_id" or "password". Send only what changes.
+
+### DELETE /api/users/{id:int}
+
+For: admins
+
+Delete an account. Private recipes and lists go with it; recipes others can see move to this admin.
+
+### POST /api/households
+
+For: admins
+
+Make a household. People are put in it with user_edit().
+
+### GET /api/settings
+
+For: admins
+
+The site's settings. The AI key is never sent, only whether there is one.
+
+### PUT /api/settings
+
+For: admins
+
+Change settings (see db.DEFAULTS). Send only what changes. Ones set in the environment are skipped.
+
+### POST /api/settings/ai-test
+
+For: admins
+
+Try out AI settings before saving them. Returns the models the service offers.
+
+### GET /api/tags
+
+For: anyone
+
+The tags in use, with the number of recipes this visitor can see for each. ?all=1 includes unused ones.
+
+### GET /api/suggest
+
+For: anyone
+
+Names to suggest while someone types. Looks through every spelling, but answers with standard names.
+
+```text
+?for=tag          tags
+?for=ingredient   tags and foods, for searching
+?for=food         foods only
+
+Names that start with what was typed come first, then those with a word that does. If there are none, it
+suggests names that look similar, for typing mistakes.
+```
+
+### POST /api/tags/check
+
+For: signed in
+
+What a typed tag will become, before it is saved. See Vocab.tag_for() for "why".
+
+### GET /api/names
+
+For: admins
+
+The whole dictionary, and the ingredients in recipes that it doesn't know yet.
+
+### POST /api/names/food
+
+For: admins
+
+Add a food, or change the one with "id": {"name", "aisle", "tag", "aliases": [other spellings]}.
+
+```text
+Every recipe is updated. If "aliases" is sent, it replaces all the spellings the food had.
+```
+
+### POST /api/names/alias
+
+For: admins
+
+Teach another way of writing a food: {"text": "gochugaru", "food": "red pepper flakes"}.
+
+### DELETE /api/names/food/{id:int}
+
+For: admins
+
+Remove a food. Its ingredients become "not recognized", and keep the text they were written with.
+
+### POST /api/names/tag
+
+For: admins
+
+Add a tag, or change the one with "id": {"name", "kind"}, or {"merge_into": "another tag"}.
+
+```text
+Saving a tag also approves it, if a member made it. The old word always keeps leading to the tag.
+```
+
+### DELETE /api/names/tag/{id:int}
+
+For: admins
+
+Remove a tag from everything.
+
+### GET /api/backup
+
+For: admins
+
+Make a backup now and download it.
+
+## Recipes and pictures
+
+### GET /api/recipes/{id:int}
+
+For: anyone
+
+One recipe.
+
+### GET /api/shared/{token}
+
+For: anyone
+
+One recipe, opened with its secret link. Works for anyone, even when the recipe is private.
+
+### GET /api/recipes
+
+For: anyone
+
+The recipe list, filtered and sorted. Everything after "?" is optional:
+
+```text
+q                        words to look for
+with, without            ingredients to require or avoid. Can be repeated.
+tag                      tags to require. Can be repeated.
+max_min                  the longest total time in minutes
+favorites, mine, never_made   "1" to show only those (signed in)
+collection               a collection's id
+have, pantry             "what can I make?": foods at hand, and "1" to include the pantry
+sort                     one of SORTS, or "random" with a seed
+limit, offset            which part of the list
+
+Returns the number of matches, this part of the list, and the standard names of the ingredients asked for.
+```
+
+### POST /api/recipes
+
+For: signed in
+
+Add a recipe. See write() for what to send.
+
+### PUT /api/recipes/{id:int}
+
+For: signed in
+
+Replace a recipe. See write() for what to send.
+
+### DELETE /api/recipes/{id:int}
+
+For: signed in
+
+Delete a recipe.
+
+### POST /api/recipes/{id:int}/copy
+
+For: signed in
+
+Make your own private copy of a recipe, pictures included, to change as you like.
+
+### POST /api/recipes/bulk
+
+For: signed in
+
+Change several recipes at once: {"ids": [...]} with "tag", "visibility" or "delete": true.
+
+```text
+If one of them can't be changed by this person, none are.
+```
+
+### POST /api/recipes/{id:int}/favorite
+
+For: signed in
+
+Add to your favorites with {"on": true}, or take off with false.
+
+### POST /api/recipes/{id:int}/review
+
+For: signed in
+
+Set your rating (1 to 5) and comment. Sending neither removes them.
+
+### POST /api/recipes/{id:int}/share
+
+For: signed in
+
+Switch a recipe's secret link on or off. Switching it on again makes a new one; the old stays dead.
+
+### GET /api/export
+
+For: signed in
+
+All the recipes you added, as one JSON file.
+
+### POST /api/images
+
+For: signed in
+
+Upload pictures as form files named "file". Returns their ids, to send along when saving a recipe.
+
+### GET /img/{id}/{size}
+
+For: anyone
+
+A picture file. Follows the same rules as the recipe it belongs to.
+
+```text
+One that isn't on a recipe yet is only shown to the person who uploaded it. One on a recipe with a share
+link is shown to anyone who knows its id, which is random and only appears on that recipe's page.
+```
+
+## Importing
+
+### POST /api/import
+
+For: signed in
+
+Read a recipe without saving it. Send one of:
+
+```text
+url    a link to open
+html   a page's source, as sent by the bookmark button (with its url, if known)
+text   anything pasted
+
+"force_ai": true has AI read it even if the ordinary readers managed. "one_picture": true copies only the main
+photo, for adding many recipes at once. Returns what preview() makes.
+```
+
+### POST /api/import/photo
+
+For: signed in
+
+Read a photo of a recipe, sent as a form file named "file". "force_ai" has AI look at the photo.
+
+### POST /api/import/file
+
+For: signed in
+
+Read a file. A web page gives one recipe to check. JSON with schema.org recipes is saved straight away, because it can hold hundreds; that includes the file made by "Download my recipes". Recipes that are here already are skipped, unless "anyway" is sent.
+
+### POST /api/parse
+
+For: signed in
+
+For the editor, while typing: which standard food and tag each ingredient line was recognized as.
+
+## Adding many links
+
+### GET /api/import/batch
+
+For: signed in
+
+Your links and what became of them, with a count for each state.
+
+### POST /api/import/batch
+
+For: signed in
+
+Add links: {"urls": [...]}. Ones that are waiting already aren't added twice.
+
+### POST /api/import/batch/retry
+
+For: signed in
+
+Try links again: {"ids": [...]}. With "anyway": true, one that looks like a recipe you have is added too.
+
+### DELETE /api/import/batch
+
+For: signed in
+
+Clear the list. Links that are still waiting are dropped too; recipes that were added stay.
+
+## Duplicates
+
+### POST /api/duplicates/check
+
+For: signed in
+
+Whether a recipe that is about to be saved is already here: {"title", "ingredients": [lines], "source_url"}.
+
+### GET /api/duplicates
+
+For: signed in
+
+Recipes in the whole library that look like the same one, in groups.
+
+### POST /api/duplicates/different
+
+For: signed in
+
+Say that recipes in a group aren't the same, so they aren't shown again: {"ids": [...]}.
+
+## Calendar, shopping, pantry and collections
+
+### GET /api/plan
+
+For: signed in
+
+The household's calendar, ?from=2026-12-01&to=2026-12-31.
+
+### POST /api/plan
+
+For: signed in
+
+Add to the calendar: {"entries": [{"day", "meal", "recipe_id" or "title", "servings", "note", "made"}]}.
+
+### PATCH /api/plan/{id:int}
+
+For: signed in
+
+Change an entry. Send only what changes: day, meal, note, servings or made.
+
+### DELETE /api/plan/{id:int}
+
+For: signed in
+
+Take an entry off the calendar.
+
+### POST /api/plan/feed
+
+For: signed in
+
+Switch the household's calendar address on or off. Switching it on always makes a new one.
+
+### GET /calendar/{token}.ics
+
+For: anyone
+
+The calendar in iCalendar form, which phones and computers can subscribe to. The address is the secret.
+
+### POST /api/lists/preview
+
+For: signed in
+
+What would have to be bought for some recipes, without saving anything. See combine().
+
+### GET /api/lists
+
+For: signed in
+
+The household's lists, newest first, each with how much is on it and how much is checked off.
+
+### POST /api/lists
+
+For: signed in
+
+Make a list {"name", "private", "items"}, or add items to an existing one {"list_id", "items"}.
+
+### GET /api/lists/{id:int}
+
+For: signed in
+
+One list with its items. With ?version=12, answers {"unchanged": true} if that is still the latest.
+
+### PATCH /api/lists/{id:int}
+
+For: signed in
+
+Change a list: "name", "private" (owner only), "clear_checked": true or "uncheck_all": true.
+
+### DELETE /api/lists/{id:int}
+
+For: signed in
+
+Delete a list and everything on it.
+
+### POST /api/lists/{id:int}/items
+
+For: signed in
+
+Add what was typed by hand, one thing on each line: {"text": "2 lb chicken thighs"}.
+
+### PATCH /api/lists/{id:int}/items/{item:int}
+
+For: signed in
+
+Check an item on or off with "checked", or replace it with "text", typed as in item_add().
+
+### DELETE /api/lists/{id:int}/items/{item:int}
+
+For: signed in
+
+Take one item off a list.
+
+### GET /api/pantry
+
+For: signed in
+
+The foods this household always has.
+
+### POST /api/pantry
+
+For: signed in
+
+Add foods by name, {"add": "olive oil, rice"}, or take one off by id, {"remove": 12}.
+
+```text
+Only foods in the dictionary can be added. Returns the names that were added and those not recognized.
+```
+
+### GET /api/collections
+
+For: anyone
+
+Your own collections and everyone's public ones, with a count and up to three pictures of each.
+
+```text
+Counts and pictures only cover recipes this visitor may see.
+```
+
+### POST /api/collections
+
+For: signed in
+
+Make a collection: {"name", "description", "visibility", "add": [recipe ids]}.
+
+### PATCH /api/collections/{id:int}
+
+For: signed in
+
+Change your collection: name, description or visibility, and recipe ids to "add" or "remove".
+
+### DELETE /api/collections/{id:int}
+
+For: signed in
+
+Delete a collection: your own, or a public one for an admin. The recipes in it stay.

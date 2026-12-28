@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- The only HTML file. js/app.js draws every page into it. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111613" media="(prefers-color-scheme: dark)" />
+    <title>Ladle</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/static/icons/192.png" />
+    <link rel="apple-touch-icon" href="/static/icons/180.png" />
+    <link rel="preload" href="/static/fonts/dmsans.woff" as="font" type="font/woff" crossorigin />
+    <link rel="stylesheet" href="/static/app.css" />
+    <script src="/static/js/theme.js"></script>
+    <script type="module" src="/static/js/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header id="side"></header>
+    <header id="top"></header>
+    <main id="main" tabindex="-1"></main>
+    <div id="selection"></div>
+    <div id="timers" aria-live="polite"></div>
+    <nav id="tabs" aria-label="Main"></nav>
+    <div id="toasts" role="status" aria-live="polite"></div>
+    <noscript>This site needs JavaScript switched on.</noscript>
+  </body>
+</html>

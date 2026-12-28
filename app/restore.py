@@ -1,0 +1,15 @@
+"""Puts a backup back. Stop the app first, then run:
+
+python -m app.restore /data/backups/ladle-2026-01-31.zip
+"""
+
+import sys
+from pathlib import Path
+
+from . import manage
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit(__doc__)
+    manage.restore_backup(Path(sys.argv[1]))
+    print("Restored. Start the app again.")

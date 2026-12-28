@@ -1,0 +1,721 @@
+/** Settings: your own (every member), and the site, people and standard names (admins). */
+import { VISIBILITIES } from '../actions.js'
+import { api, forgetPerson, loadSession, setTheme, state } from '../api.js'
+import { fill, h, icon } from '../dom.js'
+import { capital, plural } from '../format.js'
+import { reload } from '../router.js'
+import {
+  checkbox,
+  confirmAction,
+  copyText,
+  dialog,
+  field,
+  guard,
+  segmented,
+  select,
+  suggestBox,
+  toast,
+  toggle,
+} from '../widgets.js'
+import { bookmarkHelp } from './import.js'
+
+/** Draws the title and tabs that all four pages share. */
+function layout(root, current, ...sections) {
+  const tabs = [['/settings', 'You']]
+  if (state.user.admin)
+    tabs.push(['/settings/site', 'Site and AI'], ['/settings/people', 'People'], ['/settings/names', 'Standard names'])
+  const waiting = state.site.to_review
+  const tab = ([address, label]) =>
+    h(
+      'a',
+      { href: address, 'aria-current': address === current && 'page' },
+      label,
+      address === '/settings/names' && waiting > 0 && h('span.count', String(waiting)),
+    )
+  root.classList.add('settings')
+  fill(
+    root,
+    h('div.page-head', h('h1', 'Settings')),
+    tabs.length > 1 && h('nav.tabs', { 'aria-label': 'Settings' }, tabs.map(tab)),
+    sections,
+  )
+}
+
+/** A block with a heading on the left and controls on the right. */
+const section = (title, help, ...content) =>
+  h('section.setting', h('div', h('h2', title), help && h('p.help', help)), h('div.stack', content))
+
+/** A label above a control that isn't a plain input. */
+const labelled = (label, control, help) => h('div.field', h('span.label', label), control, help && h('span.help', help))
+
+/* --------------------------------------------------------------------- you */
+
+/** /settings */
+export default async function yourSettingsPage(root) {
+  const user = state.user
+  const setPreference = (name) =>
+    guard(async (value) => {
+      await api('/api/me', 'PATCH', { prefs: { [name]: value } })
+      user.prefs[name] = value
+      if (name === 'theme') setTheme(value)
+      toast('Saved')
+    })
+
+  const name = h('input', { value: user.name })
+  const saveName = guard(async (event) => {
+    event.preventDefault()
+    await api('/api/me', 'PATCH', { name: name.value })
+    await loadSession()
+    toast('Saved')
+  })
+
+  const oldPassword = h('input', { type: 'password', autocomplete: 'current-password' })
+  const newPassword = h('input', { type: 'password', autocomplete: 'new-password', minlength: 8 })
+  const savePassword = guard(async (event) => {
+    event.preventDefault()
+    await api('/api/me', 'PATCH', { password: oldPassword.value, new_password: newPassword.value })
+    oldPassword.value = newPassword.value = ''
+    toast('Password changed. Other devices were signed out.')
+  })
+
+  const signOut = guard(async () => {
+    await api('/api/logout', 'POST')
+    forgetPerson()
+    location.href = '/'
+  })
+
+  const feed = h('div.stack')
+  function drawFeed() {
+    const address = `${location.origin}/calendar/${state.site.feed}.ics`
+    const turn = (on) =>
+      guard(async () => {
+        const answer = await api('/api/plan/feed', 'POST', { on })
+        state.site.feed = answer.token
+        drawFeed()
+      })
+    fill(
+      feed,
+      state.site.feed
+        ? [
+            h('input', { readonly: true, value: address, 'aria-label': 'Calendar address' }),
+            h(
+              'div.row',
+              h('button.btn', { type: 'button', onclick: () => copyText(address) }, icon('copy'), 'Copy address'),
+              h('button.btn.danger', { type: 'button', onclick: turn(false) }, 'Switch off'),
+            ),
+          ]
+        : h(
+            'div',
+            h('button.btn', { type: 'button', onclick: turn(true) }, icon('calendar'), 'Create calendar address'),
+          ),
+    )
+  }
+  drawFeed()
+
+  const themes = [
+    ['auto', 'Match device'],
+    ['light', 'Light'],
+    ['dark', 'Dark'],
+  ]
+  const systems = [
+    ['original', 'As written'],
+    ['us', 'US'],
+    ['metric', 'Metric'],
+  ]
+  layout(
+    root,
+    '/settings',
+    section(
+      'Account',
+      `Signed in as ${user.username}.`,
+      h('form.row.end', { onsubmit: saveName }, h('div.grow', field('Your name', name)), h('button.btn', 'Save')),
+      h('div', h('button.btn', { type: 'button', onclick: signOut }, 'Sign out')),
+    ),
+    section(
+      'Preferences',
+      null,
+      labelled('Colors', segmented(themes, user.prefs.theme || 'auto', setPreference('theme'), 'Colors')),
+      labelled('Amounts', segmented(systems, user.prefs.units || 'original', setPreference('units'), 'Amounts')),
+      labelled(
+        'New recipes can be seen by',
+        segmented(
+          VISIBILITIES,
+          user.prefs.visibility || 'public',
+          setPreference('visibility'),
+          'New recipes can be seen by',
+        ),
+        'You can still choose for each recipe.',
+      ),
+    ),
+    section(
+      'Tidy up',
+      'Finds recipes that are there more than once.',
+      h('div', h('a.btn', { href: '/duplicates' }, icon('copy'), 'Look for duplicates')),
+    ),
+    section('Save from any site', null, bookmarkHelp()),
+    section(
+      'Meals in your calendar app',
+      'Your phone or computer’s calendar can show planned meals. Anyone with the address can see them.',
+      feed,
+    ),
+    section(
+      'Your recipes as a file',
+      'All the recipes you added, in the standard format other recipe apps can read. Pictures are not included.',
+      h('div', h('a.btn', { href: '/api/export', download: '' }, icon('download'), 'Download my recipes')),
+    ),
+    section(
+      'Change password',
+      null,
+      h(
+        'form.stack',
+        { onsubmit: savePassword },
+        h('input', { type: 'text', autocomplete: 'username', value: user.username, hidden: true }), // so password managers know whose it is
+        field('Current password', oldPassword),
+        field('New password', newPassword, 'At least 8 characters.'),
+        h('div', h('button.btn', 'Change password')),
+      ),
+    ),
+  )
+}
+
+/* ------------------------------------------------------------- site and AI */
+
+/** What each kind of AI needs, and what the form should suggest. */
+const PROVIDERS = {
+  ollama: { label: 'Local (Ollama)', address: 'http://ollama:11434', model: 'gemma3:4b' },
+  openai: { label: 'OpenAI or compatible', address: 'https://api.openai.com/v1', model: 'Pick one from the list' },
+  anthropic: { label: 'Claude', address: 'https://api.anthropic.com', model: 'claude-haiku-5-5' },
+}
+
+/** /settings/site */
+export async function siteSettingsPage(root) {
+  const { settings, locked } = await api('/api/settings')
+  const save = guard(async (values) => {
+    await api('/api/settings', 'PUT', values)
+    await loadSession()
+    toast('Saved')
+    reload()
+  })
+  /** A switch that saves at once. It doesn't redraw the page, so AI details being typed below aren't lost. */
+  const setting = (key, title, help) => {
+    const row = toggle(title, help, settings[key], async (on) => {
+      try {
+        await api('/api/settings', 'PUT', { [key]: on })
+        await loadSession()
+        toast('Saved')
+      } catch (error) {
+        row.querySelector('input').checked = !on // it wasn't saved, so put the switch back
+        toast(error.message)
+      }
+    })
+    return row
+  }
+  const name = h('input', { value: settings.site_name, disabled: locked.includes('site_name') })
+
+  /* AI */
+
+  let provider = settings.ai_provider
+  const models = h('datalist', { id: 'ai-models' })
+  const address = h('input', { value: settings.ai_url, disabled: locked.includes('ai_url') })
+  const model = h('input', { value: settings.ai_model, list: 'ai-models', disabled: locked.includes('ai_model') })
+  const key = h('input', {
+    type: 'password',
+    autocomplete: 'off',
+    placeholder: settings.ai_key_set ? 'Saved. Type to replace it.' : '',
+    disabled: locked.includes('ai_key'),
+  })
+  const aiValues = () => ({
+    ai_provider: provider,
+    ai_url: address.value.trim(),
+    ai_model: model.value.trim(),
+    ...(key.value && { ai_key: key.value.trim() }), // left out when empty, so saving doesn't erase the stored key
+  })
+  const testConnection = guard(async (event) => {
+    const button = event.currentTarget
+    button.disabled = true
+    try {
+      const answer = await api('/api/settings/ai-test', 'POST', aiValues())
+      fill(
+        models,
+        answer.models.map((value) => h('option', { value })),
+      )
+      if (!model.value && answer.models.length === 1) model.value = answer.models[0]
+      toast(
+        answer.models.length
+          ? `Connected. ${plural(answer.models.length, 'model')} available.`
+          : 'Connected, but no models are installed yet.',
+      )
+    } finally {
+      button.disabled = false
+    }
+  })
+
+  const aiForm = h('div.stack')
+  function drawAi() {
+    const chosen = PROVIDERS[provider]
+    address.placeholder = chosen?.address || ''
+    model.placeholder = chosen?.model || ''
+    const privacy =
+      provider === 'ollama'
+        ? 'Runs on your own hardware. Nothing leaves your network.'
+        : 'The text or photo of a recipe is sent to the address below when AI reads it. Nothing else is sent.'
+    fill(
+      aiForm,
+      chosen && [
+        h('p.note', privacy),
+        field('Address', address, 'Leave empty for the usual one.'),
+        provider !== 'ollama' && field('API key', key, 'Kept on this server and never shown again.'),
+        field('Model', model, 'Check the connection to see what is available.'),
+        models,
+      ],
+      h(
+        'div.row',
+        chosen && h('button.btn', { type: 'button', onclick: testConnection }, 'Check connection'),
+        h('button.btn.main', { type: 'button', onclick: () => save(aiValues()) }, 'Save AI settings'),
+      ),
+    )
+  }
+  drawAi()
+  const chooseProvider = (value) => {
+    provider = value
+    if (!locked.includes('ai_url')) address.value = '' // an address or model for one service is wrong for another
+    if (!locked.includes('ai_model')) model.value = ''
+    drawAi()
+  }
+  const providers = [['off', 'Off'], ...Object.entries(PROVIDERS).map(([value, { label }]) => [value, label])]
+
+  layout(
+    root,
+    '/settings/site',
+    section(
+      'Site',
+      null,
+      h(
+        'form.row.end',
+        { onsubmit: (event) => (event.preventDefault(), save({ site_name: name.value })) },
+        h('div.grow', field('Site name', name)),
+        h('button.btn', 'Save'),
+      ),
+    ),
+    section(
+      'Access',
+      null,
+      setting('public_browsing', 'Anyone can read public recipes', 'No sign-in needed. They can only look.'),
+      setting('open_registration', 'Anyone can create an account', 'If this is off, you add people yourself.'),
+      setting(
+        'members_create_tags',
+        'Members can create new tags',
+        'New ones are marked for you to check under Standard names.',
+      ),
+    ),
+    section(
+      'AI help with imports',
+      'Optional. Most recipe sites import without it.',
+      locked.some((name) => name.startsWith('ai')) &&
+        h('p.note', 'Some of these are set in the server’s environment and can only be changed there.'),
+      locked.includes('ai_provider') ? null : segmented(providers, provider, chooseProvider, 'AI'),
+      aiForm,
+      provider !== 'off' &&
+        setting(
+          'ai_auto',
+          'Use AI when a page has no readable recipe',
+          'If this is off, AI only runs when someone presses the AI button.',
+        ),
+    ),
+    section(
+      'Backup',
+      'Every recipe, picture and account is backed up each night to the data folder. You can also take one now.',
+      h('div', h('a.btn', { href: '/api/backup', download: '' }, icon('download'), 'Download a backup')),
+      h('p.help', `Version ${state.site.version}`),
+    ),
+  )
+}
+
+/* ------------------------------------------------------------------ people */
+
+/** /settings/people */
+export async function peoplePage(root) {
+  const { users, households } = await api('/api/users')
+  const homes = households.map((home) => [home.id, home.name])
+
+  const addPerson = guard(async () => {
+    const username = h('input', { autocapitalize: 'none', autocomplete: 'off' })
+    const name = h('input', { autocomplete: 'off' })
+    const password = h('input', { type: 'text', autocomplete: 'off' })
+    const home = select(homes, homes[0][0])
+    let admin = false
+    const done = await dialog(
+      'Add a person',
+      () => [
+        field('User name', username, 'What they type to sign in.'),
+        field('Name', name),
+        field('Password', password, 'At least 8 characters. They can change it later.'),
+        homes.length > 1 && field('Household', home),
+        checkbox('Admin', false, (on) => (admin = on)),
+      ],
+      (close) => {
+        const save = guard(async () => {
+          const values = {
+            username: username.value,
+            name: name.value,
+            password: password.value,
+            admin,
+            household_id: Number(home.value),
+          }
+          await api('/api/users', 'POST', values)
+          close(true)
+        })
+        return h('button.btn.main', { type: 'button', onclick: save }, 'Add person')
+      },
+    )
+    if (done) reload()
+  })
+
+  /** Saves one change. The page is redrawn even if it fails, so a refused switch goes back to where it was. */
+  const change = guard(async (user, values) => {
+    try {
+      await api(`/api/users/${user.id}`, 'PATCH', values)
+    } finally {
+      reload()
+    }
+  })
+  const setPassword = guard(async (user) => {
+    const password = h('input', { autocomplete: 'off' })
+    const done = await dialog(
+      `New password for ${user.name}`,
+      () => field('Password', password, 'At least 8 characters. They will be signed out everywhere.'),
+      (close) => {
+        const save = guard(
+          async () => (await api(`/api/users/${user.id}`, 'PATCH', { password: password.value }), close(true)),
+        )
+        return h('button.btn.main', { type: 'button', onclick: save }, 'Set password')
+      },
+    )
+    if (done) toast('Password set')
+  })
+  const deletePerson = guard(async (user) => {
+    const text = 'Their private recipes are deleted. Recipes others can see move to you.'
+    if (!(await confirmAction(`Delete ${user.name}'s account?`, text, 'Delete account'))) return
+    await api(`/api/users/${user.id}`, 'DELETE')
+    reload()
+  })
+  const addHousehold = guard(async () => {
+    const name = h('input')
+    const done = await dialog(
+      'New household',
+      () => field('Name', name),
+      (close) =>
+        h(
+          'button.btn.main',
+          {
+            type: 'button',
+            onclick: guard(async () => (await api('/api/households', 'POST', { name: name.value }), close(true))),
+          },
+          'Create household',
+        ),
+    )
+    if (done) reload()
+  })
+
+  const box = (label, on, onchange) =>
+    h('input', {
+      type: 'checkbox',
+      checked: Boolean(on),
+      'aria-label': label,
+      onchange: (event) => onchange(event.target.checked),
+    })
+  const row = (user) =>
+    h(
+      'tr',
+      h('td', h('b', user.name), h('div.help', user.username)),
+      h('td', String(user.recipes)),
+      h(
+        'td',
+        select(homes, user.household_id, (value) => change(user, { household_id: Number(value) }), {
+          'aria-label': `Household for ${user.name}`,
+        }),
+      ),
+      h(
+        'td',
+        box(`${user.name} is an admin`, user.admin, (on) => change(user, { admin: on })),
+      ),
+      h(
+        'td',
+        box(`${user.name} can sign in`, user.active, (on) => change(user, { active: on })),
+      ),
+      h(
+        'td.row.nowrap',
+        h('button.link', { type: 'button', onclick: () => setPassword(user) }, 'Set password'),
+        user.id !== state.user.id &&
+          h('button.link.bad', { type: 'button', onclick: () => deletePerson(user) }, 'Delete'),
+      ),
+    )
+
+  layout(
+    root,
+    '/settings/people',
+    h(
+      'section.stack',
+      h(
+        'div.row.between',
+        h('h2', 'People'),
+        h('button.btn.main', { type: 'button', onclick: addPerson }, icon('plus'), 'Add a person'),
+      ),
+      table(['Name', 'Recipes', 'Household', 'Admin', 'Can sign in', ''], users.map(row)),
+    ),
+    section(
+      'Households',
+      'People in the same household share the calendar, shopping lists and pantry.',
+      h(
+        'div',
+        households.map((home) =>
+          h('div.line', h('b.grow', home.name), h('span.soft', plural(home.people, 'person', 'people'))),
+        ),
+      ),
+      h('div', h('button.btn', { type: 'button', onclick: addHousehold }, 'New household')),
+    ),
+  )
+}
+
+const table = (headings, rows) =>
+  h(
+    'div.table',
+    h(
+      'table',
+      h(
+        'thead',
+        h(
+          'tr',
+          headings.map((heading) => h('th', heading)),
+        ),
+      ),
+      h('tbody', rows),
+    ),
+  )
+
+/* ---------------------------------------------------------- standard names */
+
+const TAG_KINDS = ['course', 'cuisine', 'diet', 'method', 'occasion', 'ingredient', 'other'].map((kind) => [
+  kind,
+  capital(kind),
+])
+const MOST_ROWS = 150 // more than this is slow to draw, and nobody scrolls that far without searching
+
+/** Said under a table that was cut off, so nobody thinks the rest is missing. */
+const cutOff = (count) =>
+  count > MOST_ROWS && h('p.soft', `The first ${MOST_ROWS} of ${count}. Search to find the others.`)
+
+/** The tab and search on the names page. Kept outside it, so working through a list isn't interrupted by saving. */
+const namesView = { tab: '', search: '' }
+
+/** /settings/names: the dictionary behind tags, search and shopping lists. */
+export async function namesPage(root) {
+  const { foods, tags, unknown, aisles } = await api('/api/names')
+  let view = namesView.tab || (state.site.to_review ? 'tags' : 'foods')
+  let search = namesView.search
+  const list = h('div')
+
+  const finished = guard(async (message) => {
+    toast(message)
+    await loadSession() // the number of tags waiting may have changed
+    reload()
+  })
+
+  const editFood = guard(async (food = { name: '', aisle: 'Produce', tag: '', aliases: [] }) => {
+    const name = h('input', { value: food.name })
+    const aisle = select(
+      [...new Set([...aisles, 'Other'])].map((value) => [value, value]),
+      food.aisle,
+    )
+    const tag = h('input', { value: food.tag || '', list: 'all-tags' })
+    const aliases = h('textarea', { value: food.aliases.join('\n') })
+    const message = await dialog(
+      food.id ? capital(food.name) : 'Add a food',
+      () => [
+        h(
+          'datalist',
+          { id: 'all-tags' },
+          tags.map((item) => h('option', { value: item.name })),
+        ),
+        field('Standard name', name),
+        h('div.fields', field('Aisle', aisle), field('Tag', tag, 'Empty means no tag.')),
+        field(
+          'Also written as',
+          aliases,
+          'One on each line. Plurals and words such as organic, fresh or chopped are handled already.',
+        ),
+      ],
+      (close) => {
+        const remove = guard(async () => (await api(`/api/names/food/${food.id}`, 'DELETE'), close('Removed')))
+        const save = guard(async () => {
+          const spellings = aliases.value.split('\n').filter((line) => line.trim())
+          await api('/api/names/food', 'POST', {
+            id: food.id,
+            name: name.value,
+            aisle: aisle.value,
+            tag: tag.value,
+            aliases: spellings,
+          })
+          close('Saved. All recipes were updated.')
+        })
+        return [
+          food.id && h('button.btn.danger', { type: 'button', onclick: remove }, 'Remove'),
+          h('button.btn.main', { type: 'button', onclick: save }, 'Save'),
+        ]
+      },
+    )
+    if (message) finished(message)
+  })
+
+  const editTag = guard(async (tag = { name: '', kind: 'other', aliases: [] }) => {
+    const name = h('input', { value: tag.name })
+    const kind = select(TAG_KINDS, tag.kind)
+    let mergeInto = ''
+    const others = tags.filter((other) => other.id !== tag.id).map((other) => [other.name, other.name])
+    const message = await dialog(
+      tag.id ? capital(tag.name) : 'Add a tag',
+      () => [
+        h('div.fields', field('Standard name', name), field('Kind', kind)),
+        tag.id &&
+          labelled(
+            'Or merge it into another tag',
+            select([['', 'Keep it separate'], ...others], '', (value) => (mergeInto = value), {
+              'aria-label': 'Merge into',
+            }),
+            `“${tag.name}” will then always become the other tag.`,
+          ),
+        tag.aliases.length > 0 && h('p.help', `Also written as: ${tag.aliases.join(', ')}`),
+      ],
+      (close) => {
+        const remove = guard(async () => (await api(`/api/names/tag/${tag.id}`, 'DELETE'), close('Removed')))
+        const save = guard(async () => {
+          const values = mergeInto
+            ? { id: tag.id, merge_into: mergeInto }
+            : { id: tag.id, name: name.value, kind: kind.value }
+          await api('/api/names/tag', 'POST', values)
+          close(mergeInto ? 'Merged' : 'Saved')
+        })
+        return [
+          tag.id && h('button.btn.danger', { type: 'button', onclick: remove }, 'Remove'),
+          h('button.btn.main', { type: 'button', onclick: save }, 'Save'),
+        ]
+      },
+    )
+    if (message) finished(message)
+  })
+
+  /** For an ingredient the dictionary doesn't know: say what it is the same as, or add it as something new. */
+  const explain = guard(async (item) => {
+    const message = await dialog(
+      `What is “${item.name}”?`,
+      (close) => [
+        h('p.help', `Seen as “${item.example}”`),
+        suggestBox({
+          placeholder: 'It’s the same as…',
+          kind: 'food',
+          free: false,
+          onpick: guard(async (food) => {
+            await api('/api/names/alias', 'POST', { text: item.name, food })
+            close(`“${item.name}” now means ${food}.`)
+          }),
+        }),
+        h('div.room-for-list'),
+      ],
+      (close) => {
+        const addNew = () => (close(), editFood({ name: item.name, aisle: 'Produce', tag: item.name, aliases: [] }))
+        return h('button.btn', { type: 'button', onclick: addNew }, 'Add it as a new food')
+      },
+    )
+    if (message) finished(message)
+  })
+
+  function draw() {
+    const matches = (item) =>
+      !search || [item.name, item.tag, ...(item.aliases || [])].some((text) => text?.toLowerCase().includes(search))
+    const changeButton = (run) => h('td', h('button.link', { type: 'button', onclick: run }, 'Change'))
+    if (view === 'unknown') {
+      const row = (item) =>
+        h(
+          'tr',
+          h('td', h('b', item.name), h('div.help', item.example)),
+          h('td', String(item.uses)),
+          h('td', h('button.link', { type: 'button', onclick: () => explain(item) }, 'Set')),
+        )
+      fill(
+        list,
+        unknown.length
+          ? table(['Ingredient', 'Recipes', ''], unknown.filter(matches).map(row))
+          : h('p.soft', 'Every ingredient is recognized.'),
+      )
+    } else if (view === 'tags') {
+      const row = (tag) =>
+        h(
+          'tr',
+          h('td', h('b', tag.name), ' ', tag.needs_review && h('span.chip.warn', 'New, please check')),
+          h('td', tag.kind),
+          h('td', String(tag.uses)),
+          changeButton(() => editTag(tag)),
+        )
+      const newestFirst = tags.filter(matches).sort((a, b) => b.needs_review - a.needs_review)
+      fill(
+        list,
+        table(['Tag', 'Kind', 'Recipes', ''], newestFirst.slice(0, MOST_ROWS).map(row)),
+        cutOff(newestFirst.length),
+      )
+    } else {
+      const spellings = (food) => {
+        const more = food.aliases.length > 5 ? ` and ${food.aliases.length - 5} more` : ''
+        return food.aliases.length > 0 && h('div.help', food.aliases.slice(0, 5).join(', '), more)
+      }
+      const row = (food) =>
+        h(
+          'tr',
+          h('td', h('b', food.name), spellings(food)),
+          h('td', food.tag || h('span.soft', 'none')),
+          h('td', food.aisle),
+          changeButton(() => editFood(food)),
+        )
+      const found = foods.filter(matches)
+      fill(list, table(['Food', 'Tag', 'Aisle', ''], found.slice(0, MOST_ROWS).map(row)), cutOff(found.length))
+    }
+  }
+  draw()
+  const forget = () => {
+    if (location.pathname !== '/settings/names') Object.assign(namesView, { tab: '', search: '' })
+  }
+
+  const views = [
+    ['foods', 'Foods'],
+    ['tags', 'Tags'],
+    ['unknown', `Not recognized (${unknown.length})`],
+  ]
+  layout(
+    root,
+    '/settings/names',
+    h(
+      'section.stack',
+      h(
+        'p.soft.measure',
+        'However a recipe spells something, it is stored under one name here. “Organic cilantro” and “coriander leaves” both become cilantro, and any cut of chicken is tagged chicken.',
+      ),
+      h(
+        'div.row.between',
+        segmented(views, view, (value) => ((view = namesView.tab = value), draw()), 'Show'),
+        h(
+          'div.row',
+          h('button.btn', { type: 'button', onclick: () => editFood() }, 'Add a food'),
+          h('button.btn', { type: 'button', onclick: () => editTag() }, 'Add a tag'),
+        ),
+      ),
+      h('input', {
+        type: 'search',
+        placeholder: 'Find a name or spelling',
+        'aria-label': 'Find a name or spelling',
+        value: search,
+        oninput: (event) => ((search = namesView.search = event.target.value.trim().toLowerCase()), draw()),
+      }),
+      list,
+    ),
+  )
+  return forget
+}

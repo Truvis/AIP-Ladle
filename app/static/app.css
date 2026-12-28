@@ -1,0 +1,2617 @@
+/*
+ * Ladle's look.
+ *
+ * Principles
+ *   - The food photos carry the color. Everything around them is white, ink and one green.
+ *   - Space and alignment separate things, not boxes. A thin line is used where space isn't enough.
+ *   - Green means "you can act on this" or "this is on".
+ *
+ * Contents
+ *   1. Design values        5. Buttons and inputs      9. Cooking view
+ *   2. Base                 6. Dialogs and panels     10. Forms: editor, import, sign-in
+ *   3. Layout helpers       7. Recipe list            11. Calendar
+ *   4. Menus                8. Recipe page            12. Shopping, collections, settings
+ *                                                     13. Small screens   14. Printing
+ */
+
+/* ------------------------------------------------------------ 1. Design values */
+
+@font-face {
+  font-family: 'DM Sans';
+  src: url(fonts/dmsans.woff) format('woff');
+  font-weight: 100 1000;
+  font-display: swap;
+}
+/* DM Sans has no ⅓, ⅔ or ⅛, so all cooking fractions come from Source Sans 3 to match each other. */
+@font-face {
+  font-family: 'DM Sans';
+  src: url(fonts/fractions.woff) format('woff');
+  font-weight: 200 900;
+  font-display: swap;
+  unicode-range: U+00BC-00BE, U+2150-215E;
+}
+
+:root {
+  --ground: #ffffff;
+  --mist: #f4f6f3; /* side menu, inputs, quiet buttons */
+  --mist-2: #e9ede8; /* the same, pressed or hovered */
+  --line: #e3e8e1;
+  --ink: #18211b;
+  --stone: #5b675f; /* secondary text */
+  --green: #1b7a43; /* cilantro */
+  --green-dark: #14602f;
+  --on-green: #ffffff;
+  --leaf: #e6f3ea; /* pale green behind things that are on */
+  --amber: #9a6200; /* stars and warnings */
+  --amber-pale: #fdf1d8;
+  --red: #b3261e;
+  --red-pale: #fcebe9;
+
+  --radius: 10px; /* controls */
+  --radius-photo: 16px;
+  --shadow: 0 1px 2px rgb(24 33 27 / 0.06), 0 12px 32px rgb(24 33 27 / 0.14); /* only for things that float */
+  --side: 232px; /* width of the side menu */
+  color-scheme: light;
+}
+
+/* The same values for dark mode, used when chosen in Settings or when the device asks for it. */
+[data-theme='dark'] {
+  --ground: #111613;
+  --mist: #1a211d;
+  --mist-2: #252e28;
+  --line: #2a332d;
+  --ink: #edf2ee;
+  --stone: #a0aea4;
+  --green: #5bc98a;
+  --green-dark: #7bdaa3;
+  --on-green: #0b1a11;
+  --leaf: #1b3225;
+  --amber: #e5b04a;
+  --amber-pale: #35290f;
+  --red: #ff9b90;
+  --red-pale: #3b1c1a;
+  --shadow: 0 0 0 1px #2a332d, 0 16px 40px rgb(0 0 0 / 0.55);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme='auto'] {
+    --ground: #111613;
+    --mist: #1a211d;
+    --mist-2: #252e28;
+    --line: #2a332d;
+    --ink: #edf2ee;
+    --stone: #a0aea4;
+    --green: #5bc98a;
+    --green-dark: #7bdaa3;
+    --on-green: #0b1a11;
+    --leaf: #1b3225;
+    --amber: #e5b04a;
+    --amber-pale: #35290f;
+    --red: #ff9b90;
+    --red-pale: #3b1c1a;
+    --shadow: 0 0 0 1px #2a332d, 0 16px 40px rgb(0 0 0 / 0.55);
+    color-scheme: dark;
+  }
+}
+
+/* --------------------------------------------------------------------- 2. Base */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-block: 80px;
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--ground);
+  color: var(--ink);
+  font:
+    400 1rem/1.5 'DM Sans',
+    system-ui,
+    sans-serif;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
+  letter-spacing: -0.025em;
+}
+h2 {
+  font-size: 1.3rem;
+}
+h3 {
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+}
+p,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+b {
+  font-weight: 600;
+}
+a {
+  color: var(--green);
+  text-underline-offset: 3px;
+}
+img {
+  display: block;
+  max-width: 100%;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+[hidden] {
+  display: none !important;
+}
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+main:focus {
+  outline: none;
+}
+.icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.icon.solid {
+  fill: currentColor;
+}
+/* Hidden from view but read out by screen readers. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip {
+  position: absolute;
+  left: -999px;
+  z-index: 99;
+  padding: 8px 14px;
+  background: var(--ground);
+}
+.skip:focus {
+  left: 8px;
+  top: 8px;
+}
+
+/* ----------------------------------------------------------- 3. Layout helpers */
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.row.between {
+  justify-content: space-between;
+}
+.row.end {
+  align-items: flex-end;
+}
+.nowrap {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr); /* lets long words shrink instead of pushing the page wider */
+  gap: 16px;
+  align-content: start;
+}
+.stack.tight {
+  gap: 8px;
+}
+.stack.loose {
+  gap: 32px;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.wrap {
+  overflow-wrap: anywhere;
+}
+.center {
+  margin-top: 40px;
+  text-align: center;
+}
+.soft {
+  color: var(--stone);
+}
+.small,
+.help {
+  font-size: 0.9rem;
+}
+.help {
+  color: var(--stone);
+  font-weight: 400;
+}
+.measure {
+  max-width: 68ch;
+}
+.pre {
+  white-space: pre-wrap;
+}
+.bad {
+  color: var(--red);
+}
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 28px;
+}
+/* A row in a list: text on the left, a value or control on the right. */
+.line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  text-align: left;
+}
+.line .amount {
+  white-space: nowrap;
+}
+.note {
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--mist);
+}
+.note.warn {
+  background: var(--amber-pale);
+}
+.note.bad {
+  background: var(--red-pale);
+}
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 72px 20px;
+  text-align: center;
+}
+.empty > .icon {
+  width: 44px;
+  height: 44px;
+  color: var(--green);
+  stroke-width: 1.25;
+}
+.empty p {
+  max-width: 44ch;
+  color: var(--stone);
+}
+.empty .row {
+  justify-content: center;
+  margin-top: 8px;
+}
+
+/* -------------------------------------------------------------------- 4. Menus */
+
+/* Wide screens: a side menu that stays put. */
+#side {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: var(--side);
+  padding: 22px 14px 16px;
+  background: var(--mist);
+  overflow-y: auto;
+}
+#side a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+#side nav {
+  display: grid;
+  gap: 2px;
+}
+#side nav a:hover,
+#side .account:hover {
+  background: var(--mist-2);
+}
+#side nav a[aria-current],
+#side .account[aria-current] {
+  background: var(--leaf);
+  color: var(--green);
+  font-weight: 600;
+}
+.brand {
+  color: var(--ink);
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  text-decoration: none;
+}
+.brand .icon {
+  width: 1.6rem;
+  height: 1.6rem;
+  color: var(--green);
+  stroke-width: 2;
+}
+#side .brand {
+  margin-bottom: 14px;
+  font-weight: 700;
+}
+#side .add {
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  background: var(--green);
+  color: var(--on-green);
+  font-weight: 600;
+}
+#side .add:hover {
+  background: var(--green-dark);
+}
+.account {
+  margin-top: auto;
+}
+.initial {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--green);
+  color: var(--on-green);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+main {
+  margin-left: var(--side);
+}
+.page {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 32px 40px 120px;
+}
+.page.narrow {
+  max-width: 820px;
+}
+#top,
+#tabs {
+  display: none;
+}
+.no-menu #side {
+  display: none;
+}
+.no-menu main {
+  margin-left: 0;
+}
+/* A thin moving line while a slow page loads. */
+.loading::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--green), transparent) 0 0 / 40% 100% no-repeat;
+  animation: loading 1s linear infinite;
+}
+@keyframes loading {
+  from {
+    background-position: -60% 0;
+  }
+  to {
+    background-position: 160% 0;
+  }
+}
+
+/* ------------------------------------------------------- 5. Buttons and inputs */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--mist);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.12s;
+}
+.btn:hover {
+  background: var(--mist-2);
+}
+.btn.main {
+  background: var(--green);
+  color: var(--on-green);
+}
+.btn.main:hover {
+  background: var(--green-dark);
+}
+.btn.quiet {
+  background: none;
+}
+.btn.quiet:hover {
+  background: var(--mist);
+}
+.btn.danger {
+  color: var(--red);
+}
+.btn.danger:hover {
+  background: var(--red-pale);
+}
+.btn.square {
+  width: 42px;
+  padding: 0;
+}
+.btn.small {
+  width: 32px;
+  min-height: 32px;
+}
+.btn.slim {
+  min-height: 38px;
+  padding: 0 12px;
+  font-weight: 500;
+}
+.btn.on {
+  background: var(--leaf);
+  color: var(--green);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.link {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--green);
+  font-weight: 600;
+  text-align: left;
+}
+.link:hover {
+  text-decoration: underline;
+}
+.link.bad {
+  color: var(--red);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.label {
+  font-weight: 600;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+input:not([type='checkbox'], [type='file']),
+select,
+textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background-color: var(--mist);
+}
+input:not([type='checkbox']):focus,
+select:focus,
+textarea:focus {
+  border-color: var(--green);
+  background-color: var(--ground);
+  outline: 3px solid var(--leaf);
+  outline-offset: 0;
+}
+input:disabled {
+  color: var(--stone);
+}
+textarea {
+  min-height: 110px;
+  resize: vertical;
+  field-sizing: content; /* grows with its text where the browser supports it */
+}
+textarea.short {
+  min-height: 72px;
+}
+textarea.tall {
+  min-height: 260px;
+}
+::placeholder {
+  color: var(--stone);
+  opacity: 0.8;
+}
+/* Our own arrow, so drop-downs look the same in every browser. Drawn with two gradients: no image needed. */
+select {
+  appearance: none;
+  padding-right: 36px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(-45deg, transparent 50%, currentColor 50%);
+  background-position:
+    right 19px center,
+    right 14px center;
+  background-repeat: no-repeat;
+  background-size: 5px 5px;
+  cursor: pointer;
+}
+select.slim {
+  width: auto;
+  min-height: 38px;
+  padding-block: 6px;
+  background-color: transparent;
+  font-weight: 500;
+  text-align-last: right;
+}
+input[type='checkbox'] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--green);
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  cursor: pointer;
+}
+
+/* On/off switch */
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  cursor: pointer;
+}
+.toggle .help {
+  display: block;
+}
+input.switch {
+  appearance: none;
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--stone);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+input.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ground);
+  transition: translate 0.15s;
+}
+input.switch:checked {
+  background: var(--green);
+}
+input.switch:checked::after {
+  translate: 18px 0;
+}
+
+.segmented {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 3px;
+  border-radius: var(--radius);
+  background: var(--mist);
+  overflow-x: auto;
+  justify-self: start;
+}
+.segmented button {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--stone);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.segmented button[aria-pressed='true'] {
+  background: var(--ground);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(24 33 27 / 0.16);
+}
+[data-theme='dark'] .segmented button[aria-pressed='true'] {
+  background: var(--mist-2);
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius);
+  background: var(--mist);
+}
+.stepper button {
+  width: 40px;
+  height: 38px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--green);
+  font-size: 1.25rem;
+}
+.stepper button:hover {
+  background: var(--mist-2);
+}
+.stepper input:not([type='checkbox']) {
+  width: 3em;
+  min-height: 38px;
+  padding: 0;
+  background: none;
+  font-weight: 600;
+  text-align: center;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mist);
+  color: var(--ink);
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+span.chip {
+  background: var(--leaf);
+  color: var(--green);
+}
+span.chip.plain {
+  background: var(--mist);
+  color: var(--ink);
+}
+span.chip.no {
+  background: var(--red-pale);
+  color: var(--red);
+}
+span.chip.warn {
+  background: var(--amber-pale);
+  color: var(--amber);
+}
+a.chip:hover,
+button.chip:hover {
+  background: var(--mist-2);
+}
+button.chip[aria-pressed='true'] {
+  background: var(--green);
+  color: var(--on-green);
+}
+.chip button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-right: -8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+.chip button:hover {
+  background: rgb(128 128 128 / 0.2);
+}
+.chip .icon {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+/* Text box with suggestions */
+.suggest {
+  position: relative;
+}
+.suggest ul {
+  position: absolute;
+  inset: calc(100% + 4px) 0 auto;
+  z-index: 30;
+  max-height: 260px;
+  padding: 5px;
+  border-radius: var(--radius);
+  background: var(--ground);
+  box-shadow: var(--shadow);
+  overflow: auto;
+}
+.suggest li {
+  padding: 8px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.suggest li:hover,
+.suggest li[aria-selected='true'] {
+  background: var(--leaf);
+}
+/* Keeps space free under a suggestion box in a dialog, which would otherwise cut the list off. */
+.room-for-list {
+  min-height: 170px;
+}
+
+/* ------------------------------------------------------- 6. Dialogs and panels */
+
+dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(86dvh, 800px);
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: var(--ground);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+dialog.wide {
+  width: min(680px, calc(100vw - 32px));
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: rise 0.16s ease-out;
+}
+dialog::backdrop {
+  background: rgb(12 18 14 / 0.45);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 16px 8px 24px;
+}
+dialog > .body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-content: start;
+  padding: 8px 24px 24px;
+  overflow: auto;
+}
+dialog > footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 24px calc(18px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+/* In dialogs, inputs need to stand out from the white background as they do on pages. */
+.line.plan {
+  display: grid;
+  grid-template-columns: 1fr 160px 130px;
+}
+
+.popover {
+  position: relative;
+}
+.popover > .panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 25;
+  width: max-content;
+  min-width: 220px;
+  max-width: min(340px, calc(100vw - 32px));
+  max-height: 70dvh;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--ground);
+  box-shadow: var(--shadow);
+  overflow: auto;
+}
+.popover > .panel.to-left {
+  right: 0;
+  left: auto;
+}
+.popover > .panel.upwards {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.popover > .panel:has(> .menu) {
+  padding: 6px;
+}
+.popover > .panel:has(.suggest) {
+  width: 300px;
+  overflow: visible;
+}
+.popover > .btn > .icon:last-child:not(:first-child) {
+  width: 1rem;
+  height: 1rem;
+  margin-right: -3px;
+}
+.menu {
+  display: grid;
+}
+.menu > * {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+}
+.menu > :hover {
+  background: var(--mist);
+}
+.menu > .danger {
+  color: var(--red);
+}
+.menu > [aria-pressed='true'] {
+  color: var(--green);
+  font-weight: 600;
+}
+
+#toasts {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  z-index: 90;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: min(460px, 92vw);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--ground);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+  animation: rise 0.16s ease-out;
+}
+.toast .link {
+  color: inherit;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.busy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 0;
+  color: var(--stone);
+}
+.spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--line);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* -------------------------------------------------------------- 7. Recipe list */
+
+.search {
+  position: relative;
+  max-width: 720px;
+}
+.search input:not([type='checkbox']) {
+  min-height: 52px;
+  padding-left: 50px;
+  border-radius: 14px;
+  font-size: 1.08rem;
+}
+.search .icon {
+  position: absolute;
+  top: 16px;
+  left: 17px;
+  color: var(--stone);
+}
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.filter-bar > .btn {
+  min-height: 38px;
+  padding: 0 12px;
+  font-weight: 500;
+}
+.small-only {
+  display: none;
+}
+.page > .chips {
+  align-items: center;
+  margin-top: 12px;
+}
+.page > .chips:empty {
+  display: none;
+}
+.list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 42px;
+  margin: 24px 0 14px;
+}
+
+.coming-up {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 24px;
+}
+.up-next {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--mist);
+  color: var(--ink);
+  text-decoration: none;
+}
+.up-next:hover {
+  background: var(--mist-2);
+}
+.up-next .photo {
+  flex: none;
+  width: 52px;
+  aspect-ratio: 1;
+  border-radius: 9px;
+}
+.up-next span {
+  min-width: 0;
+}
+.up-next .soft {
+  display: block;
+  font-size: 0.85rem;
+}
+.up-next .soft::first-letter {
+  text-transform: uppercase;
+}
+.up-next b {
+  display: block;
+  overflow: hidden;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 32px 24px;
+}
+.grid.large {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+.photo {
+  position: relative;
+  aspect-ratio: 5 / 4;
+  border-radius: var(--radius-photo);
+  background: var(--mist);
+  overflow: hidden;
+}
+.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo.empty {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: var(--leaf);
+}
+.photo.empty .icon {
+  width: 34%;
+  max-width: 110px;
+  height: auto;
+  color: var(--green);
+  opacity: 0.55;
+  stroke-width: 1;
+}
+.card {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.card .photo {
+  margin-bottom: 8px;
+}
+.card h3 {
+  font-size: 1.06rem;
+  line-height: 1.3;
+}
+.card h3 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+/* The link covers the whole card, so the photo can be pressed too. */
+.card h3 a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-photo);
+}
+.card:hover h3 a {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  color: var(--stone);
+  font-size: 0.92rem;
+}
+.have-all {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--green);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.rating .icon {
+  width: 0.95em;
+  height: 0.95em;
+  color: var(--amber);
+}
+.badge {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 7px;
+  border-radius: 999px;
+  background: var(--ground);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.badge .icon {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+/*
+ * The tick box and heart sit on the photo. They stay out of sight until the card is hovered or reached with
+ * the keyboard, unless they are on. On touch screens "Select" brings the tick boxes out.
+ */
+.card .tick,
+.card .heart {
+  position: absolute;
+  top: 10px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #18211b;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.12s;
+}
+.card .tick {
+  left: 10px;
+}
+.card .heart {
+  right: 10px;
+}
+.card .heart[aria-pressed='true'] {
+  color: #b3261e;
+}
+.card:hover .tick,
+.card:hover .heart,
+.card .tick:focus-within,
+.card .heart:focus-visible,
+.card .heart[aria-pressed='true'],
+.card.selected .tick,
+.selecting .card .tick {
+  opacity: 1;
+}
+.selecting .card .heart {
+  display: none;
+}
+.card.selected .photo {
+  outline: 3px solid var(--green);
+  outline-offset: 3px;
+}
+
+.selection {
+  position: fixed;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  left: calc(50% + var(--side) / 2);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100vw - 20px);
+  padding: 8px 8px 8px 20px;
+  border-radius: 16px;
+  background: var(--ground);
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: none;
+}
+.selection b {
+  margin-right: 8px;
+}
+
+/* -------------------------------------------------------------- 8. Recipe page */
+
+.recipe-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 48px;
+  align-items: center;
+  margin-bottom: 48px;
+}
+.recipe-head > .stack {
+  gap: 20px;
+}
+.recipe-head .photo {
+  aspect-ratio: 4 / 3;
+  border-radius: 24px;
+}
+.lead {
+  max-width: 54ch;
+  color: var(--stone);
+  font-size: 1.12rem;
+}
+.recipe-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+}
+.recipe-facts:empty {
+  display: none;
+}
+.recipe-facts > div {
+  display: grid;
+}
+.recipe-facts b {
+  font-size: 1.12rem;
+}
+.recipe-facts div > span:last-child {
+  color: var(--stone);
+  font-size: 0.9rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.heart-button[aria-pressed='true'] {
+  color: var(--red);
+}
+.thumbnails {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  overflow-x: auto;
+}
+.thumbnails button {
+  flex: none;
+  width: 68px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 11px;
+  background: none;
+  overflow: hidden;
+}
+.thumbnails button[aria-pressed='true'] {
+  border-color: var(--green);
+}
+.thumbnails img {
+  width: 100%;
+  aspect-ratio: 5 / 4;
+  object-fit: cover;
+}
+
+.recipe-body {
+  display: grid;
+  grid-template-columns: minmax(300px, 4fr) 7fr;
+  gap: 64px;
+  align-items: start;
+}
+.ingredients {
+  position: sticky;
+  top: 24px;
+  max-height: calc(100dvh - 48px);
+  overflow: auto;
+}
+.units {
+  margin: 14px 0 10px;
+}
+.units .segmented button {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 0.9rem;
+}
+.ingredients h3 {
+  margin: 22px 0 4px;
+}
+/* A checklist. Amounts line up in their own column, so a cook can scan down them. */
+.ingredient {
+  display: grid;
+  grid-template-columns: 24px 78px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.ingredient .amount {
+  text-align: right;
+}
+.ingredient input.round {
+  width: 24px;
+  height: 24px;
+}
+.ingredient:has(input:checked) {
+  color: var(--stone);
+  text-decoration: line-through;
+}
+.checked-line {
+  margin: 6px 0;
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  color: var(--green);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.steps {
+  display: grid;
+  gap: 28px;
+  margin-top: 20px;
+}
+.steps > li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 14px;
+  max-width: 72ch;
+  font-size: 1.08rem;
+  line-height: 1.62;
+}
+.steps > li.section {
+  display: block;
+  padding-top: 8px;
+}
+/* The number of a step. Pressing it marks the step as done. */
+.step-number {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--leaf);
+  color: var(--green);
+  font-weight: 700;
+}
+.step-number:hover {
+  background: var(--mist-2);
+}
+.step-number[aria-pressed='true'] {
+  background: var(--green);
+  color: var(--on-green);
+}
+.steps > li.done > div {
+  opacity: 0.5;
+}
+.uses {
+  margin-top: 6px;
+  color: var(--stone);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.uses b {
+  color: var(--ink);
+}
+/* A length of time in a step. Pressing it starts a timer. */
+.time {
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--leaf);
+  color: var(--green);
+  font-weight: 600;
+  line-height: inherit;
+}
+.time:hover {
+  background: var(--green);
+  color: var(--on-green);
+}
+.nutrition {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0 32px;
+}
+.about {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.95rem;
+}
+.about > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 12px;
+}
+.about dt {
+  color: var(--stone);
+}
+.about dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.nutrition > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.star-row {
+  display: flex;
+  margin-left: -7px;
+}
+.star-row button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--amber);
+}
+.star-row .icon {
+  width: 26px;
+  height: 26px;
+}
+.review {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* ------------------------------------------------------------- 9. Cooking view */
+
+.cook {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  background: var(--ground);
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+.cook header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+}
+.cook header h2 {
+  font-size: 1.05rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.segments {
+  display: flex;
+  gap: 4px;
+  padding: 0 20px;
+}
+.segments i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.segments .done,
+.segments .now {
+  background: var(--green);
+}
+.segments .done {
+  opacity: 0.45;
+}
+.stage {
+  display: grid;
+  gap: 24px;
+  align-content: safe center;
+  padding: 32px max(24px, calc(50vw - 440px));
+  overflow: auto;
+}
+.instruction {
+  font-size: clamp(1.5rem, 1.05rem + 2.1vw, 2.6rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+}
+.cook .uses {
+  margin: 0;
+  font-size: clamp(1.05rem, 1rem + 0.5vw, 1.35rem);
+}
+.cook footer {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 12px;
+  width: min(920px, 100%);
+  margin: 0 auto;
+  padding: 16px 20px;
+}
+.cook footer .btn {
+  min-height: 60px;
+  border-radius: 14px;
+  font-size: 1.1rem;
+}
+#timers {
+  position: fixed;
+  right: 20px;
+  bottom: 104px;
+  z-index: 70;
+  display: grid;
+  gap: 8px;
+}
+.timer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 18px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--ground);
+  box-shadow: var(--shadow);
+}
+.timer b {
+  font-size: 1.3rem;
+  font-variant-numeric: tabular-nums;
+}
+.timer .btn {
+  color: inherit;
+}
+.timer .btn:hover {
+  background: rgb(128 128 128 / 0.35);
+}
+.timer.done {
+  background: var(--green);
+  color: var(--on-green);
+}
+
+/* ------------------------------------------- 10. Forms: editor, import, sign-in */
+
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: 0 56px;
+  align-items: start;
+}
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 32px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  background: var(--ground);
+}
+details > summary {
+  color: var(--stone);
+  font-weight: 500;
+  cursor: pointer;
+}
+details[open] > summary {
+  margin-bottom: 8px;
+}
+details > * + * {
+  margin-top: 8px;
+}
+.recognized li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.95rem;
+}
+.recognized .chip {
+  min-height: 26px;
+}
+.drop-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1.5px dashed var(--line);
+  border-radius: 14px;
+}
+.drop-zone.over {
+  border-color: var(--green);
+  background: var(--leaf);
+}
+.shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+.shots:empty {
+  display: none;
+}
+.shot .photo {
+  border-radius: 10px;
+}
+.shot .row {
+  font-size: 0.9rem;
+}
+/* Recipes that may be the same, side by side */
+.twins {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--line);
+}
+.twin-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 20px;
+}
+.twin {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.twin .photo {
+  flex: none;
+  width: 110px;
+  border-radius: 12px;
+}
+.batch .line .help {
+  display: block;
+}
+.batch .progress {
+  margin: 0;
+}
+.batch details > div {
+  margin-top: 4px;
+}
+/* Other photos from the page of an import, to choose from */
+.offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+.offer {
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+}
+.offer .photo {
+  border-radius: 10px;
+}
+.offer > .icon {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--green);
+  color: var(--on-green);
+}
+.offer:hover .photo {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.import {
+  max-width: 1100px;
+}
+.import > div:first-child form {
+  max-width: 640px;
+}
+textarea.link-box {
+  min-height: 52px;
+  font-size: 1.08rem;
+}
+.bookmark {
+  cursor: grab;
+}
+.sign-in {
+  display: grid;
+  place-items: center;
+  min-height: calc(100dvh - 160px);
+}
+.sign-in form {
+  width: min(360px, 100%);
+}
+.sign-in .mark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--green);
+  color: var(--on-green);
+}
+.sign-in .mark .icon {
+  width: 32px;
+  height: 32px;
+}
+
+/* --------------------------------------------------------------- 11. Calendar */
+
+.joined {
+  gap: 0;
+}
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.weekday {
+  padding: 0 8px 8px;
+  color: var(--stone);
+  font-size: 0.9rem;
+}
+.day {
+  min-height: 118px;
+  padding: 6px 6px 10px;
+  border-top: 1px solid var(--line);
+}
+.day > * + .meal {
+  margin-top: 4px;
+}
+.day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+}
+.date {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-weight: 600;
+}
+.today .date {
+  background: var(--green);
+  color: var(--on-green);
+}
+.outside .date {
+  color: var(--stone);
+  font-weight: 400;
+  opacity: 0.7;
+}
+.day-head .btn {
+  color: var(--stone);
+  opacity: 0;
+}
+.day:hover .day-head .btn,
+.week-day:hover .day-head .btn,
+.day-head .btn:focus-visible {
+  opacity: 1;
+}
+.day.over,
+.week-day.over {
+  background: var(--leaf);
+  border-radius: 12px;
+}
+.meal {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--leaf);
+  color: var(--green);
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+}
+.meal span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; /* two lines, then "…" */
+}
+.meal .icon {
+  align-self: flex-start;
+  margin-top: 2px;
+  width: 0.9rem;
+  height: 0.9rem;
+}
+/* Upcoming meals are green. Made ones step back, because they are history. */
+.meal.made {
+  background: var(--mist);
+  color: var(--stone);
+  font-weight: 500;
+}
+.dots {
+  display: none;
+}
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+}
+.week-day {
+  min-height: 340px;
+  padding: 6px;
+}
+.week-day .day-head {
+  margin-bottom: 8px;
+}
+.week-day .day-head > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.week-day.past .day-head b {
+  color: var(--stone);
+}
+.week-meal {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.week-meal[draggable] {
+  cursor: grab;
+}
+.week-meal .photo {
+  aspect-ratio: 1;
+  border-radius: 12px;
+}
+.week-meal.made .photo {
+  opacity: 0.6;
+}
+.week-meal .name {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.week-meal .name:hover {
+  text-decoration: underline;
+}
+.made-button {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 12px 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mist);
+  color: var(--stone);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.made-button .icon {
+  width: 1rem;
+  height: 1rem;
+}
+.made-button[aria-pressed='true'] {
+  background: var(--leaf);
+  color: var(--green);
+}
+.foot {
+  margin-top: 24px;
+}
+
+/* -------------------------------------- 12. Shopping, collections and settings */
+
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 74px;
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+.list-row:hover {
+  background: var(--mist);
+}
+.list-row b {
+  font-size: 1.08rem;
+}
+.list-row .icon {
+  color: var(--stone);
+}
+.progress {
+  height: 4px;
+  margin: -12px 0 20px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.progress i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  transition: width 0.25s;
+}
+.add-item {
+  display: flex;
+  gap: 8px;
+}
+.aisle h2 {
+  margin: 28px 0 4px;
+  color: var(--stone);
+  font-size: 0.95rem;
+  letter-spacing: 0;
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.item label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+.item .name {
+  display: block;
+  font-size: 1.06rem;
+  font-weight: 500;
+}
+.item .help {
+  display: block;
+  line-height: 1.35;
+}
+.item .amount {
+  max-width: 45%;
+  text-align: right;
+}
+.item > .btn {
+  color: var(--stone);
+}
+.item.done {
+  color: var(--stone);
+}
+.item.done .name {
+  text-decoration: line-through;
+}
+/* Round tick box, big enough for a thumb. */
+input.round {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--stone);
+  border-radius: 50%;
+  cursor: pointer;
+}
+input.round:checked {
+  border-color: var(--green);
+  background: var(--green);
+}
+input.round:checked::after {
+  content: '';
+  width: 6px;
+  height: 11px;
+  margin-top: -3px;
+  border: solid var(--on-green);
+  border-width: 0 2.5px 2.5px 0;
+  rotate: 45deg;
+}
+
+.collection {
+  display: grid;
+  gap: 4px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.collection:hover h3 {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mosaic {
+  display: grid;
+  grid-template: 1fr 1fr / 2fr 1fr;
+  gap: 3px;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 8px;
+  border-radius: var(--radius-photo);
+  overflow: hidden;
+}
+.mosaic > * {
+  width: 100%;
+  height: 100%;
+  background: var(--mist);
+  object-fit: cover;
+}
+.mosaic > :first-child {
+  grid-row: span 2;
+}
+.mosaic.empty {
+  display: grid;
+  grid-template: 1fr / 1fr;
+  place-items: center;
+  padding: 0;
+  background: var(--leaf);
+}
+.mosaic.empty .icon {
+  width: 60px;
+  height: 60px;
+  background: none;
+  opacity: 0.55;
+}
+
+.settings {
+  max-width: 980px;
+}
+.tabs {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.tabs a {
+  padding: 10px 0;
+  border-bottom: 2px solid transparent;
+  color: var(--stone);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tabs a:hover {
+  color: var(--ink);
+}
+.tabs a[aria-current] {
+  border-color: var(--green);
+  color: var(--ink);
+  font-weight: 600;
+}
+.count {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--amber-pale);
+  color: var(--amber);
+  font-size: 0.82rem;
+}
+.setting {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 16px 48px;
+  padding: 32px 0;
+  border-bottom: 1px solid var(--line);
+}
+.setting:last-child {
+  border: 0;
+}
+.setting h2 {
+  font-size: 1.08rem;
+}
+.setting .help {
+  margin-top: 4px;
+}
+.tabs + section.stack {
+  margin-top: 28px;
+}
+.table {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th {
+  color: var(--stone);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: left;
+}
+th,
+td {
+  padding: 10px 16px 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+td.row {
+  display: table-cell;
+}
+td.row > * + * {
+  margin-left: 16px;
+}
+td select {
+  min-width: 120px;
+}
+
+/* ----------------------------------------------------------- 13. Small screens */
+
+/* Tablets and small laptops: the side menu shrinks to icons with a small label. */
+@media (max-width: 1100px) {
+  :root {
+    --side: 88px;
+  }
+  #side {
+    padding: 18px 8px;
+  }
+  #side a {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 58px;
+    padding: 0 2px;
+    font-size: 0.76rem;
+    text-align: center;
+  }
+  #side .brand span {
+    display: none;
+  }
+  .page {
+    padding: 28px 28px 100px;
+  }
+  .recipe-head {
+    gap: 32px;
+  }
+  .recipe-body {
+    grid-template-columns: minmax(260px, 2fr) 3fr;
+    gap: 40px;
+  }
+  .coming-up {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .editor {
+    gap: 0 32px;
+  }
+  .setting {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 1100px), (hover: none) {
+  .wide-only {
+    display: none;
+  }
+  .small-only {
+    display: inline-flex;
+  }
+}
+/* Touch screens have no hover, so anything that waits for it is always shown. */
+@media (hover: none) {
+  .day-head .btn,
+  .card .heart {
+    opacity: 1;
+  }
+}
+/* The week board needs room for seven columns. Below that it becomes a list of days. */
+@media (max-width: 1000px) {
+  .week {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .week-day {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 0 12px;
+    min-height: 0;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .week-day .day-head {
+    grid-row: span 20;
+    align-self: start;
+    margin: 4px 0 0;
+  }
+  .week-day .day-head .btn {
+    opacity: 1;
+  }
+  .week-meal {
+    grid-template-columns: 60px minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    margin: 0;
+    padding: 5px 0;
+  }
+  .nothing {
+    align-self: center;
+  }
+}
+
+/* Phones: a top bar for the name and account, and tabs within reach of a thumb. */
+@media (max-width: 760px) {
+  body {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+  body.no-menu {
+    padding-bottom: 0;
+  }
+  #side,
+  .no-menu #tabs {
+    display: none;
+  }
+  main {
+    margin-left: 0;
+  }
+  #top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(10px + env(safe-area-inset-top)) 18px 2px;
+  }
+  #top a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    color: var(--ink);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  #top .brand {
+    font-weight: 700;
+  }
+  #top .account {
+    margin: 0;
+  }
+  #top .account .initial + span {
+    display: none;
+  }
+  #top .initial {
+    width: 34px;
+    height: 34px;
+  }
+  #tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--line);
+    background: var(--ground);
+  }
+  #tabs a {
+    display: grid;
+    flex: 1;
+    justify-items: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 9px 0 8px;
+    color: var(--stone);
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  #tabs a[aria-current] {
+    color: var(--green);
+  }
+  #tabs .icon {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  #tabs .add .icon {
+    width: 46px;
+    height: 46px;
+    padding: 11px;
+    border-radius: 15px;
+    background: var(--green);
+    color: var(--on-green);
+    stroke-width: 2.25;
+  }
+  #tabs .add span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .page {
+    padding: 14px 18px 48px;
+  }
+  .page-head {
+    margin-bottom: 20px;
+  }
+  h1 {
+    font-size: 1.75rem;
+  }
+  .coming-up {
+    grid-template-columns: none;
+    grid-auto-columns: 74%;
+    grid-auto-flow: column;
+    margin-inline: -18px;
+    padding: 0 18px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 14px;
+  }
+  .grid.large {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .card .photo {
+    aspect-ratio: 1;
+  }
+  .card h3 {
+    font-size: 1rem;
+  }
+  /* On a phone only a favorite's heart is shown; the recipe page has the button for the rest. */
+  .card .heart:not([aria-pressed='true']) {
+    display: none;
+  }
+  .card .heart {
+    width: 32px;
+    height: 32px;
+    pointer-events: none;
+  }
+  .selection {
+    right: 10px;
+    bottom: calc(78px + env(safe-area-inset-bottom));
+    left: 10px;
+    justify-content: space-between;
+    padding-left: 16px;
+    transform: none;
+  }
+  .selection .btn {
+    padding: 0 10px;
+  }
+  .selection .btn.square {
+    width: 38px;
+    padding: 0;
+  }
+  .selection .roomy {
+    display: none;
+  }
+
+  .recipe-head,
+  .recipe-body,
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .recipe-head {
+    gap: 20px;
+    margin-bottom: 36px;
+  }
+  .gallery {
+    order: -1;
+    margin-inline: -18px;
+  }
+  .gallery .photo {
+    border-radius: 0;
+  }
+  .gallery .thumbnails {
+    padding: 0 18px;
+  }
+  .actions > .btn.main {
+    flex: 1 1 100%;
+    min-height: 50px;
+  }
+  .actions > .btn:not(.main, .square) {
+    flex: 1;
+  }
+  .ingredients {
+    position: static;
+    max-height: none;
+  }
+  .editor {
+    gap: 32px;
+  }
+  .save-bar {
+    bottom: calc(67px + env(safe-area-inset-bottom));
+    margin-top: 0;
+  }
+  .save-bar .main {
+    flex: 1;
+  }
+
+  /* Dialogs slide up from the bottom edge. */
+  dialog,
+  dialog.wide {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    margin: auto 0 0;
+    border-radius: 20px 20px 0 0;
+  }
+  dialog > .body {
+    padding-inline: 20px;
+  }
+  dialog > footer {
+    padding-inline: 20px;
+  }
+  dialog > footer .btn {
+    flex: 1;
+    min-height: 48px;
+  }
+  .line.plan {
+    grid-template-columns: 1fr 1fr;
+  }
+  .line.plan > b {
+    grid-column: 1 / -1;
+  }
+
+  .weekday {
+    padding: 0 0 6px;
+    text-align: center;
+  }
+  .day {
+    min-height: 58px;
+    padding: 4px 0;
+    cursor: pointer;
+  }
+  .day .day-head {
+    justify-content: center;
+    min-height: 0;
+  }
+  .day .btn,
+  .day .meal {
+    display: none;
+  }
+  .dots {
+    display: flex;
+    justify-content: center;
+    gap: 3px;
+    padding-top: 5px;
+  }
+  .dots i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+  }
+  .dots .made {
+    background: var(--stone);
+    opacity: 0.55;
+  }
+  .week-day {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+  .week-day .day-head {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+  }
+  .sign-in {
+    min-height: calc(100dvh - 200px);
+  }
+  #toasts {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+  #timers {
+    right: 14px;
+    bottom: calc(110px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition: none !important;
+  }
+}
+
+/* --------------------------------------------------------------- 14. Printing */
+
+@media print {
+  :root {
+    --ink: #000;
+    --stone: #444;
+    --line: #bbb;
+    --green: #000;
+    --leaf: transparent;
+    --ground: #fff;
+  }
+  #side,
+  #top,
+  #tabs,
+  #selection,
+  #timers,
+  #toasts,
+  .actions,
+  .thumbnails,
+  .no-print,
+  .page-head .btn,
+  .item > .btn {
+    display: none !important;
+  }
+  body {
+    padding: 0;
+    font-size: 11pt;
+  }
+  main {
+    margin: 0;
+  }
+  .page {
+    max-width: none;
+    padding: 0;
+  }
+  .recipe-head {
+    grid-template-columns: 1fr 30%;
+    gap: 24px;
+    align-items: start;
+    margin-bottom: 16px;
+  }
+  .gallery {
+    order: 0;
+    margin: 0;
+  }
+  .gallery .photo {
+    border-radius: 8px;
+  }
+  .recipe-body {
+    grid-template-columns: 1fr 2fr;
+    gap: 28px;
+  }
+  .ingredients {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+  /* An empty circle to tick with a pen */
+  .ingredient {
+    grid-template-columns: 14px 62px 1fr;
+    gap: 8px;
+    padding: 3px 0;
+  }
+  .steps {
+    gap: 9px;
+    margin-top: 8px;
+  }
+  .ingredient input.round {
+    width: 12px;
+    height: 12px;
+    margin-top: 2px;
+    border-width: 1px;
+  }
+  .steps > li {
+    grid-template-columns: 18px 1fr;
+    gap: 8px;
+    font-size: 11pt;
+    line-height: 1.4;
+    break-inside: avoid;
+  }
+  .step-number {
+    display: block;
+    width: auto;
+    height: auto;
+    text-align: left;
+  }
+  .time {
+    padding: 0;
+    font-weight: inherit;
+  }
+  .uses {
+    display: none;
+  }
+  .item label {
+    min-height: 0;
+    padding: 4px 0;
+  }
+}

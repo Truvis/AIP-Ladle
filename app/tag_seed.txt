@@ -1,0 +1,11 @@
+# Standard tags that describe the dish. "tag (alias, alias), tag"
+## course
+breakfast (brunch, breakfast and brunch), main dish (main, main course, dinner, entree, entrée, supper, mains, lunch, weeknight dinner, mains course), side dish (side, sides, accompaniment), appetizer (starter, hors d'oeuvre, finger food, appetiser, party food), soup (soups, chowder, bisque, stew), salad, sandwich (wrap recipe, burger, burgers), dessert (sweet, pudding, desserts, treat), baking (baked good, bread recipe, cake, cookies, cookie, pie, muffin), snack, drink (beverage, cocktail, smoothie), sauce (dressing, condiment, dip, marinade, sauces and dips)
+## cuisine
+american (usa, southern), mexican (tex mex, tex-mex), italian, french, spanish, greek, mediterranean, middle eastern (lebanese, israeli, persian, turkish), indian (north indian, south indian), chinese (cantonese, szechuan, sichuan), japanese, korean, thai, vietnamese, asian (asian inspired, pan asian), british (english, irish, scottish), german, caribbean (jamaican, cuban), cajun (creole), moroccan (north african), ethiopian, brazilian, african
+## diet
+vegetarian (veggie, meatless), vegan (plant based, plant-based), gluten-free (gluten free, glutenfree, gf), dairy-free (dairy free, non dairy), nut-free (nut free), low-carb (low carb, keto, ketogenic), paleo, whole30, high-protein (high protein), healthy (light, low calorie)
+## method
+slow cooker (crockpot, crock pot, crock-pot), pressure cooker (instant pot, instapot), air fryer (airfryer, air fried), grilled (grill, bbq recipe, barbecue, grilling), one-pot (one pot, one pan, one-pan, sheet pan, traybake, skillet), stir-fry (stir fry, wok), no-bake (no bake, no cook), sous vide, smoked, roasted (roast), make-ahead (make ahead, meal prep, freezer friendly)
+## occasion
+quick (easy, 30 minute meal, under 30 minutes, 30-minute meals, quick and easy, weeknight, fast), kid-friendly (kid friendly, kids, family friendly), comfort food (comfort), holiday, thanksgiving, christmas, easter, halloween, summer, fall (autumn), winter, spring, party (game day, potluck, super bowl)

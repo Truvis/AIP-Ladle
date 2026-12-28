@@ -1,0 +1,30 @@
+"""Settings that come from the environment, read once when the app starts.
+
+These are the ones that have to be known before the database opens, or that only the person running the
+server should decide. Everything else is changed in the app itself, under Settings (see DEFAULTS in db.py).
+"""
+
+import os
+from pathlib import Path
+
+
+def _bool(name, default=False):
+    """Read an on/off setting. "1", "true", "yes" and "on" mean on; anything else means off."""
+    return os.environ.get(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+
+
+DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))  # the one folder that has to be kept
+IMAGE_DIR = DATA_DIR / "images"
+BACKUP_DIR = DATA_DIR / "backups"
+DB_PATH = DATA_DIR / "ladle.db"
+
+# Only needed if a recipe site lives on your own network. Off by default, so that nobody can use the
+# importer to reach other machines on it.
+ALLOW_PRIVATE_URLS = _bool("ALLOW_PRIVATE_URLS")
+
+# Set this when a reverse proxy sits in front of the app and sets X-Forwarded-For and X-Forwarded-Proto.
+# Without a proxy anyone could send those headers themselves, so they are ignored by default.
+TRUST_PROXY = _bool("TRUST_PROXY")
+
+KEEP_BACKUPS = int(os.environ.get("KEEP_BACKUPS") or 7)  # nightly backups to keep; 0 turns them off
+MAX_UPLOAD = int(os.environ.get("MAX_UPLOAD_MB") or 20) * 1024 * 1024  # bytes in one request

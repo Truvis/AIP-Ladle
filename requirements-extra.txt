@@ -1,0 +1,2 @@
+# Adds site-specific readers for hundreds of named recipe sites. The app works without it.
+recipe-scrapers>=15.11,<16

@@ -1,0 +1,469 @@
+"""Standard names. Turns however a food or tag was written into one agreed name.
+
+'2 bunches organic fresh cilantro, chopped', 'coriander leaves' and 'chinese
+parsley' all resolve to the food "cilantro" and the tag "cilantro".
+
+There are two levels, because a shopping list and a tag need different things:
+
+    text                          food (what to buy)    tag (what to look for)
+    2 boneless chicken thighs     chicken thighs        chicken
+    1 whole chicken               chicken               chicken
+    2 cups chicken stock          chicken broth         none: it is a flavouring, not chicken
+
+The built-in dictionary is in vocab_seed.txt (foods) and tag_seed.txt (tags for the dish). It is copied into the
+database once. After that admins change it in the app. When a new version of Ladle knows more foods, upgrade() adds
+those and leaves the rest alone.
+"""
+
+import difflib
+import re
+import unicodedata
+from pathlib import Path
+
+HERE = Path(__file__).parent
+
+# Words that describe a food without changing what it is. They are ignored when looking a food up, so
+# "large organic free-range eggs" is simply "eggs". Words that do change it, such as "ground", are not here.
+DESCRIPTORS = set("""
+organic fresh freshly chopped finely roughly coarsely thinly thickly sliced slice minced diced cubed crushed grated
+shredded peeled seeded deseeded cored trimmed halved quartered julienned torn packed loosely lightly large small
+medium extra big mini jumbo ripe raw boneless skinless bone skin on in free range cage grass fed wild caught local
+homemade store bought good quality high best premium natural pure unsweetened sweetened unsalted salted low reduced
+sodium fat nonfat full cold warm hot room temperature chilled frozen thawed melted softened divided optional about
+approximately plus more needed taste serving garnish drained rinsed cooked uncooked prepared washed dried whole
+heaping level generous scant a an the of your favorite favourite preferred
+bunch handful sprig stalk head piece knob inch thick thin long wide pitted
+shelled toasted crumbled beaten squeezed bite sized size fine coarse vegan kosher certified non gmo pasture raised
+pinch dash splash drizzle pack packet package bag box can tin jar container bottle carton fluid stick ear
+""".split())
+
+# "chicken" followed by one of these is a flavour, not chicken.
+FLAVOUR_WORDS = set(
+    "broth stock bouillon soup seasoning flavor flavour flavored flavoured rub powder extract base "
+    "gravy consomme salt juice style ramen cube essence liqueur syrup soda".split()
+)
+
+# Words behind a food that say which part or shape: "lettuce leaves", "chicken strips". The food still counts as last.
+TAILS = set(
+    "leaf wedge slice fillet piece strip chunk ring cube spear floret kernel rind bone meat filet".split()
+)
+
+# Words that look like plurals but aren't
+NO_SINGULAR = {
+    "molasses",
+    "hummus",
+    "asparagus",
+    "couscous",
+    "swiss",
+    "schnapps",
+    "citrus",
+    "watercress",
+    "bass",
+    "glass",
+    "grass",
+    "brussels",
+    "octopus",
+    "cactus",
+    "less",
+    "boneless",
+    "skinless",
+    "gas",
+    "haas",
+    "hass",
+    "preserves",
+    "collards",
+    "quick",
+    "treacle",
+    "express",
+    "press",
+    "cress",
+    "molass",
+    "swede",
+    "is",
+    "as",
+    "this",
+    "kids",
+    "lens",
+}
+# Plurals that the rules in _singular() would get wrong
+IRREGULAR = {
+    "leaves": "leaf",
+    "halves": "half",
+    "loaves": "loaf",
+    "knives": "knife",
+    "potatoes": "potato",
+    "tomatoes": "tomato",
+    "mangoes": "mango",
+    "jalapenos": "jalapeno",
+    "radishes": "radish",
+    "cookies": "cookie",
+    "chilies": "chili",
+    "chillies": "chilli",
+    "chiles": "chile",
+    "chilis": "chili",
+    "calves": "calf",
+    "smoothies": "smoothie",
+    "brownies": "brownie",
+    "veggies": "veggie",
+    "pies": "pie",
+    "zucchinis": "zucchini",
+    "ties": "tie",
+    "olives": "olive",
+    "chives": "chive",
+    "cloves": "clove",
+    "sauces": "sauce",
+}
+
+
+def _singular(word):
+    """The singular of an English word, close enough for comparing. "berries" gives "berry"."""
+    if word in NO_SINGULAR or len(word) < 4:
+        return word
+    if word in IRREGULAR:
+        return IRREGULAR[word]
+    if word.endswith("ies"):
+        return word[:-3] + "y"
+    if word.endswith(("ches", "shes", "sses", "xes", "zes")):
+        return word[:-2]
+    if word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        return word[:-1]
+    return word
+
+
+def tokens(text):
+    """The words of a text, simplified for comparing: lower case, without accents, and singular."""
+    text = unicodedata.normalize("NFKD", str(text).lower())  # splits "é" into "e" and an accent
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    text = re.sub(r"['`’]s\b", "s", text).replace("'", "").replace("’", "")  # "confectioners' sugar"
+    text = text.replace("&", " and ")
+    return [_singular(word) for word in re.findall(r"[^\W_]+%?", text)]
+
+
+def key(text):
+    """The simplified form under which a name is stored and looked up: "Red Peppers" gives "red pepper"."""
+    return " ".join(tokens(text))
+
+
+def strip_descriptors(words):
+    """Leave out describing words and numbers. If nothing would be left, the words come back unchanged."""
+    kept = [word for word in words if word not in DESCRIPTORS and not re.fullmatch(r"[\d%]+", word)]
+    return kept or words
+
+
+# --- loading the built-in dictionary -------------------------------------------------------------
+
+
+def _split(line):
+    """Read "chicken (whole chicken, roasting chicken), chicken breast" as (name, [other spellings]) pairs."""
+    for item in re.split(r",(?![^(]*\))", line):  # at commas that aren't inside brackets
+        m = re.match(r"\s*([^(]+?)\s*(?:\((.*)\))?\s*$", item)
+        if m:
+            yield m.group(1), [other.strip() for other in (m.group(2) or "").split(",") if other.strip()]
+
+
+def _sections(file):
+    """The lines of a seed file, each with the "## Heading" above it. Comments are left out."""
+    heading = ""
+    for line in (HERE / file).read_text("utf-8").splitlines():
+        if line.startswith("## "):
+            heading = line[3:].strip()
+        elif line and not line.startswith("#"):
+            yield heading, line
+
+
+def add_alias(con, label, food_id=None, tag_id=None, replace=False):
+    """Record another way of writing a food or a tag. Give one of the two ids.
+
+    replace: take the spelling over if it already means something else. Otherwise the first meaning stays.
+    """
+    spelling = key(label)
+    if not spelling:
+        return
+    verb = "INSERT OR REPLACE" if replace else "INSERT OR IGNORE"
+    con.execute(
+        f"{verb} INTO aliases(key, scope, food_id, tag_id, label) VALUES(?,?,?,?,?)",
+        (spelling, "food" if food_id else "tag", food_id, tag_id, label.strip().lower()),
+    )
+
+
+def seed(con):
+    """Copy the built-in dictionary into the database, the first time only. Later changes by an admin are kept."""
+    if con.execute("SELECT 1 FROM settings WHERE key='vocab_seeded'").fetchone():
+        upgrade(con)
+        return
+    tag_ids: dict[str, int] = {}
+
+    def tag_id(name, kind):
+        """The id of a tag, which is made if it doesn't exist yet."""
+        if name not in tag_ids:
+            row = con.execute("INSERT INTO tags(name, kind) VALUES(?,?)", (name, kind))
+            tag_ids[name] = row.lastrowid
+        return tag_ids[name]
+
+    spellings = []
+    for aisle, line in _sections("vocab_seed.txt"):
+        tag, _, foods = line.partition(":")
+        for name, others in _split(foods):
+            food_id = con.execute(
+                "INSERT INTO foods(name, aisle, tag_id) VALUES(?,?,?)",
+                (name.lstrip("+"), aisle, None if tag == "-" else tag_id(tag.strip(), "ingredient")),
+            ).lastrowid
+            add_alias(con, name.lstrip("+"), food_id=food_id)
+            spellings += [(other, food_id) for other in others]
+    for other, food_id in spellings:  # after all the names, so a name always wins over another spelling
+        add_alias(con, other, food_id=food_id)
+
+    for kind, line in _sections("tag_seed.txt"):
+        for name, others in _split(line):
+            for label in (name, *others):
+                add_alias(con, label, tag_id=tag_id(name, kind))
+    con.execute("INSERT INTO settings(key, value) VALUES('vocab_seeded', '1')")
+    con.execute("INSERT INTO settings(key, value) VALUES('vocab_version', ?)", (str(VERSION),))
+
+
+VERSION = 2  # of the dictionary. Goes up when foods marked "+" are added to vocab_seed.txt.
+
+
+def upgrade(con):
+    """Give a site that already runs the foods that were added to the dictionary since.
+
+    A spelling moves to its new food ("brisket" used to mean "beef") if it still belongs to a built-in food.
+    Spellings that lead to a food an admin made stay where they are, and so does everything else an admin changed.
+    """
+    row = con.execute("SELECT value FROM settings WHERE key='vocab_version'").fetchone()
+    if row and int(row[0]) >= VERSION:
+        return
+    built_in, added = set(), []
+    for aisle, line in _sections("vocab_seed.txt"):
+        tag, _, foods = line.partition(":")
+        for name, others in _split(foods):
+            built_in.add(name.lstrip("+"))
+            if name.startswith("+"):
+                added.append((aisle, tag.strip(), name[1:], others))
+    for aisle, tag, name, others in added:
+        food = con.execute("SELECT id FROM foods WHERE name=?", (name,)).fetchone()
+        if food:
+            food_id = food[0]
+        else:
+            tag_id = _tag_id(con, tag) if tag != "-" else None
+            values = (name, aisle, tag_id)
+            food_id = con.execute("INSERT INTO foods(name, aisle, tag_id) VALUES(?,?,?)", values).lastrowid
+        for label in (name, *others):
+            owner = con.execute(
+                "SELECT f.name FROM aliases a JOIN foods f ON f.id=a.food_id WHERE a.scope='food' AND a.key=?",
+                (key(label),),
+            ).fetchone()
+            add_alias(con, label, food_id=food_id, replace=not owner or owner[0] in built_in)
+    con.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('vocab_version', ?)", (str(VERSION),))
+    refresh(con)
+
+
+def _tag_id(con, name):
+    """The id of an ingredient tag, under whatever name an admin gave it. It is made if it doesn't exist."""
+    row = con.execute("SELECT id FROM tags WHERE name=?", (name,)).fetchone()
+    row = (
+        row or con.execute("SELECT tag_id FROM aliases WHERE scope='tag' AND key=?", (key(name),)).fetchone()
+    )
+    if row:
+        return row[0]
+    return con.execute("INSERT INTO tags(name, kind) VALUES(?, 'ingredient')", (name,)).lastrowid
+
+
+def refresh(con):
+    """Apply a changed dictionary to every recipe: its ingredients, automatic tags and text search.
+
+    Works on whole tables at once, because doing it recipe by recipe takes too long with thousands of them.
+    """
+    vocab, changes = Vocab(con), []
+    known: dict[tuple, tuple] = {}  # many recipes have the same line, so each is only looked up once
+    for row in con.execute("SELECT id, rest, unit, name, food_id FROM ingredients"):
+        line = (row["rest"], row["unit"])
+        if line not in known:
+            food = vocab.food_for(*line)
+            known[line] = (food["id"], food["name"]) if food else (None, vocab.clean_name(row["rest"]))
+        if known[line] != (row["food_id"], row["name"]):
+            changes.append((*known[line], row["id"]))
+    con.executemany("UPDATE ingredients SET food_id=?, name=? WHERE id=?", changes)
+
+    con.execute("DELETE FROM recipe_tags WHERE source='auto'")
+    con.execute(  # OR IGNORE keeps tags that a person added or hid
+        "INSERT OR IGNORE INTO recipe_tags(recipe_id, tag_id, source) SELECT DISTINCT i.recipe_id, f.tag_id, 'auto' "
+        "FROM ingredients i JOIN foods f ON f.id=i.food_id WHERE f.tag_id IS NOT NULL"
+    )
+    con.execute("DELETE FROM recipe_fts")
+    con.execute(  # the same text as recipes.index() makes
+        """INSERT INTO recipe_fts(rowid, title, description, ingredients, tags, notes)
+        SELECT r.id, r.title, r.description, COALESCE(i.words, ''), COALESCE(t.words, ''), r.notes FROM recipes r
+        LEFT JOIN (SELECT recipe_id, group_concat(original || ' ' || COALESCE(f.name, ''), ' ') AS words
+                   FROM ingredients LEFT JOIN foods f ON f.id=food_id GROUP BY recipe_id) i ON i.recipe_id=r.id
+        LEFT JOIN (SELECT recipe_id, group_concat(name, ' ') AS words FROM recipe_tags JOIN tags ON tags.id=tag_id
+                   WHERE source<>'hidden' GROUP BY recipe_id) t ON t.recipe_id=r.id"""
+    )
+
+
+# --- looking names up ----------------------------------------------------------------------------
+
+# An ingredient's name usually ends where one of these begins: "chicken or turkey", "limes, cut in half"
+HEAD_ENDS = re.compile(
+    r",|\(|;|\+|\bor\b|\bfor\b|\bsuch as\b|\bwith\b|\bplus\b|\bto taste\b|\bcut\b|\bpreferably\b"
+    r"|(?<=\s)in(?=\s+(?!adobo))"  # "tuna in water" is tuna, but "chipotle in adobo" is a food of its own
+)
+HERB_WORDS = re.compile(
+    r"\b(fresh|chopped|leaf|leaves|stems?|stalks?|torn|bunch(es)?|handfuls?|sprigs?|roughly|garnish)\b"
+)
+SPICE_WORDS = re.compile(r"\b(ground|seeds?|powder)\b")
+
+
+class Vocab:
+    """The dictionary, read into memory for one request. That takes a few milliseconds.
+
+    foods      id -> {"id", "name", "aisle", "tag_id", "tag"}
+    tags       id -> {"id", "name", "kind"}
+    food_keys  every spelling of a food -> its id
+    tag_keys   every spelling of a tag -> its id
+    tag_names  only the standard names of tags -> their id
+    """
+
+    def __init__(self, con):
+        foods = con.execute(
+            "SELECT f.id, f.name, f.aisle, f.tag_id, t.name AS tag FROM foods f LEFT JOIN tags t ON t.id=f.tag_id"
+        )
+        self.foods = {row["id"]: dict(row) for row in foods}
+        self.tags = {row["id"]: dict(row) for row in con.execute("SELECT id, name, kind FROM tags")}
+        self.food_keys, self.tag_keys = {}, {}
+        for row in con.execute("SELECT key, scope, food_id, tag_id FROM aliases"):
+            if row["scope"] == "food":
+                self.food_keys[row["key"]] = row["food_id"]
+            else:
+                self.tag_keys[row["key"]] = row["tag_id"]
+        self.tag_names = {key(tag["name"]): tag["id"] for tag in self.tags.values()}
+        self.food_ids = {food["name"].lower(): food["id"] for food in self.foods.values()}
+        self.longest_name = max(
+            (spelling.count(" ") + 1 for spelling in self.food_keys), default=1
+        )  # in words
+
+    def _best_match(self, words):
+        """The food that some words are about, as (whether it is at the end, number of words, food id), or None.
+
+        The thing itself comes last in English: "whole milk ricotta" is ricotta, and "lemon pepper chicken" is
+        chicken. So a food at the end wins, and otherwise the longest name: "peanut butter" rather than "butter".
+        """
+        best = None
+        last = len(words)
+        while last > 1 and words[last - 1] in TAILS:
+            last -= 1
+        for size in range(min(self.longest_name, len(words)), 0, -1):
+            for start in range(len(words) - size, -1, -1):
+                food_id = self.food_keys.get(" ".join(words[start : start + size]))
+                if not food_id:
+                    continue
+                end = start + size
+                if self.foods[food_id]["tag_id"] and end < len(words) and words[end] in FLAVOUR_WORDS:
+                    continue  # "chicken seasoning" isn't chicken
+                match = (end >= last, size, food_id)
+                best = match if not best or match[:2] > best[:2] else best
+        return best
+
+    def _name_words(self, text):
+        """The words of the food's name in a text: "fresh half and half" gives "half and half". Empty if none."""
+        words = max(
+            tokens(text),
+            strip_descriptors(tokens(text)),
+            key=lambda words: (self._best_match(words) or (0, 0))[:2],
+        )
+        match = self._best_match(words)
+        if not match:
+            return []
+        names = (words[i : i + match[1]] for i in range(len(words)))
+        return next(name for name in names if self.food_keys.get(" ".join(name)) == match[2])
+
+    def _shared_ending(self, text):
+        """For "chicken or vegetable stock": the food "chicken stock", because the last word goes with both."""
+        found = re.match(r"([^,(;]*?\w)\s*(?:\bor\b|\band/or\b|/)\s*([^,(;]+)", text)
+        if not found:
+            return None
+        first, second = strip_descriptors(tokens(found[1])), strip_descriptors(tokens(found[2]))
+        if not first or len(second) < 2:
+            return None
+        return self.food_keys.get(f"{first[-1]} {second[-1]}")
+
+    def food_for(self, text, unit=""):
+        """The standard food an ingredient refers to, or None if the dictionary doesn't have it.
+
+        text: what comes after the amount, "organic cilantro, chopped"
+        unit: the unit in front of it, which helps with "coriander" (see below)
+        """
+        text = str(text).lower()
+        first_part = HEAD_ENDS.split(text, maxsplit=1)[0]
+        without_brackets = re.sub(r"\([^)]*\)", " ", text)
+        found = None
+        shared = self._shared_ending(text)
+        if shared:
+            return self.foods[shared]
+        one_of_two = first_part.split(" and ")[0]
+        if one_of_two != first_part and "and" not in self._name_words(first_part):
+            first_part = (
+                one_of_two if self._name_words(one_of_two) else first_part
+            )  # "cilantro and lime wedges"
+        for part in (first_part, HEAD_ENDS.split(without_brackets, maxsplit=1)[0], without_brackets, text):
+            words = tokens(part)
+            # As it is written, for names with a describing word in them ("half and half"), and without those.
+            matches = [self._best_match(words), self._best_match(strip_descriptors(words))]
+            found = max((match for match in matches if match), key=lambda match: match[:2], default=None)
+            if found:
+                break
+        if not found:
+            return None
+        food = self.foods[found[2]]
+        # In the US "coriander" is the spice. Elsewhere it is also the herb. The words around it tell which.
+        if food["name"] == "ground coriander" and "cilantro" in self.food_ids:
+            is_herb = HERB_WORDS.search(text) or unit in ("bunch", "handful", "sprig")
+            if is_herb and not SPICE_WORDS.search(text):
+                return self.foods[self.food_ids["cilantro"]]
+        return food
+
+    def clean_name(self, text):
+        """A tidy name for a food that isn't in the dictionary: "fresh gochugaru, sifted" gives "gochugaru"."""
+        first_part = re.split(r",|\(|;| - |\bto taste\b|\bfor\b", str(text).lower(), maxsplit=1)[0]
+        words = re.findall(r"[^\W\d_][\w'’-]*", first_part)
+        kept = [word for word in words if _singular(word) not in DESCRIPTORS and word not in DESCRIPTORS]
+        return " ".join(kept or words)[:80]
+
+    def tag_for(self, text):
+        """The standard tag for a typed word, as (tag, reason).
+
+        The tag is None if there isn't one. The reason says why:
+            exact    it is a standard name
+            alias    it is another way of writing one, or a food that has this tag
+            staple   it is a food that isn't used as a tag, such as butter
+            unknown  the dictionary doesn't have it
+            empty    nothing was typed
+        """
+        typed = key(text)
+        if not typed:
+            return None, "empty"
+        if typed == "coriander" and "cilantro" in self.tag_names:  # as a tag, always the herb
+            return self.tags[self.tag_names["cilantro"]], "alias"
+        if typed in self.tag_names:
+            return self.tags[self.tag_names[typed]], "exact"
+        if typed in self.tag_keys:
+            return self.tags[self.tag_keys[typed]], "alias"
+        for spelling in (typed, " ".join(strip_descriptors(typed.split()))):
+            if spelling in self.tag_names:
+                return self.tags[self.tag_names[spelling]], "alias"
+            food = self.foods.get(self.food_keys.get(spelling))
+            if food:
+                return (self.tags[food["tag_id"]], "alias") if food["tag_id"] else (None, "staple")
+        return None, "unknown"
+
+    def suggest(self, text, most=3):
+        """Standard tags that look like a misspelled word: "cilanto" gives ["cilantro"]."""
+        spellings = {
+            spelling: self.foods[food_id]["tag_id"]
+            for spelling, food_id in self.food_keys.items()
+            if self.foods[food_id]["tag_id"]
+        }
+        spellings.update(self.tag_keys)
+        spellings.update(self.tag_names)
+        close = difflib.get_close_matches(key(text), spellings, n=8, cutoff=0.78)
+        return list(dict.fromkeys(self.tags[spellings[match]]["name"] for match in close))[:most]

@@ -1,0 +1,41 @@
+services:
+  ladle:
+    build: .
+    image: ladle:1.2.0
+    container_name: ladle
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8000"
+    volumes:
+      - ladle-data:/data
+    environment:
+      TZ: ${TZ:-America/New_York}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      KEEP_BACKUPS: ${KEEP_BACKUPS:-7}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+      ALLOW_PRIVATE_URLS: ${ALLOW_PRIVATE_URLS:-false}
+      # Optional. Anything set here is locked in the Settings page.
+      SITE_NAME: ${SITE_NAME:-}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_URL: ${AI_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_KEY: ${AI_KEY:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Optional local AI:  docker compose --profile ai up -d
+  # Then download a model once:  docker compose exec ollama ollama pull gemma3:4b
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ladle-ollama
+    profiles: [ai]
+    restart: unless-stopped
+    volumes:
+      - ollama-data:/root/.ollama
+
+volumes:
+  ladle-data:
+  ollama-data:
