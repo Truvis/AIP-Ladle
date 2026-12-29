@@ -49,7 +49,7 @@ def recipe_facts(ctx):
             "food_id": line["item"]["food_id"],
             "grams": round(line["grams"], 1) if line["grams"] is not None else None,
             "facts": {name: round(value, 1) for name, value in line["facts"].items()},
-            "from": _origin(line["item"], known),
+            "from": origin(line["item"], known),
             "counts": line["counts"],
         }
         for line in nutrition.lines(items)
@@ -69,7 +69,7 @@ def recipe_facts(ctx):
     }
 
 
-def _origin(item, known):
+def origin(item, known):
     """Where the values of a line's food are from."""
     if not item["food"] or not nutrition.facts_of(item):
         return ""
@@ -125,46 +125,128 @@ def _shown(row):
     return {**row[0], "cup": row[1], "each": row[2]} if row else None
 
 
+def _kind(food, words):
+    """The built-in row of a kind of a food, such as "80%, 80/20" of ground beef."""
+    row = next((row for name, row in nutrition.kinds_of(food["name"]) if name == words), None)
+    if not row:
+        raise Fail("That kind isn't in the list.", 404)
+    return row
+
+
+@route("/api/nutrition", need="admin")
+def table(ctx):
+    """The whole table that nutrition is worked out with: every food with its "values" for 100 g.
+
+    "source" says where the values are from: table (built in), person, ai, or "" if nothing is known. "from" is the entry of
+    the USDA database behind the built-in ones, or "" for reference values of our own. "as" is the food it is counted as,
+    when it isn't in the table itself. "kinds" are the kinds that have values of their own, "uses" the number of recipes.
+    """
+    kept = {row["food_id"]: row["source"] for row in ctx.all("SELECT * FROM food_facts WHERE source<>'none'")}
+    changed = {(row["food_id"], row["words"]) for row in ctx.all("SELECT food_id, words FROM kind_facts")}
+    foods = []
+    for food in ctx.all(
+        "SELECT f.id, f.name, f.aisle, t.name AS tag, "
+        "(SELECT COUNT(DISTINCT recipe_id) FROM ingredients i WHERE i.food_id=f.id) AS uses "
+        "FROM foods f LEFT JOIN tags t ON t.id=f.tag_id ORDER BY f.name COLLATE NOCASE"
+    ):
+        name, tag = food["name"].lower(), food["tag"] or ""
+        built_in = nutrition.built_in(name, tag)
+        counted = nutrition.counted_as(name, tag)
+        kinds = [
+            {
+                "words": words,
+                "values": _shown(nutrition.own_kinds.get((name, words), row)),
+                "source": "person" if (food["id"], words) in changed else "table",
+                "from": nutrition.source_of(name, kind=words),
+            }
+            for words, row in nutrition.kinds_of(name)
+        ]
+        foods.append(
+            {
+                "id": food["id"],
+                "name": food["name"],
+                "aisle": food["aisle"],
+                "uses": food["uses"],
+                "values": _shown(nutrition.own.get(name) if food["id"] in kept else built_in),
+                "source": kept.get(food["id"]) or ("table" if built_in else ""),
+                "from": nutrition.source_of(name, tag),
+                "as": counted if counted != name else "",
+                "kinds": kinds,
+            }
+        )
+    return {"foods": foods}
+
+
 @route("/api/names/food/{id:int}/facts", need="admin")
 def food_facts(ctx):
-    """What 100 g of a food contains: "values" as they are used now, their "source", and what is "built_in"."""
-    food = _food(ctx)
-    kept = ctx.one("SELECT * FROM food_facts WHERE food_id=? AND source<>'none'", food["id"])
-    built_in = _shown(nutrition.built_in(food["name"], food["tag"] or ""))
-    own = nutrition.own.get(food["name"].lower()) if kept else None
+    """What 100 g of a food contains: "values" as they are used now, their "source", and what is "built_in".
+
+    With ?kind= it is about one kind of the food, named by its words as /api/nutrition has them.
+    """
+    food, words = _food(ctx), ctx.query.get("kind", "")
+    if words:
+        built_in = _shown(_kind(food, words))
+        changed = nutrition.own_kinds.get((food["name"].lower(), words))
+        source = "person" if changed else "table"
+        values = _shown(changed) or built_in
+    else:
+        kept = ctx.one("SELECT * FROM food_facts WHERE food_id=? AND source<>'none'", food["id"])
+        built_in = _shown(nutrition.built_in(food["name"], food["tag"] or ""))
+        values = _shown(nutrition.own.get(food["name"].lower()) if kept else None) or built_in
+        source = kept["source"] if kept else "table" if built_in else ""
     return {
         "name": food["name"],
-        "values": _shown(own) or built_in,
-        "source": kept["source"] if kept else "table" if built_in else "",
+        "values": values,
+        "source": source,
         "built_in": built_in,
+        "from": nutrition.source_of(food["name"], food["tag"] or "", words),
     }
+
+
+def _read_values(said):
+    """The numbers of the form, checked."""
+    if not isinstance(said, dict):
+        raise Fail("Fill in the values.")
+    values = {}
+    for name in (*nutrition.IN_TABLE, "cup", "each"):
+        text = str(said.get(name) if said.get(name) is not None else "").replace(",", ".").strip()
+        try:
+            values[name] = float(text) if text else None
+        except ValueError:
+            raise Fail("Use only numbers.") from None
+        if values[name] is not None and not 0 <= values[name] <= 100_000:
+            raise Fail("Use only numbers from 0.")
+    if values["calories"] is None:
+        raise Fail("Fill in at least the calories.")
+    if sum(values[name] or 0 for name in ("fat", "carbs", "protein")) > 105:
+        raise Fail(
+            "Fat, carbohydrate and protein together are more than 100 g. The values are for 100 g of the food."
+        )
+    return values
 
 
 @route("/api/names/food/{id:int}/facts", "PUT", "admin")
 def food_facts_save(ctx):
-    """Change what 100 g of a food contains, for every recipe: {"values": {...}}, or {"values": null} for the built-in ones."""
-    food, said = _food(ctx), ctx.data.get("values")
-    if said is None:
+    """Change what 100 g of a food contains, for every recipe: {"values": {...}}, or {"values": null} for the built-in ones.
+
+    With "kind" it is about one kind of the food.
+    """
+    food, said, words = _food(ctx), ctx.data.get("values"), ctx.text("kind", 300)
+    if words:
+        _kind(food, words)  # refuses one that isn't there
+        ctx.con.execute("DELETE FROM kind_facts WHERE food_id=? AND words=?", (food["id"], words))
+    elif said is None:
         ctx.con.execute("DELETE FROM food_facts WHERE food_id=?", (food["id"],))
-    else:
-        if not isinstance(said, dict):
-            raise Fail("Fill in the values.")
-        values = {}
-        for name in (*nutrition.IN_TABLE, "cup", "each"):
-            text = str(said.get(name) if said.get(name) is not None else "").replace(",", ".").strip()
-            try:
-                values[name] = float(text) if text else None
-            except ValueError:
-                raise Fail("Use only numbers.") from None
-            if values[name] is not None and not 0 <= values[name] <= 100_000:
-                raise Fail("Use only numbers from 0.")
-        if values["calories"] is None:
-            raise Fail("Fill in at least the calories.")
-        if sum(values[name] or 0 for name in ("fat", "carbs", "protein")) > 105:
-            raise Fail(
-                "Fat, carbohydrate and protein together are more than 100 g. The values are for 100 g of the food."
+    if said is not None:
+        values = _read_values(said)
+        if words:
+            columns = [*nutrition.IN_TABLE, "cup", "each"]
+            ctx.con.execute(
+                f"INSERT INTO kind_facts(food_id, words, {', '.join(columns)}) VALUES(?,?{',?' * len(columns)})",
+                (food["id"], words, *(values[name] for name in columns)),
             )
-        _keep(ctx.con, food["id"], "person", values)
+        else:
+            _keep(ctx.con, food["id"], "person", values)
     nutrition.load_own(ctx.con)
     _again(ctx.con, [food["id"]])
 

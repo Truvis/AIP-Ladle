@@ -1,620 +1,682 @@
 # What foods contain, for estimating the nutrition of a recipe whose site doesn't give it.
 #
-# calories fat saturated cholesterol sodium carbohydrate fiber sugar protein | cup | each : foods
+# calories fat saturated cholesterol sodium carbohydrate fiber sugar protein | cup | each | source : foods
 #
 # The first nine are for 100 grams: kcal, g, g, mg, mg, g, g, g, g. "cup" is what a US cup weighs and "each" what one
 # piece weighs, both in grams, or "-" when nobody counts it that way. Meat, fish, pasta and grains are raw or dry.
+# "source" is the entry of the National Nutrient Database of the U.S. Department of Agriculture (release 28, public
+# domain) that the nine numbers are from: its number and name. "-" is for our own reference values, where that database
+# has no such food or only one that doesn't fit. Foods on one line are close enough to be counted the same.
 # A line that ends in "~ words" is for a kind of that food, when one of the words is in the recipe's line: the yolk of an
 # egg, light mayonnaise. Those lines are in the section "Kinds" at the end, and the first one that fits counts.
 #
-# The figures are rounded reference values, good for an estimate and nothing more. A food that isn't here is taken as
-# the general food with its tag ("chicken" for a cut of chicken), and otherwise left out of the estimate.
+# The figures are good for an estimate and nothing more. A food that isn't here is taken as the general food with its tag
+# ("chicken" for a cut of chicken), and otherwise left out of the estimate.
 
 ## Fresh herbs and vegetables
-23 0.5 0 0 46 3.7 2.8 0.9 2.1 | 16 | 0.5 : cilantro, dill
-36 0.8 0.1 0 56 6.3 3.3 0.9 3 | 60 | 1 : parsley
-23 0.6 0 0 4 2.7 1.6 0.3 3.2 | 24 | 0.5 : basil, thai basil
-60 0.9 0.2 0 30 12 7 0 3.8 | 40 | 0.5 : mint, oregano, sage, tarragon, marjoram, epazote
-131 5.9 2.8 0 26 20.7 14.1 0 3.3 | 28 | 1 : rosemary
-101 1.7 0.5 0 9 24.5 14 0 5.6 | 38 | 1 : thyme
-30 0.7 0.1 0 3 4.4 2.5 1.9 3.3 | 48 | 1 : chives
-99 0.5 0.1 0 6 25 0 0 1.8 | 67 | 15 : lemongrass
-108 1 0 0 0 18.7 6.4 0 6.1 | 25 | 0.3 : curry leaves
-149 0.5 0.1 0 17 33 2.1 1 6.4 | 136 | 3 : garlic
-40 0.1 0 0 4 9.3 1.7 4.2 1.1 | 160 | 110 : onion, red onion
-72 0.1 0 0 12 16.8 3.2 7.9 2.5 | 160 | 30 : shallot
-32 0.2 0 0 16 7.3 2.6 2.3 1.8 | 100 | 15 : green onion
-61 0.3 0 0 20 14.2 1.8 3.9 1.5 | 89 | 89 : leek
-80 0.8 0.2 0 13 17.8 2 1.7 1.8 | 96 | 30 : ginger, fresh turmeric, galangal
-18 0.2 0 0 5 3.9 1.2 2.6 0.9 | 180 | 120 : tomatoes
-18 0.2 0 0 5 3.9 1.2 2.6 0.9 | 150 | 15 : cherry tomatoes
-32 1 0.1 0 1 5.8 1.9 3.9 1 | 132 | 34 : tomatillos
-77 0.1 0 0 6 17.5 2.1 0.8 2 | 150 | 213 : potatoes, russet potatoes, yukon gold potatoes, red potatoes
-77 0.1 0 0 6 17.5 2.1 0.8 2 | 150 | 45 : baby potatoes
-86 0.1 0 0 55 20.1 3 4.2 1.6 | 133 | 150 : sweet potatoes
-41 0.2 0 0 69 9.6 2.8 4.7 0.9 | 128 | 61 : carrots
-14 0.2 0 0 80 3 1.6 1.3 0.7 | 101 | 40 : celery
-42 0.3 0.1 0 100 9.2 1.8 1.6 1.5 | 156 | 400 : celeriac
-26 0.3 0 0 4 6 2.1 4.2 1 | 149 | 119 : bell pepper
-28 0.2 0 0 4 6.3 1.9 4.4 0.9 | 120 | 25 : mini sweet peppers
-40 0.4 0 0 9 8.8 1.5 5.3 1.9 | 150 | 15 : chili pepper, habanero, thai chilies, fresno chilies, serrano pepper
-29 0.4 0.1 0 3 6.5 2.8 4.1 0.9 | 90 | 14 : jalapeño
-20 0.2 0 0 3 4.6 1.7 2.4 0.9 | 118 | 64 : poblano pepper, anaheim peppers
-27 0.2 0 0 1 5 1.7 3 1.2 | 100 | 6 : shishito peppers
-15 0.1 0 0 2 3.6 0.5 1.7 0.7 | 120 | 300 : cucumber
-17 0.3 0.1 0 8 3.1 1 2.5 1.2 | 124 | 196 : zucchini, yellow squash
-45 0.1 0 0 4 11.7 2 2.2 1 | 140 | 900 : butternut squash, acorn squash, squash, delicata squash
-31 0.6 0.1 0 17 6.9 1.5 2.8 0.6 | 101 | 900 : spaghetti squash
-34 0.3 0.1 0 5 8.1 2.9 3.3 1.1 | 245 | 1500 : pumpkin
-25 0.2 0 0 2 5.9 3 3.5 1 | 82 | 450 : eggplant
-34 0.4 0 0 33 6.6 2.6 1.7 2.8 | 91 | 350 : broccoli, broccoli rabe, broccolini
-25 0.3 0.1 0 30 5 2 1.9 1.9 | 107 | 600 : cauliflower, cauliflower rice
-25 0.1 0 0 18 5.8 2.5 3.2 1.3 | 89 | 900 : cabbage, coleslaw mix
-31 0.2 0 0 27 7.4 2.1 3.8 1.4 | 89 | 900 : red cabbage
-16 0.2 0 0 9 3.2 1.2 1.4 1.2 | 76 | 800 : napa cabbage
-43 0.3 0.1 0 25 9 3.8 2.2 3.4 | 88 | 19 : brussels sprouts
-13 0.2 0 0 65 2.2 1 1.2 1.5 | 70 | 200 : bok choy
-35 1.5 0.2 0 53 4.4 4.1 0.8 2.9 | 25 | 40 : kale, collard greens, mustard greens, turnip greens, beet greens
-23 0.4 0.1 0 79 3.6 2.2 0.4 2.9 | 30 | 10 : spinach
-19 0.2 0 0 213 3.7 1.6 1.1 1.8 | 36 | 48 : swiss chard
-15 0.2 0 0 28 2.9 1.3 0.8 1.4 | 40 | 400 : lettuce, romaine lettuce, iceberg lettuce, butter lettuce, mixed greens, endive, escarole, radicchio
-25 0.7 0.1 0 27 3.7 1.6 2.1 2.6 | 20 | 2 : arugula, watercress
-16 0.1 0 0 39 3.4 1.6 1.9 0.7 | 116 | 10 : radishes
-18 0.1 0 0 21 4.1 1.6 2.5 0.6 | 116 | 300 : daikon
-43 0.2 0 0 78 9.6 2.8 6.8 1.6 | 136 | 82 : beets
-33 0.1 0 0 45 7.5 2 4.1 1 | 135 | 150 : turnip, kohlrabi
-37 0.2 0 0 12 8.6 2.3 4.5 1.1 | 140 | 386 : rutabaga
-75 0.3 0.1 0 10 18 4.9 4.8 1.2 | 133 | 120 : parsnip
-31 0.2 0.1 0 52 7.3 3.1 3.9 1.2 | 87 | 234 : fennel
-20 0.1 0 0 2 3.9 2.1 1.9 2.2 | 134 | 16 : asparagus
-47 0.2 0 0 94 10.5 5.4 1 3.3 | 168 | 128 : artichoke
-22 0.3 0.1 0 5 3.3 1 2 3.1 | 70 | 15 : mushrooms, cremini mushrooms, shiitake mushrooms, oyster mushrooms, enoki mushrooms
-22 0.4 0 0 9 3.9 1.3 2.5 2.1 | 86 | 84 : portobello mushrooms
-296 1 0.2 0 13 75 11.5 2.2 9.6 | 30 | 3 : dried mushrooms
-86 1.4 0.3 0 15 18.7 2 6.3 3.3 | 154 | 90 : corn
-81 0.4 0.1 0 5 14.5 5.7 5.7 5.4 | 145 | - : peas
-42 0.2 0 0 4 7.6 2.6 4 2.8 | 85 | 3 : snow peas, snap peas
-31 0.2 0.1 0 6 7 2.7 3.3 1.8 | 110 | 6 : green beans
-33 0.2 0 0 7 7.5 3.2 1.5 1.9 | 100 | 12 : okra
-30 0.2 0 0 6 5.9 1.8 4.1 3 | 104 | - : bean sprouts, sprouts
-38 0.1 0 0 4 8.8 4.9 1.8 0.7 | 130 | 600 : jicama
-73 0 0 0 4 17.4 1.6 9.6 2 | 150 | 40 : sunchokes
-16 0.1 0 0 21 3.3 2.2 1.1 1.3 | 86 | 100 : nopales
-72 0.3 0 0 15 14 4 2 6 | 130 | - : mixed vegetables
-118 0.2 0 0 9 27.9 4.1 0.5 1.5 | 150 | 400 : chinese yam
-14 0 0 0 2 3.4 0.5 1.5 0.6 | 116 | 700 : bottle gourd
-37 0.1 0 0 1 7 7 0 3.9 | 20 | 1 : shiso
+23 0.5 0 0 46 3.7 2.8 0.9 2.1 | 16 | 0.5 | 11165 Coriander (cilantro) leaves, raw : cilantro
+43 1.1 0.1 0 61 7 2.1 0.9 3.5 | 16 | 0.5 | 2045 Dill weed, fresh : dill
+36 0.8 0.1 0 56 6.3 3.3 0.8 3 | 60 | 1 | 11297 Parsley, fresh : parsley
+23 0.6 0 0 4 2.6 1.6 0.3 3.1 | 24 | 0.5 | 2044 Basil, fresh : basil, thai basil
+60 0.9 0.2 0 30 12 7 0 3.8 | 40 | 0.5 | - : mint, oregano, sage, tarragon, marjoram
+32 0.5 0.2 0 43 7.4 3.8 0 0.3 | 40 | 2 | 11984 Epazote, raw : epazote
+131 5.9 2.8 0 26 20.7 14.1 0 3.3 | 28 | 1 | 2063 Rosemary, fresh : rosemary
+101 1.7 0.5 0 9 24.4 14 0 5.6 | 38 | 1 | 2049 Thyme, fresh : thyme
+30 0.7 0.1 0 3 4.3 2.5 1.9 3.3 | 48 | 1 | 11156 Chives, raw : chives
+99 0.5 0.1 0 6 25 0 0 1.8 | 67 | 15 | - : lemongrass
+108 1 0 0 0 18.7 6.4 0 6.1 | 25 | 0.3 | - : curry leaves
+149 0.5 0.1 0 17 33.1 2.1 1 6.4 | 136 | 3 | 11215 Garlic, raw : garlic
+40 0.1 0 0 4 9.3 1.7 4.2 1.1 | 160 | 110 | 11282 Onions, raw : onion, red onion
+72 0.1 0 0 12 16.8 3.2 7.9 2.5 | 160 | 30 | 11677 Shallots, raw : shallot
+32 0.2 0 0 16 7.3 2.6 2.3 1.8 | 100 | 15 | 11291 Onions, spring or scallions (includes tops and bulb), raw : green onion
+61 0.3 0 0 20 14.2 1.8 3.9 1.5 | 89 | 89 | 11246 Leeks, (bulb and lower leaf-portion), raw : leek
+80 0.8 0.2 0 13 17.8 2 1.7 1.8 | 96 | 30 | 11216 Ginger root, raw : ginger, galangal
+80 0.8 0.2 0 13 17.8 2 1.7 1.8 | 96 | 30 | - : fresh turmeric
+18 0.2 0 0 5 3.9 1.2 2.6 0.9 | 180 | 120 | 11529 Tomatoes, red, ripe, raw, year round average : tomatoes
+18 0.2 0 0 5 3.9 1.2 2.6 0.9 | 150 | 15 | - : cherry tomatoes
+32 1 0.1 0 1 5.8 1.9 3.9 1 | 132 | 34 | 11954 Tomatillos, raw : tomatillos
+77 0.1 0 0 6 17.5 2.1 0.8 2 | 150 | 213 | 11352 Potatoes, flesh and skin, raw : potatoes, russet potatoes, yukon gold potatoes, red potatoes
+77 0.1 0 0 6 17.5 2.1 0.8 2 | 150 | 45 | - : baby potatoes
+86 0.1 0 0 55 20.1 3 4.2 1.6 | 133 | 150 | 11507 Sweet potato, raw, unprepared : sweet potatoes
+41 0.2 0 0 69 9.6 2.8 4.7 0.9 | 128 | 61 | 11124 Carrots, raw : carrots
+16 0.2 0 0 80 3 1.6 1.3 0.7 | 101 | 40 | 11143 Celery, raw : celery
+42 0.3 0.1 0 100 9.2 1.8 1.6 1.5 | 156 | 400 | 11141 Celeriac, raw : celeriac
+26 0.3 0 0 4 6 2.1 4.2 1 | 149 | 119 | - : bell pepper
+28 0.2 0 0 4 6.3 1.9 4.4 0.9 | 120 | 25 | - : mini sweet peppers
+40 0.4 0 0 9 8.8 1.5 5.3 1.9 | 150 | 15 | 11819 Peppers, hot chili, red, raw : chili pepper, habanero, thai chilies, fresno chilies
+32 0.4 0.1 0 10 6.7 3.7 3.8 1.7 | 105 | 6 | 11977 Peppers, serrano, raw : serrano pepper
+29 0.4 0.1 0 3 6.5 2.8 4.1 0.9 | 90 | 14 | 11979 Peppers, jalapeno, raw : jalapeño
+20 0.2 0 0 3 4.6 1.7 2.4 0.9 | 118 | 64 | - : poblano pepper, anaheim peppers
+27 0.2 0 0 1 5 1.7 3 1.2 | 100 | 6 | - : shishito peppers
+15 0.1 0 0 2 3.6 0.5 1.7 0.7 | 104 | 300 | 11205 Cucumber, with peel, raw : cucumber
+17 0.3 0.1 0 8 3.1 1 2.5 1.2 | 124 | 196 | 11477 Squash, summer, zucchini, includes skin, raw : zucchini, yellow squash
+45 0.1 0 0 4 11.7 2 2.2 1 | 140 | 900 | 11485 Squash, winter, butternut, raw : butternut squash, acorn squash, squash, delicata squash
+31 0.6 0.1 0 17 6.9 1.5 2.8 0.6 | 101 | 900 | 11492 Squash, winter, spaghetti, raw : spaghetti squash
+34 0.3 0.1 0 5 8.1 2.9 3.3 1.1 | 245 | 1500 | 11424 Pumpkin, canned, without salt : pumpkin
+25 0.2 0 0 2 5.9 3 3.5 1 | 82 | 450 | 11209 Eggplant, raw : eggplant
+34 0.4 0 0 33 6.6 2.6 1.7 2.8 | 91 | 350 | 11090 Broccoli, raw : broccoli, broccoli rabe, broccolini
+25 0.3 0.1 0 30 5 2 1.9 1.9 | 107 | 600 | 11135 Cauliflower, raw : cauliflower, cauliflower rice
+25 0.1 0 0 18 5.8 2.5 3.2 1.3 | 89 | 900 | 11109 Cabbage, raw : cabbage, coleslaw mix
+31 0.2 0 0 27 7.4 2.1 3.8 1.4 | 89 | 900 | 11112 Cabbage, red, raw : red cabbage
+13 0.2 0 0 65 2.2 1 1.2 1.5 | 76 | 800 | 11116 Cabbage, chinese (pak-choi), raw : napa cabbage
+43 0.3 0.1 0 25 8.9 3.8 2.2 3.4 | 88 | 19 | 11098 Brussels sprouts, raw : brussels sprouts
+13 0.2 0 0 65 2.2 1 1.2 1.5 | 70 | 200 | - : bok choy
+35 1.5 0.2 0 53 4.4 4.1 0.8 2.9 | 25 | 40 | - : kale, collard greens
+27 0.4 0 0 20 4.7 3.2 1.3 2.9 | 56 | 40 | 11270 Mustard greens, raw : mustard greens
+32 0.3 0.1 0 40 7.1 3.2 0.8 1.5 | 55 | 40 | 11568 Turnip greens, raw : turnip greens
+22 0.1 0 0 226 4.3 3.7 0.5 2.2 | 38 | 32 | 11086 Beet greens, raw : beet greens
+23 0.4 0.1 0 79 3.6 2.2 0.4 2.9 | 30 | 10 | 11457 Spinach, raw : spinach
+19 0.2 0 0 213 3.7 1.6 1.1 1.8 | 36 | 48 | 11147 Chard, swiss, raw : swiss chard
+15 0.1 0 0 28 2.9 1.3 0.8 1.4 | 40 | 400 | 11253 Lettuce, green leaf, raw : lettuce, romaine lettuce, iceberg lettuce, butter lettuce, mixed greens, endive, escarole, radicchio
+25 0.7 0.1 0 27 3.6 1.6 2 2.6 | 20 | 2 | 11959 Arugula, raw : arugula
+11 0.1 0 0 41 1.3 0.5 0.2 2.3 | 34 | 2 | 11591 Watercress, raw : watercress
+16 0.1 0 0 39 3.4 1.6 1.9 0.7 | 116 | 10 | 11429 Radishes, raw : radishes
+18 0.1 0 0 21 4.1 1.6 2.5 0.6 | 116 | 300 | - : daikon
+43 0.2 0 0 78 9.6 2.8 6.8 1.6 | 136 | 82 | 11080 Beets, raw : beets
+28 0.1 0 0 67 6.4 1.8 3.8 0.9 | 135 | 150 | 11564 Turnips, raw : turnip
+27 0.1 0 0 20 6.2 3.6 2.6 1.7 | 135 | 150 | 11241 Kohlrabi, raw : kohlrabi
+37 0.2 0 0 12 8.6 2.3 4.5 1.1 | 140 | 386 | 11435 Rutabagas, raw : rutabaga
+75 0.3 0.1 0 10 18 4.9 4.8 1.2 | 133 | 120 | 11298 Parsnips, raw : parsnip
+31 0.2 0.1 0 52 7.3 3.1 3.9 1.2 | 87 | 234 | 11957 Fennel, bulb, raw : fennel
+20 0.1 0 0 2 3.9 2.1 1.9 2.2 | 134 | 16 | 11011 Asparagus, raw : asparagus
+47 0.1 0 0 94 10.5 5.4 1 3.3 | 168 | 128 | 11007 Artichokes, (globe or french), raw : artichoke
+22 0.3 0.1 0 5 3.3 1 2 3.1 | 70 | 15 | 11260 Mushrooms, white, raw : mushrooms, cremini mushrooms
+34 0.5 0.1 0 9 6.8 2.5 2.4 2.2 | 70 | 19 | 11238 Mushrooms, shiitake, raw : shiitake mushrooms
+33 0.4 0.1 0 18 6.1 2.3 1.1 3.3 | 86 | 15 | 11987 Mushrooms, oyster, raw : oyster mushrooms
+37 0.3 0 0 3 7.8 2.7 0.2 2.7 | 65 | 3 | 11950 Mushrooms, enoki, raw : enoki mushrooms
+22 0.4 0 0 9 3.9 1.3 2.5 2.1 | 86 | 84 | - : portobello mushrooms
+296 1 0.2 0 13 75.4 11.5 2.2 9.6 | 30 | 3 | 11268 Mushrooms, shiitake, dried : dried mushrooms
+86 1.4 0.3 0 15 18.7 2 6.3 3.3 | 154 | 90 | 11167 Corn, sweet, yellow, raw : corn
+81 0.4 0.1 0 5 14.4 5.7 5.7 5.4 | 145 | - | 11304 Peas, green, raw : peas
+42 0.2 0 0 4 7.6 2.6 4 2.8 | 85 | 3 | - : snow peas, snap peas
+31 0.2 0.1 0 6 7 2.7 3.3 1.8 | 110 | 6 | 11052 Beans, snap, green, raw : green beans
+33 0.2 0 0 7 7.5 3.2 1.5 1.9 | 100 | 12 | 11278 Okra, raw : okra
+30 0.2 0 0 6 5.9 1.8 4.1 3 | 104 | - | 11043 Mung beans, mature seeds, sprouted, raw : bean sprouts, sprouts
+38 0.1 0 0 4 8.8 4.9 1.8 0.7 | 130 | 600 | 11603 Yambean (jicama), raw : jicama
+73 0 0 0 4 17.4 1.6 9.6 2 | 150 | 40 | - : sunchokes
+16 0.1 0 0 21 3.3 2.2 1.1 1.3 | 86 | 100 | 11963 Nopales, raw : nopales
+72 0.5 0.1 0 47 13.5 4 2 3.3 | 130 | - | 11583 Vegetables, mixed, frozen, unprepared : mixed vegetables
+118 0.2 0 0 9 27.9 4.1 0.5 1.5 | 150 | 400 | - : chinese yam
+14 0 0 0 2 3.4 0.5 1.5 0.6 | 116 | 700 | - : bottle gourd
+37 0.1 0 0 1 7 7 0 3.9 | 20 | 1 | - : shiso
 
 ## Fruit
-160 14.7 2.1 0 7 8.5 6.7 0.7 2 | 150 | 150 : avocado
-29 0.3 0 0 2 9.3 2.8 2.5 1.1 | 212 | 60 : lemon
-30 0.2 0 0 2 10.5 2.8 1.7 0.7 | 200 | 67 : lime
-22 0.2 0 0 1 6.9 0.3 2.5 0.4 | 244 | 45 : lemon juice, lime juice
-47 0.1 0 0 0 11.8 2.4 9.4 0.9 | 180 | 140 : orange, clementines
-45 0.2 0 0 1 10.4 0.2 8.4 0.7 | 248 | 80 : orange juice, apple juice, apple cider, grape juice, cranberry juice
-42 0.1 0 0 0 10.7 1.6 6.9 0.8 | 230 | 250 : grapefruit
-52 0.2 0 0 1 13.8 2.4 10.4 0.3 | 110 | 180 : apples, pears
-89 0.3 0.1 0 1 22.8 2.6 12.2 1.1 | 150 | 118 : bananas
-122 0.4 0.1 0 4 31.9 2.3 15 1.3 | 148 | 180 : plantain
-32 0.3 0 0 1 7.7 2 4.9 0.7 | 152 | 12 : strawberries
-57 0.3 0 0 1 14.5 2.4 10 0.7 | 148 | 1.4 : blueberries
-52 0.7 0 0 1 11.9 6.5 4.4 1.2 | 125 | 4 : raspberries, blackberries, mixed berries, frozen berries
-46 0.1 0 0 2 12 3.6 4.3 0.5 | 100 | 1 : cranberries
-308 1.1 0.1 0 5 82.8 5.3 72.6 0.2 | 120 | 1 : dried cranberries
-159 0.2 0 0 5 40 1.1 32 0.9 | 277 | - : cranberry sauce
-63 0.2 0 0 0 16 2.1 12.8 1.1 | 150 | 8 : cherries
-69 0.2 0.1 0 2 18.1 0.9 15.5 0.7 | 150 | 5 : grapes
-39 0.3 0 0 0 9.5 1.5 8.4 0.9 | 154 | 150 : peaches
-46 0.3 0 0 0 11.4 1.4 9.9 0.7 | 165 | 66 : plums, apricots
-60 0.4 0.1 0 1 15 1.6 13.7 0.8 | 165 | 200 : mango
-50 0.1 0 0 1 13.1 1.4 9.9 0.5 | 165 | 900 : pineapple
-43 0.3 0.1 0 8 10.8 1.7 7.8 0.5 | 145 | 500 : papaya
-61 0.5 0 0 3 14.7 3 9 1.1 | 180 | 69 : kiwi
-32 0.2 0 0 5 8 0.6 6.8 0.7 | 152 | 3000 : watermelon, melon
-83 1.2 0.1 0 3 18.7 4 13.7 1.7 | 174 | 280 : pomegranate
-21 0.2 0.1 0 4 4.5 1.8 1.1 0.9 | 122 | 51 : rhubarb
-74 0.3 0.1 0 1 19.2 2.9 16.3 0.8 | 150 | 50 : figs, persimmons, lychees
-97 0.7 0.1 0 28 23.4 10.4 11.2 2.2 | 236 | 18 : passion fruit
-68 1 0.3 0 2 14.3 5.4 8.9 2.6 | 165 | 55 : guava
-57 0.4 0 0 1 13 3 9 1 | 165 | 300 : dragon fruit
-39 0.1 0 0 1 9.2 0.1 9.1 0.5 | 247 | - : grapefruit juice
-53 0.1 0 0 2 12.9 0.2 10 0.4 | 250 | - : pineapple juice
-54 0.3 0.1 0 9 13.1 0.1 12.7 0.2 | 249 | - : pomegranate juice
-40 0.2 0 0 66 9.3 0.8 3.9 1 | 236 | - : carrot juice
+160 14.7 2.1 0 7 8.5 6.7 0.7 2 | 150 | 150 | 9037 Avocados, raw, all commercial varieties : avocado
+29 0.3 0 0 2 9.3 2.8 2.5 1.1 | 212 | 60 | 9150 Lemons, raw, without peel : lemon
+30 0.2 0 0 2 10.5 2.8 1.7 0.7 | 200 | 67 | 9159 Limes, raw : lime
+22 0.2 0 0 1 6.9 0.3 2.5 0.3 | 244 | 45 | 9152 Lemon juice, raw : lemon juice, lime juice
+47 0.1 0 0 0 11.8 2.4 9.3 0.9 | 180 | 140 | 9200 Oranges, raw, all commercial varieties : orange, clementines
+45 0.2 0 0 1 10.4 0.2 8.4 0.7 | 248 | 80 | 9206 Orange juice, raw : orange juice, apple juice, apple cider, grape juice, cranberry juice
+42 0.1 0 0 0 10.7 1.6 6.9 0.8 | 230 | 250 | 9112 Grapefruit, raw, pink and red, all areas : grapefruit
+52 0.2 0 0 1 13.8 2.4 10.4 0.3 | 110 | 180 | 9003 Apples, raw, with skin : apples, pears
+89 0.3 0.1 0 1 22.8 2.6 12.2 1.1 | 150 | 118 | 9040 Bananas, raw : bananas
+122 0.4 0.1 0 4 31.9 2.3 15 1.3 | 148 | 180 | 9277 Plantains, raw : plantain
+32 0.3 0 0 1 7.7 2 4.9 0.7 | 152 | 12 | 9316 Strawberries, raw : strawberries
+57 0.3 0 0 1 14.5 2.4 10 0.7 | 148 | 1.4 | 9050 Blueberries, raw : blueberries
+52 0.7 0 0 1 11.9 6.5 4.4 1.2 | 125 | 2 | 9302 Raspberries, raw : raspberries
+43 0.5 0 0 1 9.6 5.3 4.9 1.4 | 125 | 4 | 9042 Blackberries, raw : blackberries
+52 0.7 0 0 1 11.9 6.5 4.4 1.2 | 125 | 4 | 9302 Raspberries, raw : mixed berries
+52 0.7 0 0 1 11.9 6.5 4.4 1.2 | 125 | 4 | 9302 Raspberries, raw : frozen berries
+46 0.1 0 0 2 12 3.6 4.3 0.5 | 100 | 1 | 9078 Cranberries, raw : cranberries
+308 1.1 0.1 0 5 82.8 5.3 72.6 0.2 | 160 | 1 | 9079 Cranberries, dried, sweetened : dried cranberries
+159 0.1 0 0 5 40.4 1.1 31.8 0.9 | 277 | - | 9081 Cranberry sauce, canned, sweetened : cranberry sauce
+63 0.2 0 0 0 16 2.1 12.8 1.1 | 150 | 8 | 9070 Cherries, sweet, raw : cherries
+69 0.2 0.1 0 2 18.1 0.9 15.5 0.7 | 150 | 5 | 9132 Grapes, red or green (European type, such as Thompson seedless), raw : grapes
+39 0.2 0 0 0 9.5 1.5 8.4 0.9 | 154 | 150 | 9236 Peaches, yellow, raw : peaches
+46 0.3 0 0 0 11.4 1.4 9.9 0.7 | 165 | 66 | 9279 Plums, raw : plums, apricots
+60 0.4 0.1 0 1 15 1.6 13.7 0.8 | 165 | 336 | 9176 Mangos, raw : mango
+50 0.1 0 0 1 13.1 1.4 9.8 0.5 | 165 | 900 | 9266 Pineapple, raw, all varieties : pineapple
+43 0.3 0.1 0 8 10.8 1.7 7.8 0.5 | 145 | 500 | 9226 Papayas, raw : papaya
+61 0.5 0 0 3 14.7 3 9 1.1 | 180 | 69 | 9148 Kiwifruit, green, raw : kiwi
+30 0.1 0 0 1 7.5 0.4 6.2 0.6 | 152 | 3000 | 9326 Watermelon, raw : watermelon, melon
+83 1.2 0.1 0 3 18.7 4 13.7 1.7 | 174 | 280 | 9286 Pomegranates, raw : pomegranate
+21 0.2 0.1 0 4 4.5 1.8 1.1 0.9 | 122 | 51 | 9307 Rhubarb, raw : rhubarb
+74 0.3 0.1 0 1 19.2 2.9 16.3 0.8 | 150 | 50 | 9089 Figs, raw : figs, persimmons, lychees
+97 0.7 0.1 0 28 23.4 10.4 11.2 2.2 | 236 | 18 | 9231 Passion-fruit, (granadilla), purple, raw : passion fruit
+68 0.9 0.3 0 2 14.3 5.4 8.9 2.5 | 165 | 55 | 9139 Guavas, common, raw : guava
+57 0.4 0 0 1 13 3 9 1 | 165 | 300 | - : dragon fruit
+39 0.1 0 0 1 9.2 0.1 9.1 0.5 | 247 | - | 9128 Grapefruit juice, white, raw : grapefruit juice
+53 0.1 0 0 2 12.9 0.2 10 0.4 | 250 | - | 9273 Pineapple juice, canned or bottled, unsweetened, without added ascorbic acid : pineapple juice
+54 0.3 0.1 0 9 13.1 0.1 12.7 0.1 | 249 | - | 9442 Pomegranate juice, bottled : pomegranate juice
+40 0.1 0 0 66 9.3 0.8 3.9 0.9 | 236 | - | 11655 Carrot juice, canned : carrot juice
 
 ## Soy and beans
-107 5.5 0.9 0 10 2.5 1 0.6 11.5 | 250 | 397 : tofu
-192 10.8 2.2 0 9 7.6 0 0 20.3 | 166 | - : tempeh
-140 2 0.3 0 400 8 1 1 24 | 140 | - : seitan
-91 0.4 0.1 0 230 16.5 6.5 0.3 6 | 250 | - : beans, black beans, kidney beans, white beans, cannellini beans, great northern beans, navy beans, butter beans, pinto beans, black-eyed peas
-92 1.8 0.2 0 260 15 4.3 2.4 4.9 | 250 | - : chickpeas
-237 17.8 2.6 0 438 15 5.5 0.6 7.8 | 246 | - : hummus
-90 1.6 0.6 0 450 14 4.7 0.5 5 | 240 | - : refried beans
-94 0.4 0.1 0 340 21 4.1 8 4.8 | 254 | - : baked beans
-352 1.1 0.2 0 6 63.4 10.7 2 24.6 | 192 | - : lentils, red lentils, green lentils, black lentils, split peas, toor dal, moong dal, urad dal, chana dal
-121 5.2 0.6 0 6 8.9 5.2 2.2 11.9 | 155 | - : edamame
+107 5.5 0.9 0 10 2.5 1 0.6 11.5 | 250 | 397 | - : tofu
+192 10.8 2.5 0 9 7.6 0 0 20.3 | 166 | - | 16114 Tempeh : tempeh
+140 2 0.3 0 400 8 1 1 24 | 140 | - | - : seitan
+91 0.4 0.1 0 230 16.5 6.5 0.3 6 | 250 | - | - : beans, black beans, kidney beans, white beans, cannellini beans, great northern beans, navy beans, butter beans, pinto beans, black-eyed peas
+92 1.8 0.2 0 260 15 4.3 2.4 4.9 | 250 | - | - : chickpeas
+237 17.8 2.6 0 438 15 5.5 0.6 7.8 | 246 | - | - : hummus
+90 1.6 0.6 0 450 14 4.7 0.5 5 | 240 | - | - : refried beans
+94 0.4 0.1 0 343 21.1 4.1 8 4.8 | 254 | - | 16006 Beans, baked, canned, plain or vegetarian : baked beans
+352 1.1 0.2 0 6 63.4 10.7 2 24.6 | 192 | - | 16069 Lentils, raw : lentils, red lentils, green lentils, black lentils, split peas, toor dal, moong dal, urad dal, chana dal
+121 5.2 0.6 0 6 8.9 5.2 2.2 11.9 | 155 | - | 11212 Edamame, frozen, prepared : edamame
 
 ## Cans and jars
-20 0.2 0 0 130 4.2 1 2.6 0.9 | 242 | - : canned tomatoes, whole peeled tomatoes, diced tomatoes with green chiles
-32 0.3 0 0 186 7.3 1.9 4.4 1.6 | 242 | - : crushed tomatoes, tomato sauce
-258 3 0.4 0 247 55.8 12.3 37.6 14.1 | 54 | 3 : sun-dried tomatoes
-82 0.5 0.1 0 59 18.9 4.1 12.2 4.3 | 262 | - : tomato paste
-27 0.4 0 0 300 5 2 2 1 | 124 | 20 : banana peppers, roasted red peppers, pickled jalapeños, diced green chiles
-110 0.1 0 0 45 27 0.6 20 0.2 | 255 | - : pie filling
-50 1.5 0.3 1 420 7.8 1.8 5.4 1.5 | 250 | - : marinara sauce, pizza sauce, enchilada sauce
-150 13 7 35 430 5 0.3 1.5 3 | 250 | - : alfredo sauce
-17 0.1 0 0 253 3.9 0.4 2.6 0.8 | 243 | - : tomato juice, vegetable juice cocktail
-65 0.6 0.2 0 380 14 1 8 1.4 | 250 | - : tomato soup
-90 6 1.6 8 700 7 0.5 1 2 | 250 | - : cream of celery soup, cream of chicken soup, cream of mushroom soup
-5 0 0 0 215 1 0 1 0.3 | 240 | - : clam juice
-50 2.5 0.7 2 550 5 0.4 0.4 2 | 238 | - : canned gravy
-130 0.4 0 0 811 35 1.1 29 0.4 | 245 | - : relish
-95 7 3.5 14 300 4.5 0.4 3 4 | 240 | - : tzatziki
-29 0.2 0 0 600 6.5 1.7 3.7 1.4 | 259 | - : salsa, salsa verde
-197 21.3 18.9 0 13 2.8 0.5 1 2 | 226 | - : coconut milk
-330 34.7 30.8 0 4 6.7 2.2 0 3.6 | 240 | - : coconut cream
-115 10.7 1.4 0 735 6.3 3.2 0 0.8 | 135 | 4 : olives
-23 0.9 0.2 0 2350 4.9 3.2 0.4 2.4 | 137 | - : capers
-6 0.2 0.1 0 350 0.4 0 0.3 0.6 | 240 | - : chicken broth, beef broth, vegetable broth, broth, fish stock
-12 0.2 0 0 809 2.4 1.1 1.1 0.5 | 155 | 65 : pickles
-19 0.1 0 0 661 4.3 2.9 1.8 0.9 | 142 | - : sauerkraut
-42 0.1 0 0 2 11.3 1.1 9.4 0.2 | 244 | - : applesauce
-60 1.5 0.2 0 1000 10 4 4 1.5 | 240 | 10 : chipotle in adobo
-15 0.5 0.1 0 498 2.4 1.6 1.1 1.1 | 150 | - : kimchi
-278 0.1 0 0 32 69 1.1 48.5 0.4 | 320 | - : jam
-50 0.1 0 0 8 12.3 2.5 2.5 0.9 | 140 | - : water chestnuts
-19 0.4 0.1 0 7 3.2 1.4 1.9 1.7 | 131 | - : bamboo shoots
-28 0.6 0.1 0 426 4.6 2.4 0 2.5 | 146 | 33 : hearts of palm
-170 1.3 0.2 0 2 36 5 7 2 | 143 | 8 : chestnuts
-35 0.3 0.1 0 48 5.1 0.3 0.5 5.8 | 26 | 2.5 : nori
-93 2.1 0.3 0 2850 17 11 6 5.6 | 14 | 4 : grape leaves
+20 0.2 0 0 130 4.2 1 2.6 0.9 | 242 | - | - : canned tomatoes, whole peeled tomatoes, diced tomatoes with green chiles
+32 0.3 0 0 186 7.3 1.9 4.4 1.6 | 242 | - | 11693 Tomatoes, crushed, canned : crushed tomatoes, tomato sauce
+258 3 0.4 0 107 55.8 12.3 37.6 14.1 | 54 | 3 | 11955 Tomatoes, sun-dried : sun-dried tomatoes
+82 0.5 0.1 0 59 18.9 4.1 12.2 4.3 | 262 | - | 11546 Tomato products, canned, paste, without salt added : tomato paste
+27 0.4 0 0 300 5 2 2 1 | 124 | 20 | - : banana peppers, roasted red peppers, pickled jalapeños, diced green chiles
+115 0.1 0 0 18 28 0.6 20 0.4 | 255 | - | 19314 Pie fillings, canned, cherry : pie filling
+50 1.6 0.2 2 437 7.4 1.8 4.9 1.4 | 250 | - | 6931 Sauce, pasta, spaghetti/marinara, ready-to-serve : marinara sauce, pizza sauce, enchilada sauce
+150 13 7 35 430 5 0.3 1.5 3 | 250 | - | - : alfredo sauce
+17 0.3 0 0 253 3.5 0.4 2.6 0.8 | 243 | - | 11540 Tomato juice, canned, with salt added : tomato juice, vegetable juice cocktail
+65 0.6 0.2 0 380 14 1 8 1.4 | 250 | - | - : tomato soup
+90 5.8 1.7 8 702 7.2 0 0.5 2.4 | 250 | - | 6016 Soup, cream of chicken, canned, condensed : cream of celery soup, cream of chicken soup
+79 5.3 1 0 691 6.8 0.7 0.4 1.4 | 250 | - | 6043 Soup, cream of mushroom, canned, condensed : cream of mushroom soup
+5 0 0 0 215 1 0 1 0.3 | 240 | - | - : clam juice
+50 2.5 0.7 2 550 5 0.4 0.4 2 | 238 | - | - : canned gravy
+130 0.5 0.1 0 811 35.1 1.1 29.1 0.4 | 245 | - | 11945 Pickle relish, sweet : relish
+95 7 3.5 14 300 4.5 0.4 3 4 | 240 | - | - : tzatziki
+29 0.2 0 0 711 6.6 1.9 4 1.5 | 259 | - | 6164 Sauce, salsa, ready-to-serve : salsa, salsa verde
+197 21.3 18.9 0 13 2.8 0.5 1 2 | 226 | - | 12118 Nuts, coconut milk, canned (liquid expressed from grated meat and water) : coconut milk
+330 34.7 30.8 0 4 6.7 2.2 0 3.6 | 240 | - | 12115 Nuts, coconut cream, raw (liquid expressed from grated meat) : coconut cream
+115 10.7 1.4 0 735 6.3 3.2 0 0.8 | 135 | 4 | 9193 Olives, ripe, canned (small-extra large) : olives
+23 0.9 0.2 0 2348 4.9 3.2 0.4 2.4 | 137 | - | 2054 Capers, canned : capers
+6 0.2 0 2 371 0.4 0 0.4 0.6 | 240 | - | 6194 Soup, chicken broth, ready-to-serve : chicken broth, beef broth, vegetable broth, broth, fish stock
+12 0.3 0.1 0 809 2.4 1 1.1 0.5 | 155 | 65 | 11937 Pickles, cucumber, dill or kosher dill : pickles
+19 0.1 0 0 661 4.3 2.9 1.8 0.9 | 142 | - | 11439 Sauerkraut, canned, solids and liquids : sauerkraut
+42 0.1 0 0 2 11.3 1.1 9.4 0.2 | 244 | - | 9401 Applesauce, canned, unsweetened, with added ascorbic acid : applesauce
+60 1.5 0.2 0 1000 10 4 4 1.5 | 240 | 10 | - : chipotle in adobo
+15 0.5 0.1 0 498 2.4 1.6 1.1 1.1 | 150 | - | 11118 Cabbage, kimchi : kimchi
+278 0.1 0 0 32 68.9 1.1 48.5 0.4 | 320 | - | 19297 Jams and preserves : jam
+50 0.1 0 0 8 12.3 2.5 2.5 0.9 | 140 | - | - : water chestnuts
+19 0.4 0.1 0 7 3.2 1.4 1.9 1.7 | 131 | - | 11028 Bamboo shoots, canned, drained solids : bamboo shoots
+28 0.6 0.1 0 426 4.6 2.4 0 2.5 | 146 | 33 | 11961 Hearts of palm, canned : hearts of palm
+170 1.3 0.2 0 2 36 5 7 2 | 143 | 8 | - : chestnuts
+35 0.3 0.1 0 48 5.1 0.3 0.5 5.8 | 26 | 2.5 | - : nori
+93 2.1 0.3 0 9 17.3 11 6.3 5.6 | 14 | 4 | 11974 Grape leaves, raw : grape leaves
 
 ## Dairy and eggs
-143 9.5 3.1 372 142 0.7 0 0.4 12.6 | 243 | 50 : eggs
-52 0.2 0 0 166 0.7 0 0.7 10.9 | 243 | - : egg substitute
-61 3.3 1.9 10 43 4.8 0 5.1 3.2 | 244 | - : milk, lactose free milk
-40 0.9 0.5 4 105 4.8 0 4.8 3.3 | 245 | - : buttermilk
-717 81 51 215 643 0.1 0 0.1 0.9 | 227 | 113 : butter
-876 99.5 62 256 2 0 0 0 0.3 | 205 | - : ghee
-717 80.7 16 0 700 0.7 0 0 0.2 | 227 | 113 : margarine, vegan butter
-496 26.7 16.7 97 371 38.4 0 38.4 26.3 | 128 | - : powdered milk
-20 1 0.1 0 65 1.5 0.3 0.6 0.7 | 244 | - : cashew milk, almond milk
-47 1 0 0 39 9.2 0.3 5.3 0.3 | 244 | - : rice milk
-48 2 0.3 0 45 6.7 0.8 3 1 | 244 | - : oat milk
-43 1.6 0.2 0 45 4 0.5 2.5 3 | 243 | - : soy milk
-83 3.4 2.1 12 60 10.3 0.8 9.5 3.2 | 250 | - : chocolate milk
-88 4.2 2.6 60 54 8 0 8 4.6 | 254 | - : eggnog
-340 36 23 113 27 2.7 0 2.9 2.8 | 238 | - : heavy cream
-131 11.5 7 35 61 4.3 0 4.1 3.1 | 242 | - : half-and-half
-198 19.4 10.1 59 31 4.6 0 3.4 2.4 | 230 | - : sour cream
-350 35 22 105 35 3 0 3 2 | 230 | - : creme fraiche
-257 22 13.8 76 8 12.5 0 8 3.2 | 60 | - : whipped cream
-61 3.3 2.1 13 46 4.7 0 4.7 3.5 | 245 | - : yogurt
-80 2.5 1.6 8 36 4 0 3.8 9.5 | 245 | 170 : greek yogurt
-350 34.4 20.2 101 314 5.5 0 3.8 6.2 | 232 | - : cream cheese
-404 33.3 18.9 99 653 3.1 0 0.5 22.9 | 113 | 28 : cheddar, colby jack, mexican blend cheese, monterey jack, pepper jack, cheese, havarti, fontina, oaxaca cheese, cheese curds
-400 26 16.5 70 1400 8 0 0.4 35.8 | 90 | 28 : parmesan, pecorino romano, italian blend cheese
-300 22.4 13.2 79 600 2.2 0 1 22.2 | 112 | 28 : mozzarella, string cheese
-280 21 13 70 350 2 0 1 18 | 130 | 28 : fresh mozzarella
-290 25 16 85 300 2 0 1 14 | 130 | 115 : burrata
-265 21.5 13.3 89 1139 3.9 0 4.1 14.2 | 150 | - : feta, cotija
-290 24 16 65 420 1.5 0 1 18.5 | 140 | - : goat cheese
-150 10.2 6.4 49 105 7.3 0 0.3 7.5 | 246 | - : ricotta
-98 4.3 1.7 17 364 3.4 0 2.7 11.1 | 225 | - : cottage cheese
-353 28.7 18.7 75 1146 2.3 0 0.5 21.4 | 135 | - : blue cheese, gorgonzola
-321 25 16 80 1100 2.5 0 1 21 | 130 | - : halloumi
-300 23.8 13.6 69 750 3 0 2.3 18 | 122 | - : queso fresco, paneer
-413 32.3 18.9 110 714 0.4 0 0.4 29.8 | 108 | 28 : gruyere, manchego
-393 31 18 93 187 1.4 0 0 27 | 108 | 28 : swiss cheese
-351 26.6 17.1 69 876 2.1 0 0.6 25.6 | 113 | 28 : provolone, gouda
-371 31.8 18 100 1671 3.7 0 2.3 18.2 | 113 | 21 : american cheese
-334 27.7 17.4 100 629 0.5 0 0.5 20.8 | 144 | - : brie
-430 44 28 125 50 4 0 4 5 | 230 | - : mascarpone
-63 0.2 0.1 5 50 4 0 4 11 | 245 | - : skyr
-299 24 13 69 751 3 0 2.3 18 | 122 | - : queso blanco
+143 9.5 3.1 372 142 0.7 0 0.4 12.6 | 243 | 50 | 1123 Egg, whole, raw, fresh : eggs
+52 0.2 0 0 166 0.7 0 0.7 10.9 | 243 | - | - : egg substitute
+61 3.2 1.9 10 43 4.8 0 5 3.1 | 244 | - | 1077 Milk, whole, 3.25% milkfat, with added vitamin D : milk, lactose free milk
+40 0.9 0.5 4 190 4.8 0 4.8 3.3 | 245 | - | 1088 Milk, buttermilk, fluid, cultured, lowfat : buttermilk
+717 81.1 51.4 215 643 0.1 0 0.1 0.8 | 227 | 113 | 1001 Butter, salted : butter
+876 99.5 62 256 2 0 0 0 0.3 | 205 | - | - : ghee
+717 80.7 15.2 0 751 0.7 0 0 0.2 | 227 | 113 | 4610 Margarine, regular, 80% fat, composite, stick, with salt : margarine, vegan butter
+496 26.7 16.7 97 371 38.4 0 38.4 26.3 | 128 | - | - : powdered milk
+20 1 0.1 0 65 1.5 0.3 0.6 0.7 | 244 | - | - : cashew milk, almond milk
+47 1 0 0 39 9.2 0.3 5.3 0.3 | 244 | - | - : rice milk
+48 2 0.3 0 45 6.7 0.8 3 1 | 244 | - | - : oat milk
+43 1.6 0.2 0 45 4 0.5 2.5 3 | 243 | - | - : soy milk
+83 3.4 2.1 12 60 10.3 0.8 9.5 3.2 | 250 | - | 1102 Milk, chocolate, fluid, commercial, whole, with added vitamin A and vitamin D : chocolate milk
+88 4.2 2.6 59 54 8.1 0 8.1 4.5 | 254 | - | 1057 Eggnog : eggnog
+340 36.1 23 113 27 2.7 0 2.9 2.8 | 238 | - | 1053 Cream, fluid, heavy whipping : heavy cream
+123 10.4 7 35 61 4.7 0 4.1 3.1 | 242 | - | 1049 Cream, fluid, half and half : half-and-half
+198 19.4 10.1 59 31 4.6 0 3.4 2.4 | 230 | - | 1056 Cream, sour, cultured : sour cream
+350 35 22 105 35 3 0 3 2 | 230 | - | - : creme fraiche
+257 22.2 13.8 76 8 12.5 0 8 3.2 | 60 | - | 1054 Cream, whipped, cream topping, pressurized : whipped cream
+61 3.2 2.1 13 46 4.7 0 4.7 3.5 | 245 | - | 1116 Yogurt, plain, whole milk, 8 grams protein per 8 ounce : yogurt
+80 2.5 1.6 8 36 4 0 3.8 9.5 | 245 | 170 | - : greek yogurt
+350 34.4 20.2 101 314 5.5 0 3.8 6.2 | 232 | - | 1017 Cheese, cream : cream cheese
+404 33.3 18.9 99 653 3.1 0 0.5 22.9 | 113 | 28 | 1009 Cheese, cheddar : cheddar, colby jack, monterey jack, pepper jack, cheese, havarti, oaxaca cheese, cheese curds
+358 28.5 17 95 338 1.8 0 1.2 23.5 | 113 | 28 | 1251 Cheese, Mexican blend : mexican blend cheese
+389 31.1 19.2 116 800 1.6 0 1.6 25.6 | 113 | 28 | 1020 Cheese, fontina : fontina
+400 26 16.5 70 1400 8 0 0.4 35.8 | 90 | 28 | - : parmesan, pecorino romano, italian blend cheese
+300 22.4 13.2 79 627 2.2 0 1 22.2 | 112 | 28 | 1026 Cheese, mozzarella, whole milk : mozzarella, string cheese
+280 21 13 70 350 2 0 1 18 | 130 | 28 | - : fresh mozzarella
+290 25 16 85 300 2 0 1 14 | 130 | 115 | - : burrata
+264 21.3 14.9 89 917 4.1 0 4.1 14.2 | 150 | - | 1019 Cheese, feta : feta, cotija
+264 21.1 14.6 46 459 0 0 0 18.5 | 140 | - | 1159 Cheese, goat, soft type : goat cheese
+150 10.2 6.4 49 105 7.3 0 0.3 7.5 | 246 | - | - : ricotta
+98 4.3 1.7 17 364 3.4 0 2.7 11.1 | 225 | - | 1012 Cheese, cottage, creamed, large or small curd : cottage cheese
+353 28.7 18.7 75 1146 2.3 0 0.5 21.4 | 135 | - | 1004 Cheese, blue : blue cheese, gorgonzola
+321 25 16 80 1100 2.5 0 1 21 | 130 | - | - : halloumi
+299 23.8 12.9 69 751 3 0 2.3 18.1 | 122 | - | 1228 Cheese, fresh, queso fresco : queso fresco, paneer
+413 32.3 18.9 110 714 0.4 0 0.4 29.8 | 108 | 28 | 1023 Cheese, gruyere : gruyere, manchego
+393 31 18.2 93 187 1.4 0 0 27 | 108 | 28 | 1040 Cheese, swiss : swiss cheese
+351 26.6 17.1 69 876 2.1 0 0.6 25.6 | 113 | 28 | 1035 Cheese, provolone : provolone
+356 27.4 17.6 114 819 2.2 0 2.2 24.9 | 113 | 28 | 1022 Cheese, gouda : gouda
+371 31.8 18.1 100 1671 3.7 0 2.3 18.1 | 113 | 21 | 1253 Cheese, pasteurized process, American, without added vitamin D : american cheese
+334 27.7 17.4 100 629 0.5 0 0.5 20.8 | 144 | - | 1006 Cheese, brie : brie
+430 44 28 125 50 4 0 4 5 | 230 | - | - : mascarpone
+63 0.2 0.1 5 50 4 0 4 11 | 245 | - | - : skyr
+310 24.3 13.7 70 704 2.5 0 1.8 20.4 | 122 | - | 1229 Cheese, white, queso blanco : queso blanco
 
 ## Meat and poultry
-143 7 2 75 70 0 0 0 19 | 140 | 1500 : chicken
-120 2.6 0.6 73 45 0 0 0 22.5 | 140 | 200 : chicken breast, turkey breast
-150 8 2.2 94 95 0 0 0 18.5 | 140 | 120 : chicken thighs
-108 6 1.7 62 67 0 0 0 12 | 140 | 115 : chicken drumsticks
-103 6.9 1.9 60 45 0 0 0 9.5 | - | 90 : chicken wings
-143 8.1 2.3 86 60 0 0 0 17.4 | 225 | - : ground chicken
-180 8 2.2 90 350 0 0 0 26 | 140 | 550 : rotisserie chicken
-148 7.7 2.2 69 66 0 0 0 19.3 | 225 | 5000 : ground turkey, turkey
-104 1.7 0.5 43 900 4 0 3.5 17 | 140 | 28 : deli turkey
-211 14.7 4.6 95 65 0 0 0 18.6 | 140 | 1500 : duck, goose, cornish hens
-254 20 7.7 71 66 0 0 0 17.2 | 225 | 113 : ground beef
-187 11 4.4 67 58 0 0 0 20.5 | 140 | 250 : beef, steak, stew meat, chuck roast, beef roast, sirloin steak, strip steak
-130 8 3 50 45 0 0 0 14 | 140 | 300 : oxtail, beef shank
-155 7.2 3 60 55 0 0 0 21 | 140 | 450 : flank steak, skirt steak, beef tenderloin
-251 19 7.7 73 60 0 0 0 18.6 | 140 | 300 : brisket, ribeye steak
-198 14.9 4.7 54 1217 0.1 0 0 14.7 | 140 | - : corned beef
-255 23.5 9.8 52 35 0 0 0 10.5 | 140 | 200 : beef short ribs
-120 3.7 1.3 50 900 1.5 0 1 19 | 140 | 28 : roast beef
-144 6.8 2.5 82 82 0 0 0 19.4 | 140 | 200 : veal
-170 9.5 3.2 63 55 0 0 0 20 | 140 | 200 : pork, pork chops, pork loin, pork steak
-120 3.5 1.2 65 53 0 0 0 21 | 140 | 450 : pork tenderloin
-263 21.2 7.9 72 56 0 0 0 16.9 | 225 | - : ground pork
-194 16 5.3 56 56 0 0 0 10.9 | - | 110 : pork ribs
-186 12 4.2 71 65 0 0 0 18 | 140 | 1800 : pork shoulder
-220 12 4 80 500 5 0 4 22 | 200 | - : pulled pork
-518 53 19.3 72 32 0 0 0 9.3 | 140 | - : pork belly
-417 40 13.3 66 662 1.3 0 1 12.6 | 224 | 28 : pancetta
+143 7 2 75 70 0 0 0 19 | 140 | 1500 | - : chicken
+120 2.6 0.6 73 45 0 0 0 22.5 | 140 | 200 | 5062 Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw : chicken breast, turkey breast
+121 4.1 1.1 94 95 0 0 0 19.7 | 140 | 120 | 5096 Chicken, broilers or fryers, dark meat, thigh, meat only, raw : chicken thighs
+108 6 1.7 62 67 0 0 0 12 | 140 | 115 | - : chicken drumsticks
+103 6.9 1.9 60 45 0 0 0 9.5 | - | 90 | - : chicken wings
+143 8.1 2.3 86 60 0 0 0 17.4 | 225 | - | 5332 Chicken, ground, raw : ground chicken
+180 8 2.2 90 350 0 0 0 26 | 140 | 550 | - : rotisserie chicken
+148 7.7 2 69 58 0 0 0 19.7 | 225 | 5000 | 5305 Ground turkey, raw : ground turkey, turkey
+104 1.7 0.5 43 900 4 0 3.5 17 | 140 | 28 | - : deli turkey
+211 14.7 4.6 95 65 0 0 0 18.6 | 140 | 1500 | - : duck, cornish hens
+371 33.6 9.8 80 73 0 0 0 15.9 | 140 | 1500 | 5146 Goose, domesticated, meat and skin, raw : goose
+254 20 7.6 71 66 0 0 0 17.2 | 225 | 113 | 23572 Beef, ground, 80% lean meat / 20% fat, raw : ground beef
+187 10.9 4.3 72 60 0 0 0 20.7 | 140 | 250 | 13874 Beef, round, bottom round, steak, separable lean and fat, trimmed to 1/8" fat, select, raw : beef, steak, stew meat, chuck roast, beef roast, sirloin steak, strip steak
+130 8 3 50 45 0 0 0 14 | 140 | 300 | - : oxtail, beef shank
+155 7.2 3 65 54 0 0 0 21.2 | 140 | 450 | 13970 Beef, flank, steak, separable lean and fat, trimmed to 0" fat, all grades, raw : flank steak, skirt steak, beef tenderloin
+251 19.1 7.5 68 69 0 0 0 18.4 | 140 | 300 | 13803 Beef, brisket, whole, separable lean and fat, trimmed to 1/8" fat, all grades, raw : brisket, ribeye steak
+198 14.9 4.7 54 1217 0.1 0 0 14.7 | 140 | - | 13346 Beef, cured, corned beef, brisket, raw : corned beef
+255 23.5 9.8 52 35 0 0 0 10.5 | 140 | 200 | - : beef short ribs
+120 3.7 1.3 50 900 1.5 0 1 19 | 140 | 28 | - : roast beef
+144 6.8 2.8 82 82 0 0 0 19.4 | 140 | 200 | 17088 Veal, composite of trimmed retail cuts, separable lean and fat, raw : veal
+170 9.5 3.2 63 55 0 0 0 20 | 140 | 200 | - : pork, pork chops, pork loin, pork steak
+120 3.5 1.2 65 52 0 0 0 20.6 | 140 | 450 | 10218 Pork, fresh, loin, tenderloin, separable lean and fat, raw : pork tenderloin
+263 21.2 7.9 72 56 0 0 0 16.9 | 225 | - | 10219 Pork, fresh, ground, raw : ground pork
+194 16 5.3 56 56 0 0 0 10.9 | - | 110 | - : pork ribs
+186 12.4 4.3 62 61 0 0 0 17.4 | 140 | 1800 | 10080 Pork, fresh, shoulder, (Boston butt), blade (steaks), separable lean and fat, raw : pork shoulder
+220 12 4 80 500 5 0 4 22 | 200 | - | - : pulled pork
+518 53 19.3 72 32 0 0 0 9.3 | 140 | - | 10005 Pork, fresh, belly, raw : pork belly
+417 40 13.3 66 662 1.3 0 1 12.6 | 224 | 28 | - : pancetta
 # Half of what bacon weighs raw is fat that stays in the pan, so this is what is left of it, for its raw weight.
-208 19 6.3 48 560 0.6 0 0 13 | 224 | 28 : bacon
-400 23 7.5 80 2300 3 0 0 40 | 100 | - : bacon bits
-226 17 4 85 900 2 0 2 16 | 150 | 28 : turkey bacon
-145 5.5 1.8 53 1200 1.5 0 1 21 | 140 | 28 : ham, ham hock, ham steak
-195 10 3.4 70 2300 0.3 0 0 27 | 100 | 14 : prosciutto
-304 26 9.3 72 800 2 0 1 15 | 140 | 85 : sausage, italian sausage, breakfast sausage, bratwurst, andouille sausage, kielbasa
-455 38 14 88 1235 1.9 0 0 24 | 140 | 60 : chorizo, salami
-494 44 17 105 1580 1 0 0 19 | 138 | 2 : pepperoni
-290 26 10 60 950 3 0 1.5 11 | 150 | 50 : hot dogs
-170 9 2.6 75 700 3 0 1 18 | 140 | 85 : turkey sausage
-234 16.8 7 72 60 0 0 0 19 | 140 | 200 : lamb, ground lamb, lamb steaks
-180 13 5.6 52 45 0 0 0 14.5 | 140 | 120 : lamb chops
-141 9.4 4 51 44 0 0 0 13.4 | 140 | 400 : lamb shanks
-120 2.5 1 75 53 0 0 0 23 | 140 | 200 : venison, bison
-100 4 1.2 42 30 0 0 0 15 | 140 | 1100 : rabbit
-130 4.5 1.5 340 75 3 0 0 19 | 140 | 40 : liver
-109 2.3 0.7 57 82 0 0 0 20.6 | 140 | - : goat meat
-192 12 3.4 76 53 0 0 0 19.6 | - | 110 : quail
-254 20 7.7 71 66 0 0 0 17.2 | 225 | 113 : ground meat
+208 19 6.3 48 560 0.6 0 0 13 | 224 | 28 | - : bacon
+400 23 7.5 80 2300 3 0 0 40 | 100 | - | - : bacon bits
+226 16.9 4.5 86 1069 1.9 0 2 15.9 | 150 | 28 | 7254 Turkey bacon, unprepared : turkey bacon
+145 5.5 1.8 53 1203 1.5 0 0 20.9 | 140 | 28 | 10134 Pork, cured, ham, boneless, extra lean (approximately 5% fat), roasted : ham, ham hock, ham steak
+195 10 3.4 70 2300 0.3 0 0 27 | 100 | 14 | - : prosciutto
+304 26 9.3 72 800 2 0 1 15 | 140 | 85 | - : sausage, breakfast sausage, bratwurst, andouille sausage, kielbasa
+346 31.3 11.3 76 731 0.7 0 1 14.2 | 140 | 85 | 7036 Sausage, Italian, pork, raw : italian sausage
+455 38.3 14.4 88 1235 1.9 0 0 24.1 | 140 | 60 | 7019 Chorizo, pork and beef : chorizo, salami
+504 46.3 17.7 97 1582 1.2 0 0 19.2 | 138 | 2 | 7057 Pepperoni, beef and pork, sliced : pepperoni
+290 26 10 60 950 3 0 1.5 11 | 150 | 50 | - : hot dogs
+155 8.1 2 75 593 0.5 0 0 18.8 | 140 | 85 | 7955 Turkey sausage, fresh, raw : turkey sausage
+282 23.4 10.2 73 59 0 0 0 16.6 | 140 | 200 | 17224 Lamb, ground, raw : lamb, ground lamb, lamb steaks
+180 13 5.6 52 45 0 0 0 14.5 | 140 | 120 | - : lamb chops
+141 9.4 4 51 44 0 0 0 13.4 | 140 | 400 | - : lamb shanks
+120 2.5 1 75 53 0 0 0 23 | 140 | 200 | - : venison, bison
+100 4 1.2 42 30 0 0 0 15 | 140 | 1100 | - : rabbit
+119 4.8 1.6 345 71 0.7 0 0 16.9 | 140 | 40 | 5027 Chicken, liver, all classes, raw : liver
+109 2.3 0.7 57 82 0 0 0 20.6 | 140 | - | - : goat meat
+192 12.1 3.4 76 53 0 0 0 19.6 | - | 110 | 5157 Quail, meat and skin, raw : quail
+254 20 7.6 71 66 0 0 0 17.2 | 225 | 113 | 23572 Beef, ground, 80% lean meat / 20% fat, raw : ground meat
 
 ## Fish and seafood
-208 13.4 3.1 55 59 0 0 0 20.4 | 140 | 170 : salmon
-117 4.3 0.9 23 900 0 0 0 18.3 | 136 | 28 : smoked salmon
-140 6 1.4 55 380 0 0 0 21 | 150 | - : canned salmon
-116 0.9 0.2 40 290 0 0 0 25.5 | 154 | - : tuna
-130 2 0.5 40 45 0 0 0 26 | 140 | 170 : tuna steaks
-85 0.8 0.2 45 60 0 0 0 18.5 | 140 | 170 : cod, white fish, tilapia, halibut, haddock, snapper, mahi mahi, sole, pollock, grouper, monkfish, sea bass
-119 5.5 1.3 55 45 0 0 0 17.5 | 140 | 170 : catfish, branzino
-144 6.6 1.6 60 80 0 0 0 20 | 140 | 170 : trout, swordfish
-210 9.7 2.2 85 3600 0 0 0 28.9 | 140 | 4 : anchovies
-208 11.5 1.5 142 400 0 0 0 24.6 | 149 | 12 : sardines
-85 0.5 0.1 161 250 0.5 0 0 20 | 145 | 12 : shrimp
-87 1 0.2 78 300 0 0 0 18.5 | 135 | 100 : crab, lobster
-95 0.5 0.2 20 530 15 0.5 6 7.6 | 135 | 17 : imitation crab
-80 0.7 0.2 30 300 4 0 0 14.5 | 150 | 20 : scallops, mixed seafood
-17 0.2 0 6 120 0.7 0 0 2.9 | 150 | 50 : clams
-24 0.6 0.1 8 80 1 0 0 3.3 | 150 | 35 : mussels
-92 1.4 0.4 180 100 3 0 0 15.6 | 150 | 100 : squid, octopus
-68 2.5 0.8 53 210 4 0 0 7 | 248 | 25 : oysters
-143 6.4 1.5 374 700 1.5 0 0 22.3 | 240 | - : fish roe
-77 1 0.2 114 58 0 0 0 16 | 145 | 10 : crayfish
-320 3 0.8 180 430 0 0 0 75 | 12 | - : bonito flakes
-300 4 1 500 4000 5 0 0 60 | 100 | - : shrimp powder
+208 13.4 3 55 59 0 0 0 20.4 | 140 | 170 | 15236 Fish, salmon, Atlantic, farmed, raw : salmon
+117 4.3 0.9 23 672 0 0 0 18.3 | 136 | 28 | 15077 Fish, salmon, chinook, smoked : smoked salmon
+140 6 1.4 55 380 0 0 0 21 | 150 | - | - : canned salmon
+86 1 0.2 36 247 0 0 0 19.4 | 154 | - | 15121 Fish, tuna, light, canned in water, drained solids : tuna
+130 2 0.5 40 45 0 0 0 26 | 140 | 170 | - : tuna steaks
+82 0.7 0.1 43 54 0 0 0 17.8 | 140 | 170 | 15015 Fish, cod, Atlantic, raw : cod, white fish, snapper, mahi mahi, sole, pollock, grouper, sea bass
+96 1.7 0.6 50 52 0 0 0 20.1 | 140 | 116 | 15261 Fish, tilapia, raw : tilapia
+91 1.3 0.3 49 68 0 0 0 18.6 | 140 | 170 | 15036 Fish, halibut, Atlantic and Pacific, raw : halibut
+74 0.5 0.1 54 213 0 0 0 16.3 | 140 | 170 | 15033 Fish, haddock, raw : haddock
+76 1.5 0.3 25 18 0 0 0 14.5 | 140 | 170 | 15054 Fish, monkfish, raw : monkfish
+119 5.9 1.3 55 98 0 0 0 15.2 | 140 | 170 | 15234 Fish, catfish, channel, farmed, raw : catfish, branzino
+144 6.6 1.6 60 80 0 0 0 20 | 140 | 170 | - : trout, swordfish
+210 9.7 2.2 85 3668 0 0 0 28.9 | 140 | 4 | 15002 Fish, anchovy, european, canned in oil, drained solids : anchovies
+208 11.4 1.5 142 307 0 0 0 24.6 | 149 | 12 | 15088 Fish, sardine, Atlantic, canned in oil, drained solids with bone : sardines
+85 0.5 0.1 161 119 0 0 0 20.1 | 145 | 12 | 15270 Crustaceans, shrimp, raw (not previously frozen) : shrimp
+87 1.1 0.2 78 293 0 0 0 18.1 | 135 | 100 | 15139 Crustaceans, crab, blue, raw : crab, lobster
+95 0.5 0.2 20 529 15 0.5 6.2 7.6 | 135 | 17 | 15138 Crustaceans, crab, alaska king, imitation, made from surimi : imitation crab
+69 0.5 0.1 24 392 3.2 0 0 12.1 | 150 | 20 | 15172 Mollusks, scallop, mixed species, raw : scallops, mixed seafood
+17 0.2 0 6 120 0.7 0 0 2.9 | 150 | 50 | - : clams
+24 0.6 0.1 8 80 1 0 0 3.3 | 150 | 35 | - : mussels
+92 1.4 0.4 233 44 3.1 0 0 15.6 | 150 | 100 | 15175 Mollusks, squid, mixed species, raw : squid, octopus
+68 2.5 0.8 53 210 4 0 0 7 | 248 | 25 | - : oysters
+143 6.4 1.5 374 91 1.5 0 0 22.3 | 240 | - | 15072 Fish, roe, mixed species, raw : fish roe
+77 0.9 0.2 114 58 0 0 0 16 | 145 | 10 | 15145 Crustaceans, crayfish, mixed species, wild, raw : crayfish
+320 3 0.8 180 430 0 0 0 75 | 12 | - | - : bonito flakes
+300 4 1 500 4000 5 0 0 60 | 100 | - | - : shrimp powder
 
 ## Pasta, rice and grains
-371 1.5 0.3 0 6 74.7 3.2 2.7 13 | 100 | - : pasta, spaghetti, penne, linguine, fettuccine, fusilli, rigatoni, macaroni, farfalle, angel hair, pappardelle, bucatini, ziti, orecchiette
-371 1.5 0.3 0 6 74.7 3.2 2.7 13 | 170 | - : orzo, ditalini
-371 1.5 0.3 0 6 74.7 3.2 2.7 13 | 80 | 8 : pasta shells
-371 1.5 0.3 0 6 74.7 3.2 2.7 13 | 100 | 22 : lasagna noodles
-160 0.4 0.1 0 400 34 2 0.5 4 | 160 | - : gnocchi
-290 7 3 40 400 44 2 2 12 | 110 | - : tortellini, ravioli
-384 4.4 1.2 84 21 71.3 3.3 1.9 14.2 | 60 | - : egg noodles, noodles, lo mein noodles
-364 0.6 0.2 0 180 80 1.6 0.1 6 | 100 | - : rice noodles, rice vermicelli, glass noodles
-440 17 7.6 0 1600 60 3 2 10 | 60 | 85 : ramen noodles
-340 1.5 0.3 0 600 71 3 1 12 | 100 | - : udon noodles, soba noodles
-365 0.7 0.2 0 5 80 1.3 0.1 7.1 | 190 | - : rice, arborio rice, jasmine rice, basmati rice, sushi rice
-362 2.7 0.5 0 5 76 3.5 0.7 7.5 | 190 | - : brown rice
-357 1.1 0.2 0 7 75 6.2 2.5 14.7 | 160 | - : wild rice
-130 0.3 0.1 0 1 28.2 0.4 0.1 2.7 | 160 | - : cooked rice
-368 6.1 0.7 0 5 64.2 7 0 14.1 | 170 | - : quinoa
-376 0.6 0.1 0 10 77.4 5 0 12.8 | 173 | - : couscous
-350 1.5 0.2 0 12 76 14 0.6 12 | 180 | - : bulgur, barley, farro, millet
-379 6.5 1.2 0 6 67.7 10.1 1 13.2 | 85 | - : oats, quick oats
-379 6.5 1.2 0 6 67.7 10.1 1 13.2 | 170 | - : steel cut oats
-365 2.5 0.4 0 10 77 5 0.7 7.5 | 157 | - : polenta, cornmeal, grits, semolina
-395 5.3 1.2 0 730 72 4.5 6.2 13.4 | 90 | - : breadcrumbs
-480 22 5 0 900 62 2.5 6 7 | 60 | 4 : crackers
-378 1 0.3 0 600 86 3 9 7 | 28 | - : breakfast cereal, corn flakes
-450 18 3 0 150 64 7 22 11 | 110 | - : granola
-72 0.9 0.1 0 340 14 2.5 1.8 1.5 | 165 | - : hominy
-360 10 1.7 0 12 52 13 0 23 | 113 | - : wheat germ
-220 4.3 0.6 0 2 64 42 0.4 15.5 | 60 | - : wheat bran
-385 3.5 0.8 1 1400 76 3 8 11 | 45 | - : stuffing mix
-352 2.7 0.4 0 12 72 13 1 14 | 160 | - : freekeh
-370 1.9 0.3 0 29 13.8 0.6 0 75.2 | 120 | - : vital wheat gluten
-358 0 0 0 1 88.7 0.9 3.4 0.2 | 152 | - : tapioca pearls
+371 1.5 0.3 0 6 74.7 3.2 2.7 13 | 100 | - | 20120 Pasta, dry, enriched : pasta, spaghetti, penne, linguine, fettuccine, fusilli, rigatoni, macaroni, farfalle, angel hair, pappardelle, bucatini, ziti, orecchiette
+371 1.5 0.3 0 6 74.7 3.2 2.7 13 | 170 | - | - : orzo, ditalini
+371 1.5 0.3 0 6 74.7 3.2 2.7 13 | 80 | 8 | - : pasta shells
+371 1.5 0.3 0 6 74.7 3.2 2.7 13 | 100 | 22 | - : lasagna noodles
+160 0.4 0.1 0 400 34 2 0.5 4 | 160 | - | - : gnocchi
+307 7.2 3.6 42 406 47 1.9 0.9 13.5 | 110 | - | 22901 Tortellini, pasta with cheese filling, fresh-refrigerated, as purchased : tortellini, ravioli
+384 4.4 1.2 84 21 71.3 3.3 1.9 14.2 | 38 | - | 20109 Noodles, egg, dry, enriched : egg noodles
+384 4.4 1.2 84 21 71.3 3.3 1.9 14.2 | 60 | - | 20109 Noodles, egg, dry, enriched : noodles, lo mein noodles
+364 0.6 0.2 0 182 80.2 1.6 0.1 6 | 100 | - | 20133 Rice noodles, dry : rice noodles, rice vermicelli, glass noodles
+441 17.7 8.2 0 1727 60.3 3 2 10.1 | 60 | 85 | 6982 Soup, ramen noodle, beef flavor, dry : ramen noodles
+340 1.5 0.3 0 600 71 3 1 12 | 100 | - | - : udon noodles, soba noodles
+365 0.7 0.2 0 5 80 1.3 0.1 7.1 | 190 | - | 20044 Rice, white, long-grain, regular, raw, enriched : rice, arborio rice, jasmine rice, basmati rice, sushi rice
+362 2.7 0.5 0 4 76.2 3.4 0.7 7.5 | 190 | - | 20040 Rice, brown, medium-grain, raw : brown rice
+357 1.1 0.2 0 7 74.9 6.2 2.5 14.7 | 160 | - | 20088 Wild rice, raw : wild rice
+130 0.2 0.1 0 0 28.6 0.4 0.1 2.4 | 160 | - | 20451 Rice, white, medium-grain, cooked, unenriched : cooked rice
+368 6.1 0.7 0 5 64.2 7 0 14.1 | 170 | - | 20035 Quinoa, uncooked : quinoa
+376 0.6 0.1 0 10 77.4 5 0 12.8 | 173 | - | 20028 Couscous, dry : couscous
+342 1.3 0.2 0 17 75.9 12.5 0.4 12.3 | 140 | - | 20012 Bulgur, dry : bulgur
+352 1.2 0.2 0 9 77.7 15.6 0.8 9.9 | 180 | - | 20005 Barley, pearled, raw : barley
+342 1.3 0.2 0 17 75.9 12.5 0.4 12.3 | 180 | - | 20012 Bulgur, dry : farro
+378 4.2 0.7 0 5 72.8 8.5 0.6 11 | 180 | - | 20031 Millet, raw : millet
+379 6.5 1.1 0 6 67.7 10.1 1 13.2 | 85 | - | 8120 Cereals, oats, regular and quick, not fortified, dry : oats, quick oats
+379 6.5 1.2 0 6 67.7 10.1 1 13.2 | 170 | - | - : steel cut oats
+362 3.6 0.5 0 35 76.9 7.3 0.6 8.1 | 140 | - | 20020 Cornmeal, whole-grain, yellow : cornmeal
+362 3.6 0.5 0 35 76.9 7.3 0.6 8.1 | 157 | - | 20020 Cornmeal, whole-grain, yellow : polenta, grits
+360 1.1 0.1 0 1 72.8 3.9 0.7 12.7 | 157 | - | 20066 Semolina, enriched : semolina
+395 5.3 1.2 0 730 72 4.5 6.2 13.4 | 90 | - | - : breadcrumbs
+480 22 5 0 900 62 2.5 6 7 | 60 | 4 | - : crackers
+378 1 0.3 0 600 86 3 9 7 | 28 | - | - : breakfast cereal, corn flakes
+450 18 3 0 150 64 7 22 11 | 110 | - | - : granola
+72 0.9 0.1 0 345 14.3 2.5 1.8 1.5 | 165 | - | 20330 Hominy, canned, yellow : hominy
+360 9.7 1.7 0 12 51.8 13.2 0 23.1 | 113 | - | 20078 Wheat germ, crude : wheat germ
+216 4.2 0.6 0 2 64.5 42.8 0.4 15.6 | 60 | - | 20077 Wheat bran, crude : wheat bran
+386 3.4 0.8 1 1405 76.2 3.2 8.3 11 | 45 | - | 18081 Bread stuffing, bread, dry mix : stuffing mix
+352 2.7 0.4 0 12 72 13 1 14 | 160 | - | - : freekeh
+370 1.9 0.3 0 29 13.8 0.6 0 75.2 | 120 | - | 48052 Vital wheat gluten : vital wheat gluten
+358 0 0 0 1 88.7 0.9 3.4 0.2 | 152 | - | 20068 Tapioca, pearl, dry : tapioca pearls
 
 ## Bread
-266 3.3 0.7 0 490 49 2.7 5 8.9 | 45 | 30 : bread, sourdough bread, crusty bread, rye bread, texas toast
-266 3.3 0.7 0 490 52 2.5 3 9 | 45 | 100 : ciabatta
-266 3.3 0.7 0 490 52 2.5 3 9 | 45 | 250 : baguette
-247 3.4 0.7 0 450 41 6.5 5 13 | 45 | 30 : whole wheat bread
-275 1.5 0.3 0 530 55.7 2.2 1.3 9 | - | 60 : pita, flatbread, naan
-280 4.5 1 0 480 50 2.2 6.5 9 | - | 50 : burger buns, hot dog buns, dinner rolls, english muffins
-275 3.5 0.8 0 500 52 2.4 5 9.5 | - | 95 : hoagie rolls, bagels
-350 14 7 90 420 46 2 9 9 | 45 | 50 : brioche
-406 21 11.7 67 400 45.8 2.6 11.3 8.2 | - | 57 : croissants
-330 10 2.7 40 600 54 2.4 15 6.5 | 60 | 65 : cornbread
-300 8 3 0 700 49 3 3 8 | - | 45 : flour tortillas
-218 2.9 0.5 0 45 44.6 6.3 0.9 5.7 | - | 26 : corn tortillas
-490 24 3.5 0 420 62 5 1 7 | 26 | 2.5 : tortilla chips
-260 3.5 0.6 0 550 48 2 3 8 | - | 450 : pizza dough
-420 9 2 0 850 70 4.5 4 12 | 30 | - : croutons
-470 21 5 0 330 62 6 1 7 | - | 13 : taco shells
-290 1.5 0.3 9 570 58 1.8 0 9.8 | - | 8 : wonton wrappers, egg roll wrappers
-340 0.3 0 0 600 84 1 0 1 | - | 8 : rice paper
-310 14 5 0 750 40 1.5 7 6 | - | 28 : crescent rolls, refrigerated biscuits
-270 4 0.8 0 540 49 2.3 3 9 | - | 340 : pizza crust
-353 15 8 150 300 50 0.6 28 5 | 60 | 454 : pound cake
+266 3.3 0.7 0 490 49 2.7 5 8.9 | 45 | 30 | - : bread, sourdough bread, crusty bread, texas toast
+259 3.3 0.6 0 603 48.3 5.8 3.9 8.5 | 45 | 30 | 18060 Bread, rye : rye bread
+266 3.3 0.7 0 490 52 2.5 3 9 | 45 | 100 | - : ciabatta
+266 3.3 0.7 0 490 52 2.5 3 9 | 45 | 250 | - : baguette
+247 3.4 0.7 0 450 41 6.5 5 13 | 45 | 30 | - : whole wheat bread
+275 1.2 0.2 0 536 55.7 2.2 1.3 9.1 | - | 60 | 18041 Bread, pita, white, enriched : pita, flatbread, naan
+279 3.9 0.8 0 494 50.1 1.8 7.3 9.8 | - | 50 | 18350 Rolls, hamburger or hotdog, plain : burger buns, hot dog buns, english muffins
+273 6.3 1.5 0 524 46 3.8 1.6 8.6 | - | 28 | 18347 Rolls, dinner, wheat : dinner rolls
+278 2.1 0.4 24 505 53 2.3 5 10.6 | - | 95 | 18003 Bagels, egg : hoagie rolls, bagels
+350 14 7 90 420 46 2 9 9 | 45 | 50 | - : brioche
+406 21 11.7 67 467 45.8 2.6 11.3 8.2 | - | 57 | 18239 Croissants, butter : croissants
+330 10 2.7 40 600 54 2.4 15 6.5 | 60 | 65 | - : cornbread
+306 8 2.9 0 736 49.4 3.5 3.7 8.2 | - | 45 | 18364 Tortillas, ready-to-bake or -fry, flour, refrigerated : flour tortillas
+218 2.9 0.5 0 45 44.6 6.3 0.9 5.7 | - | 26 | 18363 Tortillas, ready-to-bake or -fry, corn : corn tortillas
+490 24 3.5 0 420 62 5 1 7 | 26 | 2.5 | - : tortilla chips
+260 3.5 0.6 0 550 48 2 3 8 | - | 450 | - : pizza dough
+407 6.6 1.5 0 698 73.5 5.1 4 11.9 | 30 | - | 18242 Croutons, plain : croutons
+476 21.8 7.1 0 324 63.5 6.7 1.5 6.4 | - | 13 | 18360 Taco shells, baked : taco shells
+290 1.5 0.3 9 570 58 1.8 0 9.8 | - | 8 | - : wonton wrappers, egg roll wrappers
+340 0.3 0 0 600 84 1 0 1 | - | 8 | - : rice paper
+310 14 5 0 750 40 1.5 7 6 | - | 28 | - : crescent rolls, refrigerated biscuits
+270 4 0.8 0 540 49 2.3 3 9 | - | 340 | - : pizza crust
+353 15 8 150 300 50 0.6 28 5 | 60 | 454 | - : pound cake
 
 ## Baking
-364 1 0.2 0 2 76.3 2.7 0.3 10.3 | 125 | - : all-purpose flour, cake flour, gluten-free flour, rye flour, spelt flour, buckwheat flour
-361 1.7 0.2 0 2 72.5 2.4 0.3 12 | 127 | - : bread flour
-340 2.5 0.4 0 2 72 10.7 0.4 13.2 | 120 | - : whole wheat flour
-354 1 0.2 0 1270 74 2.7 0.2 9.9 | 125 | - : self-rising flour
-590 50 3.9 0 5 20 11 4.5 21 | 96 | - : almond flour
-400 13 10 0 60 60 38 9 19 | 112 | - : coconut flour
-381 0.1 0 0 9 91.3 0.9 0 0.3 | 128 | - : cornstarch, potato starch, tapioca starch, arrowroot
-366 1.4 0.4 0 0 80 2.4 0.1 6 | 158 | - : rice flour
-404 9 1.1 0 19 65.7 6.5 0.8 14.7 | 104 | - : oat flour
-387 6.7 0.7 0 64 57.8 10.8 10.8 22.4 | 92 | - : chickpea flour
-365 3.8 0.5 0 5 76 6.4 1.6 9.3 | 115 | - : masa harina
-387 0 0 0 1 100 0 99.8 0 | 200 | 4 : sugar, turbinado sugar
-380 0 0 0 28 98 0 97 0.1 | 213 | - : brown sugar, coconut sugar
-389 0 0 0 2 99.8 0 97.8 0 | 120 | - : powdered sugar
-53 0 0 0 10600 27.7 0.2 0 0 | 220 | - : baking powder
-0 0 0 0 27360 0 0 0 0 | 220 | - : baking soda
-325 7.6 1 0 51 41 27 0 40 | 150 | - : yeast
-288 0.1 0 0 9 12.7 0 12.7 0.1 | 208 | - : vanilla extract, almond extract, lemon extract, peppermint extract, orange extract
-258 0 0 0 52 61.5 0.2 0 0 | 150 | - : cream of tartar
-335 0.1 0.1 0 196 0 0 0 85.6 | 150 | 7 : gelatin
-884 100 25 0 0 0 0 0 0 | 205 | - : shortening
-321 8.7 5.5 34 127 54.4 0 54.4 7.9 | 306 | - : sweetened condensed milk
-134 7.6 4.6 29 106 10 0 10 6.8 | 252 | - : evaporated milk
-480 18 10 0 20 77 0 72 0.5 | 170 | - : sprinkles
-550 38 9.5 0 250 45 1.5 0.8 7.3 | - | 245 : puff pastry
-460 28 10 0 470 47 2 4 5.5 | - | 230 : pie crust
-318 0.2 0.1 0 80 81 0.1 57.6 1.8 | 50 | 7 : marshmallows
-486 30.7 3.3 0 16 42 34.4 0 16.5 | 170 | - : chia seeds
-534 42.2 3.7 0 30 28.9 27.3 1.6 18.3 | 168 | - : flaxseed
-553 48.8 4.6 0 5 8.7 4 1.5 31.6 | 160 | - : hemp seeds
-380 4 2 50 250 10 2 4 75 | 90 | 30 : protein powder
-300 6 1.5 0 480 53 2 0.2 7 | - | 19 : phyllo dough
-420 11 3 0 750 78 1.5 42 4 | 125 | 432 : cake mix, brownie mix
-360 4 1 0 1300 72 3 10 9 | 125 | - : pancake mix, cornbread mix
-370 0 0 0 800 40 0 35 50 | 100 | - : meringue powder
-380 0.5 0.2 0 1400 93 1 75 1 | 150 | - : pudding mix, jello
-333 0 0 0 4000 78 78 0 0 | 150 | - : xanthan gum
-415 17 5 0 190 66 0.5 62 0.5 | 260 | - : frosting
-360 2 0.5 0 60 88 0 70 2 | 170 | 5 : candy
-430 11 2 0 550 77 3 28 7 | 85 | 14 : graham crackers
-480 24 5 0 430 62 2 28 4.5 | - | 170 : graham cracker crust
-480 21 7 0 380 68 2.5 38 5 | 100 | 12 : oreos, vanilla wafers, cookies
-390 5 1.7 150 150 75 1 40 8 | - | 11 : ladyfingers
-480 27 16 5 20 63 5 52 4.5 | 170 | 0.5 : chocolate chips
-560 38 22 3 20 50 9 32 7 | 170 | 28 : dark chocolate
-228 13.7 8.1 0 21 57.9 37 1.8 19.6 | 86 | - : cocoa powder
-540 31 10.5 1 41 57.5 5.4 52 6.3 | 296 | - : nutella
-539 32 19.4 21 90 59.2 0.2 59 5.9 | 170 | 28 : white chocolate, milk chocolate
-288 0.1 0 0 9 12.7 0 12.7 0.1 | 208 | - : maple extract, coconut extract, mint extract, anise extract, pistachio extract, raspberry extract
-306 0.3 0.1 0 102 80.9 7.7 3 6.2 | 100 | - : agar agar
-530 30 18 20 330 63 0.5 60 3 | 170 | - : toffee bits
-600 43 26 0 20 35 30 1 14 | 120 | - : cacao nibs
-340 0 0 0 10 85 85 0 2 | 140 | - : gum arabic
-290 7.7 2.7 0 1048 23.9 3.6 3.1 57.5 | 112 | - : spirulina
-350 1 0 0 40 82 12 60 4 | 110 | - : fruit powder
-383 0.1 0 0 40 98 0 96 0.2 | 220 | 227 : piloncillo
+364 1 0.2 0 2 76.3 2.7 0.3 10.3 | 125 | - | 20481 Wheat flour, white, all-purpose, unenriched : all-purpose flour, cake flour, gluten-free flour, spelt flour, buckwheat flour
+357 1.3 0.1 0 2 76.7 8 0.9 9.8 | 102 | - | 20065 Rye flour, light : rye flour
+361 1.7 0.2 0 2 72.5 2.4 0.3 12 | 127 | - | 20129 Wheat flours, bread, unenriched : bread flour
+340 2.5 0.4 0 2 72 10.7 0.4 13.2 | 120 | - | 20080 Wheat flour, whole-grain : whole wheat flour
+354 1 0.2 0 1193 74.2 2.7 0.2 9.9 | 125 | - | 20082 Wheat flour, white, all-purpose, self-rising, enriched : self-rising flour
+590 50 3.9 0 5 20 11 4.5 21 | 96 | - | - : almond flour
+400 13 10 0 60 60 38 9 19 | 112 | - | - : coconut flour
+381 0.1 0 0 9 91.3 0.9 0 0.3 | 128 | - | 20027 Cornstarch : cornstarch, potato starch, tapioca starch
+357 0.1 0 0 2 88.2 3.4 0 0.3 | 128 | - | 20003 Arrowroot flour : arrowroot
+366 1.4 0.4 0 0 80.1 2.4 0.1 6 | 158 | - | 20061 Rice flour, white, unenriched : rice flour
+404 9 1.1 0 19 65.7 6.5 0.8 14.7 | 104 | - | - : oat flour
+387 6.7 0.7 0 64 57.8 10.8 10.8 22.4 | 92 | - | 16157 Chickpea flour (besan) : chickpea flour
+365 3.8 0.5 0 5 76 6.4 1.6 9.3 | 115 | - | - : masa harina
+387 0 0 0 1 100 0 99.8 0 | 200 | 4 | 19335 Sugars, granulated : sugar, turbinado sugar
+380 0 0 0 28 98.1 0 97 0.1 | 213 | - | 19334 Sugars, brown : brown sugar, coconut sugar
+389 0 0 0 2 99.8 0 97.8 0 | 120 | - | 19336 Sugars, powdered : powdered sugar
+53 0 0 0 10600 27.7 0.2 0 0 | 220 | - | 18369 Leavening agents, baking powder, double-acting, sodium aluminum sulfate : baking powder
+0 0 0 0 27360 0 0 0 0 | 220 | - | 18372 Leavening agents, baking soda : baking soda
+325 7.6 1 0 51 41.2 26.9 0 40.4 | 150 | - | 18375 Leavening agents, yeast, baker's, active dry : yeast
+288 0.1 0 0 9 12.7 0 12.7 0.1 | 208 | - | 2050 Vanilla extract : vanilla extract, almond extract, lemon extract, peppermint extract, orange extract
+258 0 0 0 52 61.5 0.2 0 0 | 150 | - | 18373 Leavening agents, cream of tartar : cream of tartar
+335 0.1 0.1 0 196 0 0 0 85.6 | 150 | 7 | 19177 Gelatins, dry powder, unsweetened : gelatin
+884 100 25 0 4 0 0 0 0 | 205 | - | 4615 Shortening, vegetable, household, composite : shortening
+321 8.7 5.5 34 127 54.4 0 54.4 7.9 | 306 | - | 1095 Milk, canned, condensed, sweetened : sweetened condensed milk
+134 7.6 4.6 29 106 10 0 10 6.8 | 252 | - | 1153 Milk, canned, evaporated, with added vitamin A : evaporated milk
+480 18 10 0 20 77 0 72 0.5 | 170 | - | - : sprinkles
+551 38.1 9.6 0 249 45.1 1.5 0.7 7.3 | - | 245 | 18337 Puff pastry, frozen, ready-to-bake : puff pastry
+460 28 10 0 470 47 2 4 5.5 | - | 230 | - : pie crust
+318 0.2 0.1 0 80 81.3 0.1 57.6 1.8 | 50 | 7 | 19116 Candies, marshmallows : marshmallows
+486 30.7 3.3 0 16 42.1 34.4 0 16.5 | 170 | - | 12006 Seeds, chia seeds, dried : chia seeds
+534 42.2 3.7 0 30 28.9 27.3 1.6 18.3 | 168 | - | 12220 Seeds, flaxseed : flaxseed
+553 48.8 4.6 0 5 8.7 4 1.5 31.6 | 160 | - | 12012 Seeds, hemp seed, hulled : hemp seeds
+380 4 2 50 250 10 2 4 75 | 90 | 30 | - : protein powder
+299 6 1.5 0 483 52.6 1.9 0.2 7.1 | - | 19 | 18338 Phyllo dough : phyllo dough
+420 11 3 0 750 78 1.5 42 4 | 125 | 432 | - : cake mix, brownie mix
+360 4 1 0 1300 72 3 10 9 | 125 | - | - : pancake mix, cornbread mix
+370 0 0 0 800 40 0 35 50 | 100 | - | - : meringue powder
+380 0.5 0.2 0 1400 93 1 75 1 | 150 | - | - : pudding mix, jello
+333 0 0 0 4000 78 78 0 0 | 150 | - | - : xanthan gum
+415 17 5 0 190 66 0.5 62 0.5 | 260 | - | - : frosting
+360 2 0.5 0 60 88 0 70 2 | 170 | 5 | - : candy
+430 10.6 1.6 0 459 77.7 3.4 24.9 6.7 | 85 | 14 | 18173 Cookies, graham crackers, plain or honey (includes cinnamon) : graham crackers
+480 24 5 0 430 62 2 28 4.5 | - | 170 | - : graham cracker crust
+480 21 7 0 380 68 2.5 38 5 | 100 | 12 | - : oreos, vanilla wafers, cookies
+390 5 1.7 150 150 75 1 40 8 | - | 11 | - : ladyfingers
+480 30 17.8 0 11 63.9 5.9 54.5 4.2 | 170 | 0.5 | 19080 Candies, semisweet chocolate : chocolate chips
+579 38.3 22 6 10 52.4 8 36.7 6.1 | 170 | 28 | 19903 Chocolate, dark, 60-69% cacao solids : dark chocolate
+228 13.7 8.1 0 21 57.9 37 1.8 19.6 | 86 | - | 19165 Cocoa, dry powder, unsweetened : cocoa powder
+540 31 10.5 1 41 57.5 5.4 52 6.3 | 296 | - | - : nutella
+539 32.1 19.4 21 90 59.2 0.2 59 5.9 | 170 | 28 | 19087 Candies, white chocolate : white chocolate
+535 29.7 18.5 23 79 59.4 3.4 51.5 7.7 | 170 | 28 | 19120 Candies, milk chocolate : milk chocolate
+288 0.1 0 0 9 12.7 0 12.7 0.1 | 208 | - | - : maple extract, coconut extract, mint extract, anise extract, pistachio extract, raspberry extract
+306 0.3 0.1 0 102 80.9 7.7 3 6.2 | 100 | - | 11663 Seaweed, agar, dried : agar agar
+530 30 18 20 330 63 0.5 60 3 | 170 | - | - : toffee bits
+600 43 26 0 20 35 30 1 14 | 120 | - | - : cacao nibs
+340 0 0 0 10 85 85 0 2 | 140 | - | - : gum arabic
+290 7.7 2.6 0 1048 23.9 3.6 3.1 57.5 | 112 | - | 11667 Seaweed, spirulina, dried : spirulina
+350 1 0 0 40 82 12 60 4 | 110 | - | - : fruit powder
+383 0.1 0 0 40 98 0 96 0.2 | 220 | 227 | - : piloncillo
 
 ## Nuts and seeds
-579 49.9 3.8 0 1 21.6 12.5 4.4 21.2 | 143 | 1.2 : almonds
-614 55.5 4.2 0 7 18.8 10.3 4.4 21 | 256 | - : almond butter
-654 65.2 6.1 0 2 13.7 6.7 2.6 15.2 | 117 | 4 : walnuts
-691 72 6.2 0 0 13.9 9.6 4 9.2 | 99 | 2 : pecans
-567 49.2 6.8 0 18 16.1 8.5 4.7 25.8 | 146 | 1 : peanuts
-553 43.9 7.8 0 12 30.2 3.3 5.9 18.2 | 137 | 1.6 : cashews
-560 45.3 5.9 0 1 27.2 10.6 7.7 20.2 | 123 | 0.7 : pistachios
-628 60.8 4.5 0 0 16.7 9.7 4.3 15 | 135 | 1.4 : hazelnuts
-673 68.4 4.9 0 2 13.1 3.7 3.6 13.7 | 135 | - : pine nuts
-607 54 7 0 5 21 8 4.5 18 | 140 | - : mixed nuts
-584 51.5 4.5 0 9 20 8.6 2.6 20.8 | 140 | - : sunflower seeds
-559 49 8.7 0 7 10.7 6 1.4 30.2 | 129 | - : pumpkin seeds
-718 75.8 12.1 0 5 13.8 8.6 4.6 7.9 | 134 | 2.5 : macadamia nuts
-659 67.1 16.1 0 3 11.7 7.5 2.3 14.3 | 133 | 5 : brazil nuts
-573 49.7 7 0 11 23.4 11.8 0.3 17.7 | 144 | - : sesame seeds
-277 0.2 0 0 1 75 6.7 66.5 1.8 | 150 | 24 : dates
-299 0.5 0.1 0 11 79.2 3.7 59.2 3.1 | 145 | 0.5 : raisins, prunes
-500 35 31 0 180 47 8 37 3.5 | 93 | - : coconut
-588 50 10 0 426 20 6 9 25 | 258 | - : peanut butter
-595 53.8 7.5 0 115 21.2 9.3 0.5 17 | 240 | - : tahini
+579 49.9 3.8 0 1 21.6 12.5 4.3 21.1 | 143 | 1.2 | 12061 Nuts, almonds : almonds
+614 55.5 4.2 0 7 18.8 10.3 4.4 21 | 256 | - | 12195 Nuts, almond butter, plain, without salt added : almond butter
+654 65.2 6.1 0 2 13.7 6.7 2.6 15.2 | 117 | 4 | 12155 Nuts, walnuts, english : walnuts
+691 72 6.2 0 0 13.9 9.6 4 9.2 | 99 | 2 | 12142 Nuts, pecans : pecans
+567 49.2 6.3 0 18 16.1 8.5 4.7 25.8 | 146 | 1 | 16087 Peanuts, all types, raw : peanuts
+553 43.9 7.8 0 12 30.2 3.3 5.9 18.2 | 137 | 1.6 | 12087 Nuts, cashew nuts, raw : cashews
+560 45.3 5.9 0 1 27.2 10.6 7.7 20.2 | 123 | 0.7 | 12151 Nuts, pistachio nuts, raw : pistachios
+628 60.8 4.5 0 0 16.7 9.7 4.3 14.9 | 135 | 1.4 | 12120 Nuts, hazelnuts or filberts : hazelnuts
+673 68.4 4.9 0 2 13.1 3.7 3.6 13.7 | 135 | - | 12147 Nuts, pine nuts, dried : pine nuts
+607 54 7 0 5 21 8 4.5 18 | 140 | - | - : mixed nuts
+584 51.5 4.5 0 9 20 8.6 2.6 20.8 | 140 | - | 12036 Seeds, sunflower seed kernels, dried : sunflower seeds
+559 49 8.7 0 7 10.7 6 1.4 30.2 | 129 | - | 12014 Seeds, pumpkin and squash seed kernels, dried : pumpkin seeds
+718 75.8 12.1 0 5 13.8 8.6 4.6 7.9 | 134 | 2.5 | 12131 Nuts, macadamia nuts, raw : macadamia nuts
+659 67.1 16.1 0 3 11.7 7.5 2.3 14.3 | 133 | 5 | - : brazil nuts
+573 49.7 7 0 11 23.4 11.8 0.3 17.7 | 144 | - | 12023 Seeds, sesame seeds, whole, dried : sesame seeds
+277 0.1 0 0 1 75 6.7 66.5 1.8 | 150 | 24 | 9421 Dates, medjool : dates
+299 0.5 0.1 0 11 79.2 3.7 59.2 3.1 | 145 | 0.5 | 9298 Raisins, seedless : raisins
+240 0.4 0.1 0 2 63.9 7.1 38.1 2.2 | 174 | 9.5 | 9291 Plums, dried (prunes), uncooked : prunes
+501 35.5 31.5 0 262 47.7 4.5 43.2 2.9 | 93 | - | 12179 Nuts, coconut meat, dried (desiccated), sweetened, shredded : coconut
+588 50 10 0 426 20 6 9 25 | 258 | - | - : peanut butter
+595 53.8 7.5 0 115 21.2 9.3 0.5 17 | 240 | - | 12166 Seeds, sesame butter, tahini, from roasted and toasted kernels (most common type) : tahini
 
 ## Drinks
-83 0 0 0 5 2.6 0 0.6 0.1 | 236 | - : red wine, white wine, wine, champagne, shaoxing wine
-43 0 0 0 4 3.6 0 0 0.5 | 237 | 355 : beer
-50 0 0 0 5 6 0 4 0 | 240 | 355 : hard cider
-1 0 0 0 2 0 0 0 0.1 | 237 | - : coffee, tea, club soda, matcha
-231 0 0 0 1 0 0 0 0 | 222 | - : vodka, rum, bourbon, tequila, brandy, gin
-120 0 0 0 9 5 0 3 0.1 | 235 | - : sherry, vermouth, marsala wine, sake, mirin
-40 0 0 0 7 10 0 10 0 | 245 | 355 : ginger ale, cola, tonic water, ginger beer, lemonade, sprite
-19 0.2 0.2 0 105 3.7 1.1 2.6 0.7 | 240 | - : coconut water
-310 0 0 0 8 37 0 35 0 | 260 | - : orange liqueur, coffee liqueur, aperol, bitters
-320 13 8 15 90 25 0 20 3 | 260 | - : irish cream
-268 0 0 0 30 67 0 65 0 | 320 | - : grenadine, simple syrup
-310 0.2 0 0 5 35 0 35 0 | 260 | - : amaretto, creme de menthe, elderflower liqueur
-245 0 0 0 0 11 0 11 0 | 235 | - : ouzo
-0 0 0 0 0 0 0 0 0 | 20 | - : hops
-361 1.8 0.4 0 11 78 7 1 10 | 137 | - : malt
+85 0 0 0 4 2.6 0 0.6 0.1 | 236 | - | 14096 Alcoholic beverage, wine, table, red : red wine, white wine, wine, champagne, shaoxing wine
+43 0 0 0 4 3.5 0 0 0.5 | 237 | 355 | 14003 Alcoholic beverage, beer, regular, all : beer
+50 0 0 0 5 6 0 4 0 | 240 | 355 | - : hard cider
+1 0 0 0 2 0 0 0 0.1 | 237 | - | 14209 Beverages, coffee, brewed, prepared with tap water : coffee, tea, club soda, matcha
+231 0 0 0 1 0 0 0 0 | 222 | - | 14051 Alcoholic beverage, distilled, vodka, 80 proof : vodka, rum, bourbon, tequila, brandy, gin
+120 0 0 0 9 5 0 3 0.1 | 235 | - | - : sherry, vermouth, marsala wine, sake, mirin
+34 0 0 0 7 8.8 0 8.9 0 | 245 | 355 | 14136 Beverages, carbonated, ginger ale : ginger ale, cola, tonic water, ginger beer, lemonade, sprite
+19 0.2 0.2 0 105 3.7 1.1 2.6 0.7 | 240 | - | 12119 Nuts, coconut water (liquid from coconuts) : coconut water
+310 0 0 0 8 37 0 35 0 | 260 | - | - : orange liqueur, coffee liqueur, aperol, bitters
+320 13 8 15 90 25 0 20 3 | 260 | - | - : irish cream
+268 0 0 0 27 66.9 0 46.5 0 | 320 | - | 42040 Syrups, grenadine : grenadine, simple syrup
+310 0.2 0 0 5 35 0 35 0 | 260 | - | - : amaretto, creme de menthe, elderflower liqueur
+245 0 0 0 0 11 0 11 0 | 235 | - | - : ouzo
+0 0 0 0 0 0 0 0 0 | 20 | - | - : hops
+361 1.8 0.4 0 11 78.3 7.1 0.8 10.3 | 137 | - | 20131 Barley malt flour : malt
 
 ## Snacks and frozen
-536 34.6 3.4 0 500 53 4.4 0.4 7 | 25 | 2 : potato chips, fritos
-380 3 0.6 0 1240 80 3 2.8 10 | 45 | 3 : pretzels
-387 4.5 0.6 0 8 78 14.5 0.9 13 | 8 | - : popcorn
-544 31 11.4 95 1800 0 0 0 61 | 16 | - : pork rinds
-180 9 1.6 0 430 24 2 0.3 2 | 130 | 9 : tater tots, hash browns
-150 5 1 0 330 24 2.5 0.3 2.3 | 120 | - : frozen french fries
-207 11 6.8 44 80 23.6 0.7 21.2 3.5 | 132 | - : ice cream
-257 20 17 0 25 23 0 21 1 | 75 | - : whipped topping
-130 0 0 0 10 32 0.5 26 0.3 | 190 | - : sorbet
+532 34 3.4 0 527 53.8 3.1 0.3 6.4 | 25 | 2 | 19411 Snacks, potato chips, plain, salted : potato chips, fritos
+384 2.9 0.4 0 1240 80.4 3.4 2.2 10 | 45 | 3 | 19047 Snacks, pretzels, hard, plain, salted : pretzels
+387 4.5 0.6 0 8 77.8 14.5 0.9 12.9 | 8 | - | 19034 Snacks, popcorn, air-popped : popcorn
+544 31 11.4 95 1800 0 0 0 61 | 16 | - | - : pork rinds
+180 9 1.6 0 430 24 2 0.3 2 | 130 | 9 | - : tater tots, hash browns
+150 5 1 0 330 24 2.5 0.3 2.3 | 120 | - | - : frozen french fries
+207 11 6.8 44 80 23.6 0.7 21.2 3.5 | 132 | - | 19095 Ice creams, vanilla : ice cream
+257 20 17 0 25 23 0 21 1 | 75 | - | - : whipped topping
+130 0 0 0 10 32 0.5 26 0.3 | 190 | - | - : sorbet
 
 ## Oils, sauces and condiments
-884 100 14 0 0 0 0 0 0 | 218 | - : olive oil, vegetable oil, sesame oil, avocado oil, peanut oil, walnut oil
-862 100 82 0 0 0 0 0 0 | 218 | - : coconut oil
-902 100 39 95 0 0 0 0 0 | 205 | - : lard
-0 0 0 0 0 0 0 0 0 | 218 | 1 : cooking spray, food coloring
-20 0 0 0 5 0.6 0 0.3 0 | 239 | - : white vinegar, apple cider vinegar, red wine vinegar, white wine vinegar, rice vinegar
-88 0 0 0 23 17 0 15 0.5 | 255 | - : balsamic vinegar
-53 0.6 0.1 0 5500 4.9 0.8 0.4 8.1 | 255 | - : soy sauce, tamari, dark soy sauce, ponzu
-35 0 0 0 7850 3.6 0 3.6 5.1 | 288 | - : fish sauce
-100 0 0 0 1800 23 0 20 0 | 255 | - : coconut aminos
-51 0.3 0 0 2730 10.9 0.3 0 1.4 | 288 | - : oyster sauce
-220 3.4 0.6 3 1615 44 2.8 27 3.3 | 256 | - : hoisin sauce, plum sauce
-78 0 0 0 980 19.5 0 10 0 | 275 | - : worcestershire sauce, steak sauce, browning sauce
-89 0 0 0 3833 15.6 0.1 14.1 5.9 | 288 | - : teriyaki sauce
-20 0.4 0.1 0 2600 1.8 0.6 1.3 0.9 | 240 | - : hot sauce, buffalo sauce
-93 0.9 0.1 0 2124 19 2.2 15 1.9 | 256 | - : sriracha, sambal oelek
-600 60 8 0 1000 14 4 4 4 | 220 | - : chili crisp
-200 3 0.5 0 2500 38 4 20 5 | 272 | - : gochujang
-120 7 1 0 1200 10 4 3 3 | 240 | - : harissa, curry paste, red curry paste, green curry paste, tikka masala paste
-180 5 0.8 0 6000 18 4 6 11 | 272 | - : doubanjiang, black bean sauce, shrimp paste
-200 6 1 0 3700 26 5.4 6.2 12.8 | 275 | - : miso
-60 1 0.2 0 1500 11 1 2 1.5 | 240 | - : ginger garlic paste
-230 0.5 0 0 700 56 0.5 50 0.3 | 270 | - : sweet chili sauce
-239 0.6 0.3 0 28 62.5 5 57 2.8 | 270 | - : tamarind paste
-101 0.1 0 0 907 27.4 0.3 21.3 1 | 272 | 9 : ketchup
-60 3.3 0.2 0 1104 5.8 4 0.9 3.7 | 249 | - : mustard, dijon mustard, whole grain mustard
-680 75 11.7 42 635 0.6 0 0.6 1 | 220 | - : mayonnaise
-172 0.6 0.1 0 1027 40.8 0.9 33.2 0.8 | 280 | - : barbecue sauce
-430 44 7 26 900 6 0 5 1.3 | 240 | - : ranch dressing, caesar dressing
-240 21 3 0 990 12 0 11 0.4 | 235 | - : italian dressing, vinaigrette
-48 0.7 0.1 0 420 11.3 3.3 8 1.2 | 240 | - : horseradish
-480 48 8 12 900 6 1.5 1 5 | 240 | - : pesto
-304 0 0 0 4 82.4 0.2 82.1 0.3 | 339 | - : honey
-260 0.1 0 0 12 67 0 60 0 | 315 | - : maple syrup, golden syrup, date syrup
-290 0.1 0 0 37 74.7 0 74.7 0 | 337 | - : molasses
-310 0.5 0 0 4 76 0.2 68 0.1 | 336 | - : agave
-286 0.2 0 0 62 77.6 0 77 0 | 341 | - : corn syrup
-0 0 0 0 10 0 0 0 0 | 240 | - : liquid smoke
-280 5 3.5 5 300 57 0.5 50 1.5 | 300 | - : caramel sauce, chocolate syrup
-60 0 0 0 1100 12 0 9 2 | 239 | - : black vinegar
-884 100 12 0 5 0 0 0 0 | 218 | - : chili oil
-484 51 8.6 18 900 4.8 0.4 3.5 1.4 | 245 | - : blue cheese dressing
-250 0 0 0 3600 60 0 55 3 | 300 | - : sweet soy sauce
-250 17 4 0 900 19 2 12 8 | 256 | - : peanut sauce
-590 53 7.5 0 35 24 6 0.5 18 | 256 | - : sesame paste
-600 64 5 0 500 6 0.4 0.3 1.5 | 220 | - : toum
-60 0 0 0 9000 4 0 1 11 | 260 | - : maggi seasoning
-20 0.1 0 0 900 5 0.5 3 0.2 | 150 | - : pickled ginger
+884 100 13.8 0 2 0 0 0 0 | 218 | - | 4053 Oil, olive, salad or cooking : olive oil, vegetable oil, sesame oil, avocado oil, peanut oil, walnut oil
+892 99.1 82.5 0 0 0 0 0 0 | 218 | - | 4047 Oil, coconut : coconut oil
+902 100 39.2 95 0 0 0 0 0 | 205 | - | 4002 Lard : lard
+0 0 0 0 0 0 0 0 0 | 218 | 1 | - : cooking spray, food coloring
+18 0 0 0 2 0 0 0 0 | 239 | - | 2053 Vinegar, distilled : white vinegar, apple cider vinegar, red wine vinegar, white wine vinegar, rice vinegar
+88 0 0 0 23 17 0 14.9 0.5 | 255 | - | 2069 Vinegar, balsamic : balsamic vinegar
+53 0.6 0.1 0 5493 4.9 0.8 0.4 8.1 | 255 | - | 16123 Soy sauce made from soy and wheat (shoyu) : soy sauce, tamari, dark soy sauce, ponzu
+35 0 0 0 7851 3.6 0 3.6 5.1 | 288 | - | 6179 Sauce, fish, ready-to-serve : fish sauce
+100 0 0 0 1800 23 0 20 0 | 255 | - | - : coconut aminos
+51 0.2 0 0 2733 10.9 0.3 0 1.4 | 288 | - | 6176 Sauce, oyster, ready-to-serve : oyster sauce
+220 3.4 0.6 3 1615 44.1 2.8 27.3 3.3 | 256 | - | 6175 Sauce, hoisin, ready-to-serve : hoisin sauce, plum sauce
+78 0 0 0 980 19.5 0 10 0 | 275 | - | 6971 Sauce, worcestershire : worcestershire sauce, steak sauce, browning sauce
+89 0 0 0 3833 15.6 0.1 14.1 5.9 | 288 | - | 6112 Sauce, teriyaki, ready-to-serve : teriyaki sauce
+11 0.4 0.1 0 2643 1.8 0.3 1.3 0.5 | 240 | - | 6168 Sauce, ready-to-serve, pepper or hot : hot sauce, buffalo sauce
+93 0.9 0.1 0 2124 19.2 2.2 15.1 1.9 | 256 | - | 6631 Sauce, hot chile, sriracha : sriracha, sambal oelek
+600 60 8 0 1000 14 4 4 4 | 220 | - | - : chili crisp
+200 3 0.5 0 2500 38 4 20 5 | 272 | - | - : gochujang
+120 7 1 0 1200 10 4 3 3 | 240 | - | - : harissa, curry paste, red curry paste, green curry paste, tikka masala paste
+180 5 0.8 0 6000 18 4 6 11 | 272 | - | - : doubanjiang, black bean sauce, shrimp paste
+198 6 1 0 3728 25.4 5.4 6.2 12.8 | 275 | - | 16112 Miso : miso
+60 1 0.2 0 1500 11 1 2 1.5 | 240 | - | - : ginger garlic paste
+230 0.5 0 0 700 56 0.5 50 0.3 | 270 | - | - : sweet chili sauce
+239 0.6 0.3 0 28 62.5 5.1 38.8 2.8 | 270 | - | 9322 Tamarinds, raw : tamarind paste
+101 0.1 0 0 907 27.4 0.3 21.3 1 | 272 | 9 | - : ketchup
+60 3.3 0.2 0 1104 5.8 4 0.9 3.7 | 249 | - | 2046 Mustard, prepared, yellow : mustard, dijon mustard, whole grain mustard
+680 74.8 11.7 42 635 0.6 0 0.6 1 | 220 | - | 4025 Salad dressing, mayonnaise, regular : mayonnaise
+172 0.6 0 0 1027 40.8 0.9 33.2 0.8 | 280 | - | 6150 Sauce, barbecue : barbecue sauce
+430 44.5 7 26 901 5.9 0 4.7 1.3 | 240 | - | 4639 Salad dressing, ranch dressing, regular : ranch dressing, caesar dressing
+240 21.1 2.9 0 993 12.1 0 10.8 0.4 | 235 | - | 4114 Salad dressing, italian dressing, commercial, regular : italian dressing, vinaigrette
+48 0.7 0.1 0 420 11.3 3.3 8 1.2 | 240 | - | 2055 Horseradish, prepared : horseradish
+480 48 8 12 900 6 1.5 1 5 | 240 | - | - : pesto
+304 0 0 0 4 82.4 0.2 82.1 0.3 | 339 | - | 19296 Honey : honey
+260 0.1 0 0 12 67 0 60.5 0 | 315 | - | 19353 Syrups, maple : maple syrup, golden syrup, date syrup
+290 0.1 0 0 37 74.7 0 74.7 0 | 337 | - | 19304 Molasses : molasses
+310 0.5 0 0 4 76.4 0.2 68 0.1 | 336 | - | 19912 Sweetener, syrup, agave : agave
+283 0.2 0 0 62 76.8 0 76.8 0 | 341 | - | 19350 Syrups, corn, light : corn syrup
+0 0 0 0 10 0 0 0 0 | 240 | - | - : liquid smoke
+280 5 3.5 5 300 57 0.5 50 1.5 | 300 | - | - : caramel sauce
+279 1.1 0.5 0 72 65.1 2.6 49.6 2.1 | 300 | - | 14181 Beverages, chocolate syrup : chocolate syrup
+60 0 0 0 1100 12 0 9 2 | 239 | - | - : black vinegar
+884 100 12 0 5 0 0 0 0 | 218 | - | - : chili oil
+484 51.1 8.3 31 642 4.8 0.4 3.5 1.4 | 245 | - | 4539 Salad dressing, blue or roquefort cheese dressing, commercial, regular : blue cheese dressing
+250 0 0 0 3600 60 0 55 3 | 300 | - | - : sweet soy sauce
+257 16 2.9 0 1338 22 1.8 17.1 6.3 | 256 | - | 27059 Sauce, peanut, made from peanut butter, water, soy sauce : peanut sauce
+590 53 7.5 0 35 24 6 0.5 18 | 256 | - | - : sesame paste
+600 64 5 0 500 6 0.4 0.3 1.5 | 220 | - | - : toum
+60 0 0 0 9000 4 0 1 11 | 260 | - | - : maggi seasoning
+20 0.1 0 0 900 5 0.5 3 0.2 | 150 | - | - : pickled ginger
 
 ## Spices and seasonings
-0 0 0 0 38758 0 0 0 0 | 288 | 0.4 : salt
-0 0 0 0 12282 0 0 0 0 | 200 | - : msg
-251 3.3 1.4 0 20 64 25.3 0.6 10.4 | 110 | 0.05 : black pepper
-251 3.3 1.4 0 20 64 25.3 0.6 10.4 | 110 | - : white pepper, lemon pepper, aleppo pepper
-375 22.3 1.5 0 168 44.2 10.5 2.3 17.8 | 100 | - : cumin, ground coriander, caraway seeds, fennel seeds, celery seed, nigella seeds
-290 14 2.5 0 1600 50 35 7 13 | 128 | - : chili powder
-290 13 2 0 60 54 32 9 13 | 110 | - : cayenne, red pepper flakes, paprika, smoked paprika, chipotle powder, gochugaru, annatto, togarashi
-290 13 2 0 60 54 32 9 13 | 110 | 3 : dried chilies
-312 3.3 1.8 0 27 67.1 22.7 3.2 9.7 | 110 | - : turmeric, curry powder, garam masala, ras el hanout, berbere, chaat masala, fenugreek
-335 4.2 2.6 0 27 71.6 14.1 3.4 9 | 90 | - : ground ginger, asafoetida
-331 0.7 0.2 0 60 72.7 9 2.4 16.6 | 155 | - : garlic powder, onion powder
-80 0.2 0 0 27000 18 2 1 4 | 240 | - : garlic salt, celery salt, seasoned salt, everything bagel seasoning, tajin
-265 4 1.5 0 25 65 38 3 10 | 50 | - : italian seasoning, poultry seasoning, herbes de provence, za'atar, sumac, lavender, saffron, juniper berries
-313 8.4 2.3 0 23 75 26 0 7.6 | 29 | 0.6 : bay leaves, kaffir lime leaves
-290 5 1 0 7000 55 12 10 8 | 130 | 28 : taco seasoning, cajun seasoning, ranch seasoning, old bay, montreal steak seasoning, bbq rub, chicken seasoning, onion soup mix, italian dressing mix, furikake
-247 1.2 0.3 0 10 80.6 53.1 2.2 4 | 125 | 3 : cinnamon, pumpkin pie spice, apple pie spice, five spice, star anise
-400 20 8 0 30 65 25 5 7 | 105 | 2 : nutmeg, allspice, whole cloves, cardamom
-508 36 2 0 13 28 12 7 26 | 180 | - : mustard seeds, dry mustard, poppy seeds
-350 5 0.5 0 80 36 20 0 50 | 60 | - : nutritional yeast
-0 0 0 0 5 95 0 0 0 | 200 | 1 : sweetener
-337 15.9 0.6 0 16 50 14.6 0 17.6 | 101 | - : anise seeds
-475 32.4 9.5 0 80 50.5 20.2 0 6.7 | 85 | - : mace
-290 9 1 0 6000 50 20 5 12 | 110 | - : tandoori masala, beef rub, spice blend
+0 0 0 0 38758 0 0 0 0 | 288 | 0.4 | 2047 Salt, table : salt
+0 0 0 0 12282 0 0 0 0 | 200 | - | - : msg
+251 3.3 1.4 0 20 64 25.3 0.6 10.4 | 110 | 0.05 | 2030 Spices, pepper, black : black pepper
+296 2.1 0.6 0 5 68.6 26.2 0.6 10.4 | 110 | - | 2032 Spices, pepper, white : white pepper
+251 3.3 1.4 0 20 64 25.3 0.6 10.4 | 110 | - | - : lemon pepper, aleppo pepper
+375 22.3 1.5 0 168 44.2 10.5 2.2 17.8 | 100 | - | 2014 Spices, cumin seed : cumin, nigella seeds
+298 17.8 1 0 35 55 41.9 2.3 12.4 | 80 | - | 2013 Spices, coriander seed : ground coriander
+333 14.6 0.6 0 17 49.9 38 0.6 19.8 | 100 | - | 2005 Spices, caraway seed : caraway seeds
+345 14.9 0.5 0 88 52.3 39.8 2.3 15.8 | 100 | - | 2018 Spices, fennel seed : fennel seeds
+392 25.3 2.2 0 160 41.4 11.8 0.7 18.1 | 100 | - | 2007 Spices, celery seed : celery seed
+282 14.3 2.5 0 2867 49.7 34.8 7.2 13.5 | 128 | - | 2009 Spices, chili powder : chili powder
+318 17.3 3.3 0 30 56.6 27.2 10.3 12 | 85 | - | 2031 Spices, pepper, red or cayenne : cayenne, red pepper flakes, chipotle powder
+282 12.9 2.1 0 68 54 34.9 10.3 14.1 | 110 | - | 2028 Spices, paprika : paprika, smoked paprika
+290 13 2 0 60 54 32 9 13 | 110 | - | - : gochugaru, annatto, togarashi
+290 13 2 0 60 54 32 9 13 | 110 | 3 | - : dried chilies
+312 3.2 1.8 0 27 67.1 22.7 3.2 9.7 | 150 | - | 2043 Spices, turmeric, ground : turmeric
+325 14 1.6 0 52 55.8 53.2 2.8 14.3 | 110 | - | 2015 Spices, curry powder : curry powder
+312 3.2 1.8 0 27 67.1 22.7 3.2 9.7 | 110 | - | 2043 Spices, turmeric, ground : garam masala, ras el hanout, berbere, chaat masala
+323 6.4 1.5 0 67 58.4 24.6 3.2 23 | 178 | - | 2019 Spices, fenugreek seed : fenugreek
+335 4.2 2.6 0 27 71.6 14.1 3.4 9 | 90 | - | 2021 Spices, ginger, ground : ground ginger, asafoetida
+331 0.7 0.2 0 60 72.7 9 2.4 16.6 | 155 | - | 2020 Spices, garlic powder : garlic powder
+341 1 0.2 0 73 79.1 15.2 6.6 10.4 | 110 | - | 2026 Spices, onion powder : onion powder
+80 0.2 0 0 27000 18 2 1 4 | 240 | - | - : garlic salt, celery salt, seasoned salt, everything bagel seasoning, tajin
+265 4 1.5 0 25 65 38 3 10 | 50 | - | - : italian seasoning, herbes de provence, za'atar, sumac, lavender, juniper berries
+307 7.5 3.3 0 27 65.6 11.3 1.8 9.6 | 70 | - | 2034 Spices, poultry seasoning : poultry seasoning
+310 5.8 1.6 0 148 65.4 3.9 3 11.4 | 34 | - | 2037 Spices, saffron : saffron
+313 8.4 2.3 0 23 75 26.3 0 7.6 | 29 | 0.6 | 2004 Spices, bay leaf : bay leaves, kaffir lime leaves
+322 0 0 0 7203 58 13.3 10.8 4.5 | 130 | 28 | 2075 Seasoning mix, dry, taco, original : taco seasoning
+290 5 1 0 7000 55 12 10 8 | 130 | 28 | - : cajun seasoning, ranch seasoning, old bay, montreal steak seasoning, bbq rub, chicken seasoning, italian dressing mix, furikake
+293 0.3 0.1 0 8031 65.1 6.6 4.7 7.5 | 130 | 39 | 6094 Soup, onion, dry, mix : onion soup mix
+247 1.2 0.3 0 10 80.6 53.1 2.2 4 | 125 | 3 | 2010 Spices, cinnamon, ground : cinnamon, apple pie spice, five spice, star anise
+342 12.6 6.5 0 52 69.3 14.8 7.8 5.8 | 90 | 3 | 2035 Spices, pumpkin pie spice : pumpkin pie spice
+525 36.3 25.9 0 16 49.3 20.8 3 5.8 | 105 | 2 | 2025 Spices, nutmeg, ground : nutmeg
+263 8.7 2.5 0 77 72.1 21.6 5 6.1 | 105 | 2 | 2001 Spices, allspice, ground : allspice
+274 13 4 0 277 65.5 33.9 2.4 6 | 105 | 2 | 2011 Spices, cloves, ground : whole cloves
+311 6.7 0.7 0 18 68.5 28 5 10.8 | 105 | 2 | 2006 Spices, cardamom : cardamom
+508 36.2 2 0 13 28.1 12.2 6.8 26.1 | 180 | - | 2024 Spices, mustard seed, ground : mustard seeds
+508 36.2 2 0 13 28.1 12.2 6.8 26.1 | 101 | - | 2024 Spices, mustard seed, ground : dry mustard
+525 41.6 4.5 0 26 28.1 19.5 3 18 | 141 | - | 2033 Spices, poppy seed : poppy seeds
+350 5 0.5 0 80 36 20 0 50 | 60 | - | - : nutritional yeast
+0 0 0 0 5 95 0 0 0 | 200 | 1 | - : sweetener
+337 15.9 0.6 0 16 50 14.6 0 17.6 | 101 | - | 2002 Spices, anise seed : anise seeds
+475 32.4 9.5 0 80 50.5 20.2 0 6.7 | 85 | - | 2022 Spices, mace, ground : mace
+290 9 1 0 6000 50 20 5 12 | 110 | - | - : tandoori masala, beef rub, spice blend
 
 ## Kinds
 # "cooked" and "dried" are worked out by nutrition.py, because "8 oz pasta, cooked" is weighed before cooking and
 # "2 cups cooked pasta" is measured after it.
-158 0.9 0.2 0 1 30.9 1.8 0.6 5.8 | 140 | - : pasta, spaghetti, penne, linguine, fettuccine, fusilli, rigatoni, macaroni, farfalle, orzo, angel hair, pasta shells, pappardelle, bucatini, ziti, orecchiette, ditalini, lasagna noodles ~ cooked
-352 2.9 0.4 0 6 73.4 9.2 2.7 13.9 | 100 | 22 : pasta, spaghetti, penne, linguine, fettuccine, fusilli, rigatoni, macaroni, farfalle, orzo, angel hair, pasta shells, pappardelle, bucatini, ziti, orecchiette, ditalini, lasagna noodles ~ whole wheat, whole-wheat, wholewheat, whole grain, whole-grain, wholemeal
-138 2.1 0.4 29 5 25.2 1.2 0.4 4.5 | 160 | - : egg noodles, noodles, lo mein noodles, ramen noodles, udon noodles, soba noodles ~ cooked
-108 0.2 0 0 19 24 1 0 1.8 | 176 | - : rice noodles, rice vermicelli, glass noodles ~ cooked
-130 0.3 0.1 0 1 28.2 0.4 0.1 2.7 | 160 | - : rice, arborio rice, jasmine rice, basmati rice, sushi rice ~ cooked
-123 1 0.3 0 4 25.6 1.6 0.2 2.7 | 195 | - : cooked rice ~ brown
-123 1 0.3 0 4 25.6 1.6 0.2 2.7 | 195 | - : brown rice ~ cooked
-101 0.3 0 0 3 21.3 1.8 0.7 4 | 164 | - : wild rice ~ cooked
-120 1.9 0.2 0 7 21.3 2.8 0.9 4.4 | 185 | - : quinoa ~ cooked
-112 0.2 0 0 5 23.2 1.4 0.1 3.8 | 157 | - : couscous ~ cooked
-115 0.5 0.1 0 4 25.5 4.2 0.3 3.4 | 165 | - : bulgur, barley, farro, millet ~ cooked
-71 1.5 0.3 0 4 12 1.7 0.3 2.5 | 234 | - : oats, quick oats, steel cut oats ~ cooked
-116 0.4 0.1 0 2 20.1 7.9 1.8 9 | 198 | - : lentils, red lentils, green lentils, black lentils, split peas ~ cooked, canned
-130 0.5 0.1 0 2 23.5 8 0.3 8.7 | 175 | - : beans, black beans, kidney beans, white beans, cannellini beans, great northern beans, navy beans, butter beans, pinto beans, black-eyed peas ~ cooked
-164 2.6 0.3 0 7 27.4 7.6 4.8 8.9 | 164 | - : chickpeas ~ cooked
-341 1.4 0.4 0 8 62.5 15.5 2.1 21.6 | 190 | - : beans, black beans, kidney beans, white beans, cannellini beans, great northern beans, navy beans, butter beans, pinto beans, black-eyed peas ~ dried
-378 6 0.6 0 24 63 12.2 10.7 20.5 | 200 | - : chickpeas ~ dried
-165 3.6 1 85 74 0 0 0 31 | 140 | 140 : chicken breast, turkey breast ~ cooked
-190 7.4 2 89 86 0 0 0 28.9 | 140 | - : chicken, chicken thighs, duck ~ cooked
-159 3.8 1.2 103 101 0 0 0 29 | 140 | - : turkey ~ cooked
-203 10 2.8 100 80 0 0 0 27 | 140 | - : ground turkey, ground chicken ~ cooked
-272 17 6.6 89 91 0 0 0 27 | 140 | - : ground beef ~ cooked
-235 12 4.6 85 60 0 0 0 30 | 140 | - : beef, steak, stew meat, chuck roast, beef roast, sirloin steak, flank steak, brisket ~ cooked
-212 9.7 3.4 80 57 0 0 0 29 | 140 | - : pork, pork loin, pork chops, pork tenderloin, pork shoulder ~ cooked
-99 0.3 0.1 189 180 0.2 0 0 24 | 145 | 10 : shrimp ~ cooked
-206 12.4 2.5 63 61 0 0 0 22 | 140 | 150 : salmon ~ cooked
-541 42 13.7 110 1700 1.4 0 0 37 | 100 | 8 : bacon ~ cooked, crumbled
-52 0.2 0 0 166 0.7 0 0.7 10.9 | 243 | 33 : eggs ~ egg white
-322 26.5 9.6 1085 48 3.6 0 0.6 15.9 | 243 | 17 : eggs ~ egg yolk, yolk
-34 0.1 0.1 2 42 5 0 5.1 3.4 | 245 | - : milk, lactose free milk ~ skim, skimmed, nonfat, non-fat, fat free, fat-free, 0%
-42 1 0.6 5 44 5 0 5.2 3.4 | 244 | - : milk, lactose free milk ~ 1%, low-fat, low fat, lowfat
-50 2 1.3 8 47 4.8 0 5.1 3.3 | 244 | - : milk, lactose free milk ~ 2%, reduced fat, reduced-fat, semi skimmed, semi-skimmed
-56 0.2 0.1 2 77 7.7 0 7.7 5.7 | 245 | - : yogurt ~ nonfat, non-fat, fat free, fat-free, 0%
-63 1.6 1 6 70 7 0 7 5.3 | 245 | - : yogurt ~ low-fat, low fat, lowfat, 1%, 2%
-59 0.4 0.1 5 36 3.6 0 3.2 10.2 | 245 | 170 : greek yogurt, yogurt ~ greek yogurt nonfat, nonfat, non-fat, fat free, fat-free, 0%
-97 5 2.4 13 35 4 0 4 9 | 245 | 170 : greek yogurt ~ whole milk, full fat, full-fat, whole
-173 7 4.3 21 700 1.9 0 0.5 24 | 113 | 28 : cheddar, colby jack, mexican blend cheese, monterey jack, pepper jack, cheese, swiss cheese ~ low-fat, low fat, lowfat, nonfat, fat free, fat-free
-282 20.4 12.5 60 700 2.5 0 0.5 25 | 113 | 28 : cheddar, colby jack, mexican blend cheese, monterey jack, pepper jack, cheese, swiss cheese ~ reduced-fat, reduced fat, light, 2%
-254 15.9 10.1 64 619 2.8 0 1.1 24.3 | 112 | 28 : mozzarella, string cheese ~ part skim, part-skim, low-moisture part-skim, low-fat, low fat, reduced fat, reduced-fat
-138 7.9 4.9 31 99 5.1 0 0.3 11.4 | 246 | - : ricotta ~ part skim, part-skim, low-fat, low fat, light
-105 1 0.7 12 702 7.7 0 5.5 15.7 | 232 | - : cream cheese ~ fat free, fat-free, nonfat
-201 15.3 9.1 54 359 8.1 0 5.5 7.9 | 232 | - : cream cheese ~ light, reduced fat, reduced-fat, low-fat, low fat, 1/3 less fat, neufchatel
-136 10.6 6.6 35 71 7.1 0 0.2 3.5 | 230 | - : sour cream ~ light, lite, reduced fat, reduced-fat, low-fat, low fat
-74 0 0 9 141 15.6 0 0.4 3.1 | 230 | - : sour cream ~ fat free, fat-free, nonfat
-81 2.3 1.2 12 308 4.8 0 4 10.4 | 226 | - : cottage cheese ~ low-fat, low fat, lowfat, 1%, 2%, nonfat, fat free, fat-free
-59 1.4 0.8 5 100 9 0 5 2.6 | 242 | - : half-and-half ~ fat free, fat-free
-191 19 12 59 72 3 0 3 3 | 240 | - : heavy cream ~ light cream, single cream
-238 22 3.5 18 827 9 0 4.2 0.4 | 220 | - : mayonnaise ~ light, lite, reduced fat, reduced-fat, low-fat, low fat
-717 81 51 215 11 0.1 0 0.1 0.9 | 227 | 113 : butter ~ unsalted, no salt
-131 5 2.2 62 66 0 0 0 21.4 | 225 | 113 : ground beef ~ 95%, 96%, 95/5, 96/4
-152 7 2.9 63 66 0 0 0 20.9 | 225 | 113 : ground beef ~ 92%, 93%, 93/7, 94%
-176 10 3.9 65 66 0 0 0 20 | 225 | 113 : ground beef ~ 90%, 90/10, 91%, extra lean, extra-lean, sirloin
-332 30 11.3 78 67 0 0 0 14.4 | 225 | 113 : ground beef ~ 73%, 73/27, 70%, 70/30, 75%
-254 20 7.7 71 66 0 0 0 17.2 | 225 | 113 : ground beef ~ 80%, 80/20
-215 15 5.9 68 66 0 0 0 18.6 | 225 | 113 : ground beef ~ 85%, 85/15, 88%, 87%, lean, round
-112 2 0.5 55 60 0 0 0 23.6 | 225 | 113 : ground turkey ~ 99%, 99/1, extra lean, extra-lean, breast
-180 12.5 3.4 78 54 0 0 0 16.9 | 225 | 113 : ground turkey ~ 85%, 85/15
-121 4.1 1.1 94 95 0 0 0 19.7 | 140 | 100 : chicken thighs ~ boneless, skinless
-188 14.1 3.8 83 69 0 0 0 14 | 140 | 180 : chicken thighs ~ bone-in, bone in, skin-on, skin on
-138 7.4 2.1 51 50 0 0 0 16.7 | 140 | 350 : chicken breast ~ bone-in, bone in, skin-on, skin on, split
-107 4.2 1.1 55 84 0 0 0 16.2 | 140 | 5500 : turkey ~ whole
-146 10.3 2.9 51 48 0 0 0 12.6 | 140 | 1800 : chicken ~ whole, roasting, bone-in, bone in, cut up
-133 7.4 2.5 49 43 0 0 0 15.6 | 140 | 230 : pork chops ~ bone-in, bone in
-295 25 11 75 60 0 0 0 16.5 | 140 | 200 : beef short ribs ~ boneless
-86 1 0.2 30 600 3.6 0 0 14.7 | 150 | 10 : clams ~ canned, chopped, minced, shelled, meat, shucked
-86 2.2 0.4 28 286 3.7 0 0 11.9 | 150 | 10 : mussels ~ canned, shelled, meat, smoked, cooked
-198 8.2 1.5 18 416 0 0 0 29.1 | 154 | - : tuna ~ in oil, in olive oil, oil packed, oil-packed
-62 5.7 5 0 20 1.4 0 0.6 0.5 | 240 | - : coconut milk ~ light, lite, low-fat, low fat, reduced fat, reduced-fat
-55 2.7 0.4 0 5 2.4 0.2 1.3 4.8 | 248 | 340 : tofu ~ silken, soft
-144 8.7 1.3 0 14 2.8 2.3 0.6 17.3 | 250 | 397 : tofu ~ extra firm, extra-firm, super firm, super-firm, smoked, pressed
-240 12 3.5 5 24000 23 0 15 14 | 170 | 4 : chicken broth, beef broth, vegetable broth, broth, fish stock ~ bouillon, cube, granules, powder, stock pot, concentrate
-660 64.5 57.2 0 37 23.7 16.3 7.4 6.9 | 80 | - : coconut ~ unsweetened, desiccated
-642 52 32 0 24 28 17 1 14 | 170 | 28 : dark chocolate, chocolate ~ unsweetened, baking chocolate, 100%
-395 5.3 1.2 0 450 76 3.5 5 12 | 55 | - : breadcrumbs ~ panko
-266 3.3 0.7 0 490 49 2.7 5 8.9 | 50 | - : breadcrumbs ~ fresh, soft
-300 8 3 0 700 49 3 3 8 | - | 28 : flour tortillas ~ small, street taco, taco size, fajita size, 5-inch, 6-inch, 6 inch, mini
-300 8 3 0 700 49 3 3 8 | - | 71 : flour tortillas ~ large, burrito, 10-inch, 10 inch, 9-inch, 9 inch
-300 8 3 0 700 49 3 3 8 | - | 105 : flour tortillas ~ extra large, extra-large, 12-inch, 12 inch, 13-inch, 14-inch
+158 0.9 0.2 0 1 30.9 1.8 0.6 5.8 | 140 | - | 20121 Pasta, cooked, enriched, without added salt : pasta, spaghetti, penne, linguine, fettuccine, fusilli, rigatoni, macaroni, farfalle, orzo, angel hair, pasta shells, pappardelle, bucatini, ziti, orecchiette, ditalini, lasagna noodles ~ cooked
+352 2.9 0.4 0 6 73.4 9.2 2.7 13.9 | 100 | 22 | 20124 Pasta, whole-wheat, dry : pasta, spaghetti, penne, linguine, fettuccine, fusilli, rigatoni, macaroni, farfalle, orzo, angel hair, pasta shells, pappardelle, bucatini, ziti, orecchiette, ditalini, lasagna noodles ~ whole wheat, whole-wheat, wholewheat, whole grain, whole-grain, wholemeal
+138 2.1 0.4 29 5 25.2 1.2 0.4 4.5 | 160 | - | 20110 Noodles, egg, enriched, cooked : egg noodles, noodles, lo mein noodles, ramen noodles, udon noodles, soba noodles ~ cooked
+108 0.2 0 0 19 24 1 0 1.8 | 176 | - | 20134 Rice noodles, cooked : rice noodles, rice vermicelli, glass noodles ~ cooked
+130 0.2 0.1 0 0 28.6 0.4 0.1 2.4 | 160 | - | 20451 Rice, white, medium-grain, cooked, unenriched : rice, arborio rice, jasmine rice, basmati rice, sushi rice ~ cooked
+123 1 0.3 0 4 25.6 1.6 0.2 2.7 | 195 | - | 20037 Rice, brown, long-grain, cooked : cooked rice ~ brown
+123 1 0.3 0 4 25.6 1.6 0.2 2.7 | 195 | - | 20037 Rice, brown, long-grain, cooked : brown rice ~ cooked
+101 0.3 0 0 3 21.3 1.8 0.7 4 | 164 | - | 20089 Wild rice, cooked : wild rice ~ cooked
+120 1.9 0.2 0 7 21.3 2.8 0.9 4.4 | 185 | - | 20137 Quinoa, cooked : quinoa ~ cooked
+112 0.2 0 0 5 23.2 1.4 0.1 3.8 | 157 | - | 20029 Couscous, cooked : couscous ~ cooked
+115 0.5 0.1 0 4 25.5 4.2 0.3 3.4 | 165 | - | - : bulgur, barley, farro, millet ~ cooked
+71 1.5 0.3 0 4 12 1.7 0.3 2.5 | 234 | - | - : oats, quick oats, steel cut oats ~ cooked
+116 0.4 0.1 0 2 20.1 7.9 1.8 9 | 198 | - | 16070 Lentils, mature seeds, cooked, boiled, without salt : lentils, red lentils, green lentils, black lentils, split peas ~ cooked, canned
+130 0.5 0.1 0 2 23.5 8 0.3 8.7 | 175 | - | - : beans, black beans, kidney beans, white beans, cannellini beans, great northern beans, navy beans, butter beans, pinto beans, black-eyed peas ~ cooked
+164 2.6 0.3 0 7 27.4 7.6 4.8 8.9 | 164 | - | 16057 Chickpeas (garbanzo beans, bengal gram), mature seeds, cooked, boiled, without salt : chickpeas ~ cooked
+341 1.4 0.4 0 8 62.5 15.5 2.1 21.6 | 190 | - | - : beans, black beans, kidney beans, white beans, cannellini beans, great northern beans, navy beans, butter beans, pinto beans, black-eyed peas ~ dried
+378 6 0.6 0 24 63 12.2 10.7 20.5 | 200 | - | 16056 Chickpeas (garbanzo beans, bengal gram), mature seeds, raw : chickpeas ~ dried
+165 3.6 1 85 74 0 0 0 31 | 140 | 140 | 5064 Chicken, broilers or fryers, breast, meat only, cooked, roasted : chicken breast, turkey breast ~ cooked
+190 7.4 2 89 86 0 0 0 28.9 | 140 | - | 5013 Chicken, broilers or fryers, meat only, roasted : chicken, chicken thighs, duck ~ cooked
+159 3.8 1.1 101 101 0 0 0 29.1 | 140 | - | 5168 Turkey, whole, meat only, cooked, roasted : turkey ~ cooked
+203 10.4 2.7 93 78 0 0 0 27.4 | 140 | - | 5306 Ground turkey, cooked : ground turkey, ground chicken ~ cooked
+272 17.4 6.5 89 91 0 0 0 27 | 140 | - | 23575 Beef, ground, 80% lean meat / 20% fat, crumbles, cooked, pan-browned : ground beef ~ cooked
+235 12 4.6 85 60 0 0 0 30 | 140 | - | - : beef, steak, stew meat, chuck roast, beef roast, sirloin steak, flank steak, brisket ~ cooked
+209 9.6 3.5 81 58 0 0 0 28.6 | 140 | - | 10027 Pork, fresh, loin, whole, separable lean only, cooked, roasted : pork, pork loin, pork chops, pork tenderloin, pork shoulder ~ cooked
+99 0.3 0.1 189 111 0.2 0 0 24 | 145 | 10 | 15271 Crustaceans, shrimp, cooked (not previously frozen) : shrimp ~ cooked
+206 12.3 2.4 63 61 0 0 0 22.1 | 140 | 150 | 15237 Fish, salmon, Atlantic, farmed, cooked, dry heat : salmon ~ cooked
+541 42 13.7 110 1700 1.4 0 0 37 | 100 | 8 | - : bacon ~ cooked, crumbled
+52 0.2 0 0 166 0.7 0 0.7 10.9 | 243 | 33 | 1124 Egg, white, raw, fresh : eggs ~ egg white
+322 26.5 9.6 1085 48 3.6 0 0.6 15.9 | 243 | 17 | 1125 Egg, yolk, raw, fresh : eggs ~ egg yolk, yolk
+34 0.1 0.1 2 42 5 0 5.1 3.4 | 245 | - | 1085 Milk, nonfat, fluid, with added vitamin A and vitamin D (fat free or skim) : milk, lactose free milk ~ skim, skimmed, nonfat, non-fat, fat free, fat-free, 0%
+42 1 0.6 5 44 5 0 5.2 3.4 | 244 | - | 1082 Milk, lowfat, fluid, 1% milkfat, with added vitamin A and vitamin D : milk, lactose free milk ~ 1%, low-fat, low fat, lowfat
+50 2 1.3 8 47 4.8 0 5.1 3.3 | 244 | - | 1079 Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D : milk, lactose free milk ~ 2%, reduced fat, reduced-fat, semi skimmed, semi-skimmed
+56 0.2 0.1 2 77 7.7 0 7.7 5.7 | 245 | - | 1118 Yogurt, plain, skim milk, 13 grams protein per 8 ounce : yogurt ~ nonfat, non-fat, fat free, fat-free, 0%
+63 1.6 1 6 70 7 0 7 5.2 | 245 | - | 1117 Yogurt, plain, low fat, 12 grams protein per 8 ounce : yogurt ~ low-fat, low fat, lowfat, 1%, 2%
+59 0.4 0.1 5 36 3.6 0 3.2 10.2 | 245 | 170 | 1256 Yogurt, Greek, plain, nonfat : greek yogurt, yogurt ~ greek yogurt nonfat, nonfat, non-fat, fat free, fat-free, 0%
+97 5 2.4 13 35 4 0 4 9 | 245 | 170 | 1293 Yogurt, Greek, plain, whole milk : greek yogurt ~ whole milk, full fat, full-fat, whole
+173 7 4.3 21 873 1.9 0 0.5 24.4 | 113 | 28 | 1168 Cheese, low fat, cheddar or colby : cheddar, colby jack, mexican blend cheese, monterey jack, pepper jack, cheese, swiss cheese ~ low-fat, low fat, lowfat, nonfat, fat free, fat-free
+282 20.4 12.5 60 700 2.5 0 0.5 25 | 113 | 28 | - : cheddar, colby jack, mexican blend cheese, monterey jack, pepper jack, cheese, swiss cheese ~ reduced-fat, reduced fat, light, 2%
+254 15.9 10.1 64 619 2.8 0 1.1 24.3 | 112 | 28 | 1028 Cheese, mozzarella, part skim milk : mozzarella, string cheese ~ part skim, part-skim, low-moisture part-skim, low-fat, low fat, reduced fat, reduced-fat
+138 7.9 4.9 31 99 5.1 0 0.3 11.4 | 246 | - | 1037 Cheese, ricotta, part skim milk : ricotta ~ part skim, part-skim, low-fat, low fat, light
+105 1 0.6 12 702 7.7 0 5.5 15.7 | 232 | - | 1186 Cheese, cream, fat free : cream cheese ~ fat free, fat-free, nonfat
+201 15.3 9.1 54 359 8.1 0 5.8 7.8 | 232 | - | 43274 Cheese, cream, low fat : cream cheese ~ light, reduced fat, reduced-fat, low-fat, low fat, 1/3 less fat, neufchatel
+136 10.6 6.6 35 83 7.1 0 0.2 3.5 | 230 | - | 1179 Sour cream, light : sour cream ~ light, lite, reduced fat, reduced-fat, low-fat, low fat
+74 0 0 9 141 15.6 0 0.4 3.1 | 230 | - | 1180 Sour cream, fat free : sour cream ~ fat free, fat-free, nonfat
+81 2.3 1.2 12 308 4.8 0 4 10.4 | 226 | - | 1015 Cheese, cottage, lowfat, 2% milkfat : cottage cheese ~ low-fat, low fat, lowfat, 1%, 2%, nonfat, fat free, fat-free
+59 1.4 0.8 5 100 9 0 5 2.6 | 242 | - | 1199 Cream, half and half, fat free : half-and-half ~ fat free, fat-free
+191 19 12 59 72 3 0 3 3 | 240 | - | - : heavy cream ~ light cream, single cream
+238 22.2 3.4 16 827 9.2 0 3.6 0.4 | 220 | - | 4641 Salad dressing, mayonnaise, light : mayonnaise ~ light, lite, reduced fat, reduced-fat, low-fat, low fat
+717 81.1 50.5 215 11 0.1 0 0.1 0.8 | 227 | 113 | 1145 Butter, without salt : butter ~ unsalted, no salt
+137 5 2.2 62 66 0 0 0 21.4 | 225 | 113 | 23557 Beef, ground, 95% lean meat / 5% fat, raw : ground beef ~ 95%, 96%, 95/5, 96/4
+152 7 2.9 63 66 0 0 0 20.9 | 225 | 113 | 23472 Beef, ground, 93% lean meat / 7% fat, raw : ground beef ~ 92%, 93%, 93/7, 94%
+176 10 3.9 65 66 0 0 0 20 | 225 | 113 | 23562 Beef, ground, 90% lean meat / 10% fat, raw : ground beef ~ 90%, 90/10, 91%, extra lean, extra-lean, sirloin
+332 30 11.8 78 66 0 0 0 14.3 | 225 | 113 | 13498 Beef, ground, 70% lean meat / 30% fat, raw : ground beef ~ 73%, 73/27, 70%, 70/30, 75%
+254 20 7.6 71 66 0 0 0 17.2 | 225 | 113 | 23572 Beef, ground, 80% lean meat / 20% fat, raw : ground beef ~ 80%, 80/20
+215 15 5.7 68 66 0 0 0 18.6 | 225 | 113 | 23567 Beef, ground, 85% lean meat / 15% fat, raw : ground beef ~ 85%, 85/15, 88%, 87%, lean, round
+112 1.9 0.5 55 51 0 0 0 23.6 | 225 | 113 | 5662 Ground turkey, fat free, raw : ground turkey ~ 99%, 99/1, extra lean, extra-lean, breast
+180 12.5 3.4 78 54 0 0 0 16.9 | 225 | 113 | 5668 Ground turkey, 85% lean, 15% fat, raw : ground turkey ~ 85%, 85/15
+121 4.1 1.1 94 95 0 0 0 19.7 | 140 | 100 | 5096 Chicken, broilers or fryers, dark meat, thigh, meat only, raw : chicken thighs ~ boneless, skinless
+188 14.1 3.8 83 69 0 0 0 14 | 140 | 180 | - : chicken thighs ~ bone-in, bone in, skin-on, skin on
+138 7.4 2.1 51 50 0 0 0 16.7 | 140 | 350 | - : chicken breast ~ bone-in, bone in, skin-on, skin on, split
+107 4.2 1.1 55 84 0 0 0 16.2 | 140 | 5500 | - : turkey ~ whole
+146 10.3 2.9 51 48 0 0 0 12.6 | 140 | 1800 | - : chicken ~ whole, roasting, bone-in, bone in, cut up
+133 7.4 2.5 49 43 0 0 0 15.6 | 140 | 230 | - : pork chops ~ bone-in, bone in
+295 25 11 75 60 0 0 0 16.5 | 140 | 200 | - : beef short ribs ~ boneless
+86 1 0.2 30 601 3.6 0 0 14.7 | 150 | 10 | 15157 Mollusks, clam, mixed species, raw : clams ~ canned, chopped, minced, shelled, meat, shucked
+86 2.2 0.4 28 286 3.7 0 0 11.9 | 150 | 10 | 15164 Mollusks, mussel, blue, raw : mussels ~ canned, shelled, meat, smoked, cooked
+198 8.2 1.5 18 416 0 0 0 29.1 | 154 | - | 15119 Fish, tuna, light, canned in oil, drained solids : tuna ~ in oil, in olive oil, oil packed, oil-packed
+62 5.7 5 0 20 1.4 0 0.6 0.5 | 240 | - | - : coconut milk ~ light, lite, low-fat, low fat, reduced fat, reduced-fat
+55 2.7 0.4 0 5 2.4 0.2 1.3 4.8 | 248 | 340 | - : tofu ~ silken, soft
+144 8.7 1.3 0 14 2.8 2.3 0.6 17.3 | 250 | 397 | 16426 Tofu, raw, firm, prepared with calcium sulfate : tofu ~ extra firm, extra-firm, super firm, super-firm, smoked, pressed
+240 12 3.5 5 24000 23 0 15 14 | 170 | 4 | - : chicken broth, beef broth, vegetable broth, broth, fish stock ~ bouillon, cube, granules, powder, stock pot, concentrate
+660 64.5 57.2 0 37 23.6 16.3 7.3 6.9 | 80 | - | 12108 Nuts, coconut meat, dried (desiccated), not sweetened : coconut ~ unsweetened, desiccated
+642 52.3 32.3 2 24 28.4 16.6 0.9 14.3 | 170 | 28 | 19078 Baking chocolate, unsweetened, squares : dark chocolate, chocolate ~ unsweetened, baking chocolate, 100%
+395 5.3 1.2 0 450 76 3.5 5 12 | 55 | - | - : breadcrumbs ~ panko
+266 3.3 0.7 0 490 49 2.7 5 8.9 | 50 | - | - : breadcrumbs ~ fresh, soft
+306 8 2.9 0 736 49.4 3.5 3.7 8.2 | - | 28 | 18364 Tortillas, ready-to-bake or -fry, flour, refrigerated : flour tortillas ~ small, street taco, taco size, fajita size, 5-inch, 6-inch, 6 inch, mini
+306 8 2.9 0 736 49.4 3.5 3.7 8.2 | - | 71 | 18364 Tortillas, ready-to-bake or -fry, flour, refrigerated : flour tortillas ~ large, burrito, 10-inch, 10 inch, 9-inch, 9 inch
+306 8 2.9 0 736 49.4 3.5 3.7 8.2 | - | 105 | 18364 Tortillas, ready-to-bake or -fry, flour, refrigerated : flour tortillas ~ extra large, extra-large, 12-inch, 12 inch, 13-inch, 14-inch
 
-170 8 2.2 100 65 0 0 0 19 | 140 | 200 : duck ~ breast
-170 8 2.2 100 65 0 0 0 14 | 140 | 250 : duck ~ leg
-15 0.1 0 0 2 3.6 0.5 1.7 0.7 | 120 | 110 : cucumber ~ persian, mini, lebanese, small
-13 0.2 0 0 65 2.2 1 1.2 1.5 | 70 | 80 : bok choy ~ baby
-104 1.7 0.5 43 900 4 0 3.5 17 | 140 | 28 : turkey breast, turkey, chicken breast ~ deli
-0 0 0 0 38758 0 0 0 0 | 200 | 0.4 : salt ~ kosher, coarse
-0 0 0 0 38758 0 0 0 0 | 130 | 0.4 : salt ~ flaky, maldon
-290 5 1 0 7000 55 12 10 8 | 130 | 28 : ranch dressing ~ mix, packet, seasoning, dry, powder
-41 0.2 0 0 69 9.6 2.8 4.7 0.9 | 128 | 12 : carrots ~ baby
+170 8 2.2 100 65 0 0 0 19 | 140 | 200 | - : duck ~ breast
+170 8 2.2 100 65 0 0 0 14 | 140 | 250 | - : duck ~ leg
+15 0.1 0 0 2 3.6 0.5 1.7 0.7 | 120 | 110 | 11205 Cucumber, with peel, raw : cucumber ~ persian, mini, lebanese, small
+13 0.2 0 0 65 2.2 1 1.2 1.5 | 70 | 80 | - : bok choy ~ baby
+104 1.7 0.5 43 900 4 0 3.5 17 | 140 | 28 | - : turkey breast, turkey, chicken breast ~ deli
+0 0 0 0 38758 0 0 0 0 | 200 | 0.4 | 2047 Salt, table : salt ~ kosher, coarse
+0 0 0 0 38758 0 0 0 0 | 130 | 0.4 | 2047 Salt, table : salt ~ flaky, maldon
+290 5 1 0 7000 55 12 10 8 | 130 | 28 | - : ranch dressing ~ mix, packet, seasoning, dry, powder
+41 0.2 0 0 69 9.6 2.8 4.7 0.9 | 128 | 12 | 11124 Carrots, raw : carrots ~ baby
 
 ## Packages
 # What a package weighs in grams when the recipe doesn't say. "grams words: foods", or just "grams words" for any food.

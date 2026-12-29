@@ -14,6 +14,8 @@ import importPage from './pages/import.js'
 import recipePage from './pages/recipe.js'
 import toolsPage from './pages/tools.js'
 import peoplePage from './pages/people.js'
+import aboutPage from './pages/about.js'
+import { foodFactsPage, substitutesPage } from './pages/foods.js'
 import yourSettingsPage, { namesPage, siteSettingsPage } from './pages/settings.js'
 import listsPage, { listPage, pantryPage } from './pages/shopping.js'
 import { linkPage, setUpPage, signInPage } from './pages/signin.js'
@@ -50,7 +52,10 @@ const ROUTES = [
   { pattern: /^\/settings\/site$/, page: siteSettingsPage, need: 'admin' },
   { pattern: /^\/settings\/people$/, page: peoplePage, need: 'admin' },
   { pattern: /^\/settings\/names$/, page: namesPage, need: 'admin' },
+  { pattern: /^\/settings\/nutrition$/, page: foodFactsPage, need: 'admin' },
+  { pattern: /^\/settings\/substitutes$/, page: substitutesPage, need: 'admin' },
   { pattern: /^\/settings\/tools$/, page: toolsPage, need: 'admin' },
+  { pattern: /^\/settings\/about$/, page: aboutPage, need: 'user' },
   { pattern: /^\/login$/, page: signInPage, open: true },
   { pattern: /^\/(?:join|reset)\/([\w-]+)$/, page: linkPage, open: true },
 ]

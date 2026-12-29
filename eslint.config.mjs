@@ -2,7 +2,7 @@
 const browser = Object.fromEntries(
   (
     'window document location history navigator localStorage fetch alert confirm print console setTimeout clearTimeout setInterval ' +
-    'clearInterval addEventListener removeEventListener matchMedia scrollTo scrollY innerHeight URL URLSearchParams FormData Node ' +
+    'clearInterval addEventListener removeEventListener matchMedia scrollTo scrollY innerHeight URL URLSearchParams FormData Node File createImageBitmap ' +
     'AudioContext self caches Event getComputedStyle XMLHttpRequest ResizeObserver'
   )
     .split(' ')

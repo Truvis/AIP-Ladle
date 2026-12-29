@@ -106,7 +106,7 @@ export const saved = {
   forgetPerson() {
     try {
       for (const key of Object.keys(localStorage)) {
-        if (/^(list-|checks-|session$|timers$)/.test(key)) localStorage.removeItem(key)
+        if (/^(list-|checks-|swaps-|session$|timers$)/.test(key)) localStorage.removeItem(key)
       }
     } catch {
       /* Nothing was stored. */

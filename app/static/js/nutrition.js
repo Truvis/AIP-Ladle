@@ -118,15 +118,21 @@ export async function editNutrition(recipe) {
   return Boolean(saved) || changed
 }
 
+/** Where the built-in values of a food are from. */
+export const originText = (from) =>
+  from ? `USDA: ${from.replace(/^\d+ /, '')}` : 'Reference values. The USDA database has no entry that fits.'
+
 /**
  * Changes what 100 g of a food contains, which every recipe with it is worked out with. For admins.
- * @param {{id: number, name: string}} food
+ * @param {{id: number, name: string, kind?: string}} food With `kind` it is about one kind, such as "80%, 80/20".
  * @returns {Promise<boolean|undefined>} Whether it was changed.
  */
 export async function editFoodFacts(food) {
   const path = `/api/names/food/${food.id}/facts`
-  const { values, source, built_in: builtIn } = await api(path)
-  const now = { ...values }
+  const { kind = '' } = food
+  const found = await api(`${path}?${new URLSearchParams({ kind })}`)
+  const { source, built_in: builtIn } = found
+  const now = { ...found.values }
   const box = h('div')
   const weights = [
     ['cup', '1 cup weighs', 'g'],
@@ -135,7 +141,7 @@ export async function editFoodFacts(food) {
   const draw = () => fill(box, numberFields([...FOOD_FACTS, ...weights], now))
   draw()
   const said = {
-    table: 'These are the built-in values.',
+    table: `These are the built-in values. ${originText(found.from)}.`.replace('..', '.'),
     person: 'Somebody here filled these in.',
     ai: 'AI filled these in. Check them against a package if it matters.',
     '': 'Nothing is known about this food yet. The label on a package has the values for 100 g.',
@@ -153,12 +159,13 @@ export async function editFoodFacts(food) {
   const done = await dialog(
     `What 100 g of ${food.name} contains`,
     () => [
+      kind && h('p', h('b', `Only for lines with: ${kind}`)),
       h('p.soft', said, ' Changes count for every recipe.'),
       box,
-      state.site.ai && h('div', h('button.btn', { type: 'button', onclick: askAi }, 'Fill in with AI')),
+      state.site.ai && !kind && h('div', h('button.btn', { type: 'button', onclick: askAi }, 'Fill in with AI')),
     ],
     (close) => {
-      const send = (body) => guard(async () => (await api(path, 'PUT', { values: body }), close(true)))
+      const send = (body) => guard(async () => (await api(path, 'PUT', { values: body, kind }), close(true)))
       return [
         builtIn &&
           source !== 'table' &&

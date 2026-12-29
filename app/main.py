@@ -19,6 +19,7 @@ from starlette.staticfiles import StaticFiles
 # These modules add their addresses to web.routes when they are imported.
 from . import (  # noqa: F401  (importing them adds their addresses)
     VERSION,
+    about,
     accounts,
     batch,
     companion,
@@ -30,6 +31,7 @@ from . import (  # noqa: F401  (importing them adds their addresses)
     manage,
     recipes,
     sharing,
+    substitutes,
     tools,
     web,
 )

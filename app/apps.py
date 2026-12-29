@@ -29,14 +29,14 @@ from pathlib import PurePosixPath
 
 from bs4 import BeautifulSoup
 
-from . import importer
+from . import files, importer
 from .ingredients import is_heading
 
 log = logging.getLogger("ladle")
 
 MOST_RECIPES = 20_000
 MOST_BYTES = 80_000_000  # of one thing inside a file, once it is unpacked
-PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".avif", ".bmp")
+PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif", ".avif", ".bmp", ".tif", ".tiff")
 PAGES = (".html", ".htm", ".mhtml", ".txt", ".md", ".json")
 
 
@@ -766,7 +766,7 @@ def _loose_files(archive):
             yield from _from_zip(_Zip(io.BytesIO(archive.read(name) or b"")))
         except (zipfile.BadZipFile, NotAnExport):
             log.info("Skipped a damaged file inside an import")
-    for name in archive.ending(*PAGES, *PICTURES):
+    for name in archive.ending(*PAGES, *PICTURES, *files.DOCUMENTS):
         if name not in used and "_files/" not in name:  # the pictures that belong to a saved page
             data = archive.read(name)
             if data:
@@ -776,13 +776,18 @@ def _loose_files(archive):
 def kind_of(name, head):
     """What a file is, by its first bytes and, failing that, its name.
 
-    Returns "photo" and "page" for things that hold one recipe, and "archive" for what read() takes apart.
+    Returns "photo" and "page" for things that hold one recipe, "document" for what files.py opens, which can hold many,
+    and "archive" for what read() takes apart.
     """
     ending = PurePosixPath(name.lower()).suffix
+    if files.is_document(name, head):
+        return "document"
     if head[:4] == b"PK\x03\x04" or head[:2] == b"\x1f\x8b":
         return "archive"
     is_picture = (
-        head[:3] == b"\xff\xd8\xff" or head[:8] == b"\x89PNG\r\n\x1a\n" or head[:4] in (b"GIF8", b"BM6\x00")
+        head[:3] == b"\xff\xd8\xff"
+        or head[:8] == b"\x89PNG\r\n\x1a\n"
+        or head[:4] in (b"GIF8", b"BM6\x00", b"II*\x00", b"MM\x00*")
     )
     if is_picture or head[8:12] == b"WEBP" or head[4:8] == b"ftyp" or ending in PICTURES:
         return "photo"
@@ -791,10 +796,10 @@ def kind_of(name, head):
         return "archive"
     if ending == ".txt" and re.search(rb"(?mi)^title:.*", head) and re.search(rb"(?mi)^ingredients:", head):
         return "archive"
-    if b"\x00" in head[:1000] or ending in (".pdf", ".doc", ".docx", ".exe"):
-        raise NotAnExport(
-            "That kind of file can't be read. Use a photo, a saved page, text, or an app's export."
-        )
+    if head[:2] in (b"\xff\xfe", b"\xfe\xff"):  # text the way Notepad saves it as "Unicode"
+        return "page"
+    if b"\x00" in head[:1000] or ending in (".exe", ".xls", ".ppt"):
+        raise NotAnExport(files.CANT[""])
     return "page"
 
 

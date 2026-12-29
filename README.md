@@ -23,6 +23,7 @@ To change a setting, copy `.env.example` to `.env`, edit it, and run the command
 | `MAX_IMPORT_MB` | 2000 | The largest export of another recipe app |
 | `BROWSER_URL` | http://browser:3000 | Where the browser container is. `off` does without it |
 | `TRUST_PROXY` | false | Set to true behind a reverse proxy, see HTTPS below |
+| `OFFLINE` | false | Set to true to never contact anything outside your own network, see Without internet below |
 | `ALLOW_PRIVATE_URLS` | false | Lets the importer open links on your own network |
 | `SITE_NAME` | | Sets the name here instead of in the app |
 | `AI_PROVIDER`, `AI_URL`, `AI_MODEL`, `AI_KEY` | | Set up AI here instead of in the app |
@@ -39,7 +40,24 @@ Anything set here can't be changed in the app.
 
 - **Your mail server, if an admin sets one up.** Only when somebody mails something, is invited, or asks for a new password.
 
-There is nothing else: no analytics, update checks or outside fonts. The browser is also told to refuse anything from another address.
+There is nothing else: no analytics, update checks or outside fonts. The browser is also told to refuse anything from another address, and `tests/test_offline.py` checks all of this.
+
+### Without internet
+
+Everything except opening links works on a network without internet: the photo and PDF readers, nutrition, substitutes, fonts and the dictionary are part of the image.
+
+Put `OFFLINE=true` in `.env` to be certain. Links are then refused, the browser container isn't used, and AI and mail only go to servers on your own network. The interface leaves out what can't be done.
+
+Only the first build needs a connection. To run Ladle on a machine that has none, build it on another one and carry it over:
+
+```sh
+# on a computer with internet
+docker compose build ladle
+docker save ladle:1.6.0 | gzip > ladle-image.tar.gz
+# on the server, in the folder with docker-compose.yml and an .env with OFFLINE=true
+docker load < ladle-image.tar.gz
+docker compose up -d --no-build ladle
+```
 
 ## Adding recipes
 
@@ -47,11 +65,21 @@ There is nothing else: no analytics, update checks or outside fonts. The browser
 |---|---|
 | Links | Paste one to check it first, or up to 5,000 to add them all in the background. Complete recipes are saved by themselves; the ones that need a look are listed. |
 | Extension or bookmark button | Sites that ask for a person, or need you to sign in. See below. |
-| Text | Emails, documents, or a page's source code. |
-| Photos | Cookbook pages and printed cards, read on your server. Handwriting needs AI. JPEG, PNG or WebP; not HEIC. |
-| Files | Saved web pages, and exports of Paprika, Mealie, Tandoor, Nextcloud Cookbook, Mela, Recipe Keeper and Plan to Eat, or a CSV. Several at once, also in a zip. |
+| Text | Emails, or a page's source code. |
+| Photos | Cookbook pages and printed cards, read on your server. On a phone, **Take a photo** opens the camera, and more photos after the first are the next pages. Handwriting needs AI. |
+| Documents | PDF, also scanned ones, Word (.docx), LibreOffice (.odt), RTF, e-books (.epub), e-mails and text. A document with several recipes is split up. |
+| Other files | Saved web pages, and exports of Paprika, Mealie, Tandoor, Nextcloud Cookbook, Mela, Recipe Keeper and Plan to Eat, or a CSV. Several at once, also in a zip. |
 
 Everything that is added in the background goes on after a restart, and nothing is left out silently: each link and file ends up as added, already here, please check, or not added with the reason.
+
+### Photos and documents
+
+Ladle straightens a photo, takes out shadows, and tells columns apart, so that ingredients beside the method don't get mixed up with it. What helps most is holding the camera straight above the page in good light. Letters are recognized by Tesseract and often have small mistakes, so compare the amounts.
+
+- **A cookbook** as PDF, Word file or e-book is cut at the titles of its recipes, and each gets the photo next to it. Page numbers and running titles are left out.
+- **A web page printed to PDF** works, but adding its link gives a cleaner result.
+- **These can't be read**, and Ladle says what to do instead: PDFs with a password, Word files from before 2007 (.doc), Pages, Excel and PowerPoint files, and protected e-books.
+- **iPhone photos (HEIC)** are turned into JPEG by the phone when you add them there. From a computer, save them as JPEG first.
 
 ### Sites that refuse
 
@@ -83,8 +111,17 @@ Before saving, Ladle looks whether the recipe is already here, by its link and b
 
 - **Every ingredient gets a tag**, and so does the way of cooking (baked, grilled, simmered and so on), which is read from the steps. An ingredient the dictionary doesn't know is learned and tagged too, and listed under **Settings, Standard names, To check**. Staples such as salt and oil are tagged and can be searched for, but aren't shown among the main tags.
 - **A recipe page shows the recipe**, without guesses or remarks. Below a step are the amounts of what it uses, and the part of the notes it points to, but only where the recipe itself makes that certain: "mix the sauce ingredients" shows them if the list has a heading "Sauce". AI can put such headings on, see Tools.
-- **Nutrition** comes from the site when it has any. Otherwise it is worked out from the ingredients with the built-in table (`app/nutrition_seed.txt`: what 100 g of each food contains and what a cup or one of it weighs). It is a guide, not something to rely on for a medical diet. Recipes can be filtered and sorted by protein, fiber, calories and the rest.
-- **Changing nutrition.** Press **Change** under the label to use the site's numbers, those from the ingredients, or your own, and to see what each ingredient adds. An admin can also change what a food contains, there or under **Settings, Standard names**, and every recipe with it is updated. If AI is on, it looks up foods that the table doesn't have. Answers that can't be true, such as more than 100 g of fat in 100 g, are thrown away.
+- **Nutrition** comes from the site when it has any. Otherwise it is added up from the ingredients, by what is in the recipe and how much, with a table of what 100 g of each food contains and what a cup or one of it weighs. Two thirds of the foods have the values of the National Nutrient Database of the US Department of Agriculture (release 28); the rest are reference values. It is a guide, not something to rely on for a medical diet. Recipes can be filtered and sorted by protein, fiber, calories and the rest.
+- **Changing nutrition.** Under **Settings, Nutrition** an admin can look up every food, see where its values are from, and change them for all recipes. For one recipe, **Edit nutrition** in its menu chooses between the site's numbers, those from the ingredients, and your own. If AI is on, it looks up foods that the table doesn't have. Answers that can't be true, such as more than 100 g of fat in 100 g, are thrown away.
+- **What each ingredient adds** stands next to the label, in the section Nutrition under the recipe.
+
+## Substitutes
+
+Press **Substitutes** above the ingredients of a recipe, and then the arrows next to one. You see what can be used instead, in the amount this recipe needs, what to look out for, and what it does to the calories. Pick one, and the list, the steps, the cooking view and the Nutrition Facts change.
+
+A substitute is never part of the recipe. What you pick is kept in your browser only, and isn't used for tags, search, shopping lists or downloads.
+
+The list has more than 1,350 substitutes for about 490 foods. The proportions follow the charts of university extension services (Colorado State, Nebraska-Lincoln, North Dakota State, Illinois and others) and of test kitchens, or usual practice where those say nothing. Notes such as "gluten free" are about the ingredient in general: with an allergy, read the package. An admin can change, add and remove them under **Settings, Substitutes**.
 
 ## Downloading and mailing
 
@@ -169,7 +206,7 @@ docker compose start ladle
 
 ## Updating
 
-Download a backup from Settings first. Then replace the files and run `docker compose up -d --build`. Data stays in the `ladle-data` volume, and an older database is brought up to date when the app starts.
+Download a backup from Settings first. Then replace the files and run `docker compose up -d --build`. Data stays in the `ladle-data` volume, and an older database is brought up to date when the app starts. **Settings, About** shows which version is running and what changed in it. Ladle never looks for a new version by itself.
 
 ## Trying and testing it without Docker
 

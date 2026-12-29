@@ -3,6 +3,7 @@
 Nothing here saves a recipe, except import_file() with a file of many. The steps are
 
     download.py    gets the page and its pictures
+    files.py       opens PDFs, documents and photos
     importer.py    finds the recipe in it
     ai.py          helps, if it is switched on
     preview()      adds standard tags and local copies of the pictures
@@ -10,16 +11,12 @@ Nothing here saves a recipe, except import_file() with a file of many. The steps
 and the interface then shows the result in the recipe form.
 """
 
-import email
-import io
 import re
-import shutil
-import subprocess
-import tempfile
 from concurrent.futures import ThreadPoolExecutor, wait
 
-from . import ai, browser, download, duplicates, images, importer, links, upkeep
+from . import ai, browser, cookbook, download, duplicates, files, images, importer, links, upkeep
 from .ingredients import every_food, parse_block
+from .layout import Photo
 from .recipes import rows_from, safe_url, store_image
 from .vocab import FOOD_KINDS, Vocab, key
 from .web import Fail, as_number, route
@@ -82,6 +79,7 @@ def preview(ctx, vocab, recipe):
 
 # Smaller than this is a thumbnail or decoration, not a photo of the dish.
 PHOTO_WIDTH, PHOTO_HEIGHT = 300, 200
+MOST_PHOTOS = 12  # of one recipe
 PICTURE_SECONDS = 25  # for all pictures of a page together
 
 
@@ -300,7 +298,7 @@ def _read_page_with_ai(page, url, use_ai):
 def _read_text(text, use_ai, force, method, url=""):
     """Read plain text. AI helps if something is missing, or if it was asked for.
 
-    method: "text" or "photo", for the line that says where the recipe came from.
+    method: "text", "photo" or "file", for the line that says where the recipe came from.
     """
     recipe, warnings, methods = importer.read_text(text), [], [method]
     if use_ai and (force or not importer.complete(recipe)):
@@ -313,108 +311,145 @@ def _read_text(text, use_ai, force, method, url=""):
                 raise
             warnings = [str(e)]
     if not recipe.get("ingredients") and not recipe.get("steps"):
-        message = (
-            "No recipe could be made out in that. Check that it includes the ingredients and the method."
-        )
-        raise download.ImportProblem(message, "no_recipe")
+        raise download.ImportProblem(NOTHING, "no_recipe")
     recipe["source_url"] = importer.tidy_url(url)
     return importer.finish(recipe, methods, warnings)
 
 
-def recognize_text(data):
-    """Read the words in a photo with Tesseract, on this server. Returns plain text."""
-    from PIL import Image, ImageOps  # only needed here
-
-    program = shutil.which("tesseract")
-    if not program:
-        raise Fail("Reading photos needs the tesseract program, which isn't installed here.")
-    try:
-        photo = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("L")  # upright and grey
-    except Exception as e:
-        raise Fail("That file isn't a picture this app can read. Try a JPG or PNG.") from e
-    photo = ImageOps.autocontrast(photo)
-    if max(photo.size) < 1800:  # small text is read far better when enlarged
-        factor = 1800 / max(photo.size)
-        photo = photo.resize((max(1, int(photo.width * factor)), max(1, int(photo.height * factor))))
-    photo.thumbnail((4000, 4000))
-    with tempfile.NamedTemporaryFile(suffix=".png") as file:
-        photo.save(file.name)
+def store_pictures(ctx, recipe, pictures):
+    """Keep the photos that came inside a file, and offer them with a recipe that went through preview()."""
+    ids, prints = [], []
+    for data in pictures[:8]:
+        size = images.measure(data)
+        if not size or any(images.looks_like(size[2], other) for other in prints):
+            continue
+        prints.append(size[2])
         try:
-            # Page mode 4: one column of text in different sizes, which suits recipe cards.
-            command = [program, file.name, "-", "--psm", "4"]
-            result = subprocess.run(command, capture_output=True, timeout=120, text=True, errors="replace")
-        except subprocess.TimeoutExpired as e:
-            raise Fail("Reading that photo took too long. Try one that shows just the recipe.") from e
-    if result.returncode:
-        raise Fail("The photo couldn't be read on this server: " + result.stderr.strip()[-200:], 500)
-    return result.stdout
+            ids.append(store_image(ctx, data))
+        except Fail:  # damaged after all
+            continue
+    if ids:
+        recipe["images"], recipe["more_images"] = ids[:1], ids[1:] + recipe.get("more_images", [])
+    return recipe
+
+
+def read_document(data, name, use_ai=None, force=False, opened=None):
+    """The recipes in a file, each as (recipe, photos), without tags yet. For a saved page, {"html", "url"} instead.
+
+    name:   what the file was called. It is the title when nothing in the file can be.
+    opened: what files.open_file() made of it, if that was done already
+    """
+    found = opened or files.open_file(data, name)
+    if found.html:
+        return {"html": found.html, "url": found.address}
+    parts = cookbook.recipes_of(found)
+    # Plain text goes to its reader as it is, because blank lines and indents mean something there
+    texts = [found.text] if found.text and len(parts) < 2 else [cookbook.as_text(part) for part in parts]
+    out, problem = [], None
+    for part, text in zip(parts, texts, strict=False):
+        try:
+            recipe = _read_text(
+                text, use_ai, force, "photo" if found.scanned else "file", safe_url(found.address)
+            )
+        except download.ImportProblem as e:
+            problem = e
+            continue
+        if len(parts) < 2 and (not recipe["title"] or cookbook.INGREDIENTS_HEADING.match(recipe["title"])):
+            recipe["title"] = found.title or files.name_as_title(name)
+        recipe["read_from"] = found.kind
+        if found.scanned:
+            recipe["warnings"].insert(0, SCANNED)
+        if found.printed and recipe["source_url"]:
+            recipe["warnings"].append(PRINTED)
+        if found.left_out:
+            recipe["warnings"].append(f"The last {found.left_out} pages were too many, so they weren't read.")
+        out.append((recipe, [found.photos[line.photo] for line in part if isinstance(line, Photo)]))
+    if not out:
+        raise problem or download.ImportProblem(NOTHING, "no_recipe")
+    return out
+
+
+SCANNED = "Text read from a photo often has small mistakes. Check the amounts."
+PRINTED = "This is a web page that was printed. Adding its link instead gives a cleaner result."
+NOTHING = "No recipe could be made out in that. Check that it includes the ingredients and the method."
 
 
 @route("/api/import/photo", "POST", "user", slow=True)
 def import_photo(ctx):
-    """Read a photo of a recipe, sent as a form file named "file". "force_ai" has AI look at the photo."""
-    if not ctx.files.get("file"):
+    """Read a photo of a recipe, sent as a form file named "file". Several of them are the pages of one recipe, in order.
+
+    "force_ai" has AI look at the photo. "raw_text" in the answer has the words that were found.
+    """
+    sent = [data for _, data in ctx.files.get("file") or []]
+    if not sent:
         raise Fail("Choose a photo first.")
-    data, vocab, ai_is_on = ctx.files["file"][0][1], Vocab(ctx.con), ai.enabled(ctx.settings)
+    if len(sent) > MOST_PHOTOS:
+        raise Fail(f"That's too many photos for one recipe. Use up to {MOST_PHOTOS}.")
+    vocab, ai_is_on = Vocab(ctx.con), ai.enabled(ctx.settings)
     try:
         if ctx.data.get("force_ai"):
             if not ai_is_on:
                 raise Fail("AI isn't set up. An admin can turn it on in Settings.")
-            return preview(ctx, vocab, _read_photo_with_ai(ctx, vocab, data))
-        text = recognize_text(data)
+            return preview(
+                ctx,
+                vocab,
+                _read_photo_with_ai(ctx, vocab, sent),
+            )
+        lines = files.read_pictures(sent).lines
+        text = cookbook.as_text(lines)
         use_ai = _ai_reader(ctx, vocab) if ai_is_on and ctx.settings["ai_auto"] else None
         recipe = _read_text(text, use_ai, False, "photo")
-        recipe["warnings"].insert(0, "Text read from a photo often has small mistakes. Check the amounts.")
+        recipe["warnings"].insert(0, SCANNED)
         return {**preview(ctx, vocab, recipe), "raw_text": text}
     except (download.ImportProblem, ai.AIError) as e:
         raise _explain(e, ai_is_on) from e
 
 
-def _read_photo_with_ai(ctx, vocab, data):
-    """Send a photo to AI. It is shrunk first, which is quicker and drops where the photo was taken."""
+def _read_photo_with_ai(ctx, vocab, pages):
+    """Send photos to AI. They are shrunk first, which is quicker and drops where they were taken. Several become one."""
     try:
-        image_id = images.save(data)
+        if len(pages) > 1:
+            small, kind = images.stacked(pages), "image/jpeg"
+        else:
+            image_id = images.save(pages[0])
+            try:
+                small, kind = images.path(image_id).read_bytes(), "image/webp"
+            finally:
+                images.delete(image_id)
     except ValueError as e:
         raise Fail(str(e)) from e
-    try:
-        small = images.path(image_id).read_bytes()
-    finally:
-        images.delete(image_id)
     names = [tag["name"] for tag in vocab.tags.values() if tag["kind"] not in FOOD_KINDS]
-    recipe, warnings = ai.extract(ctx.settings, "", names, (small, "image/webp"))
+    recipe, warnings = ai.extract(ctx.settings, "", names, (small, kind))
     return importer.finish(recipe, ["ai"], warnings)
 
 
 @route("/api/import/file", "POST", "user", slow=True)
 def import_file(ctx):
-    """Read a saved page or text file, sent as a form file named "file", and show its recipe for checking.
+    """Read a file with one recipe, sent as a form file named "file", and show it for checking.
 
-    Files with many recipes go to /api/import/upload, which saves them in the background.
+    PDF, Word (.docx), OpenDocument, RTF, EPUB, e-mails, saved pages and text. When there are several recipes in it, the answer
+    is the problem "several" with their "titles"; /api/import/upload then adds them all.
     """
     if not ctx.files.get("file"):
         raise Fail("Choose a file first.")
-    ctx.data = {**ctx.data, **file_as_page(ctx.files["file"][0][1])}
-    return import_recipe(ctx)
-
-
-def file_as_page(data):
-    """The bytes of a saved page or text file, as what import_recipe() takes: {"html"} or {"text"}."""
-    text = data.decode("utf-8-sig", "replace").replace("\x00", "")
-    if re.match(r"From: .*\n|MIME-Version:", text[:2000], re.I) and "Content-Type:" in text[:5000]:
-        text = _page_in_mail(data) or text  # "Save as web page, single file" makes a kind of e-mail
-    is_page = re.search(
-        r"<(?:html|head|body|script|article|section|main|div|table|h[1-6]|ul|ol|p)\b", text, re.I
-    )
-    return {"html": text} if is_page else {"text": text}
-
-
-def _page_in_mail(data):
-    """The web page inside an .mhtml file, or None."""
-    for part in email.message_from_bytes(data).walk():
-        if part.get_content_type() == "text/html":
-            content = part.get_payload(decode=True) or b""
-            return content.decode(part.get_content_charset() or "utf-8", "replace")
-    return None
+    name, data = ctx.files["file"][0]
+    ai_is_on, force = ai.enabled(ctx.settings), bool(ctx.data.get("force_ai"))
+    if force and not ai_is_on:
+        raise Fail("AI isn't set up. An admin can turn it on in Settings.")
+    vocab = Vocab(ctx.con)
+    use_ai = _ai_reader(ctx, vocab) if ai_is_on and (ctx.settings["ai_auto"] or force) else None
+    try:
+        found = read_document(data, name, use_ai, force)
+        if isinstance(found, dict):
+            ctx.data = {**ctx.data, **found}
+            return import_recipe(ctx)
+        if len(found) > 1:
+            titles = [recipe["title"] or "Without a name" for recipe, _ in found]
+            raise Fail(f"There are {len(found)} recipes in this file.", 422, code="several", titles=titles)
+        recipe, pictures = found[0]
+        return store_pictures(ctx, preview(ctx, vocab, recipe), pictures)
+    except (download.ImportProblem, ai.AIError) as e:
+        raise _explain(e, ai_is_on) from e
 
 
 @route("/api/parse", "POST", "user")

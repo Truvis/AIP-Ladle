@@ -10,6 +10,7 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
    │
    ├─ app/recipes.py     who may see what, search, saving, pictures
    ├─ app/importing.py   addresses for importing ─┬─ app/download.py     gets pages, safely
+   │                                              ├─ app/files.py        opens PDF, Word, books, mail and photos
    │                                              ├─ app/importer.py     finds the recipe in a page
    │                                              ├─ app/page.py         reads what people see: cards, lists, notes
    │                                              ├─ app/text.py         cleans up text, times and servings
@@ -27,6 +28,8 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
    │                                              └─ app/mail.py         talks to the mail server
    ├─ app/accounts.py    invitations and forgotten passwords
    ├─ app/facts.py       looking into nutrition, and changing it
+   ├─ app/substitutes.py what can be used instead of an ingredient
+   ├─ app/about.py       the version and what is installed; what changed is in app/changes.md
    └─ app/manage.py      accounts, settings, standard names, backups
              │
              ├─ app/ingredients.py   "1 1/2 lb chicken thighs" to amount, unit and food; adding up
@@ -57,9 +60,17 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
 3. It also collects the photos in the main part of the page. `_copy_pictures()` in `app/importing.py` downloads them, and drops small ones and second copies of the same photo.
 4. `preview()` adds standard tags: ingredients from the dictionary, and course and cuisine from the site's own labels or, without those, from `app/dish_seed.txt`. Diet tags only ever come from the site. It also looks for the same recipe with `find()` in `app/duplicates.py`. The person checks everything in the form, and only then is it saved.
 
+## A file or photo
+
+1. `app/files.py` looks at the first bytes to see what a file is, never at its name alone, and has a reader for each kind. A PDF is opened by `app/pdf.py`, a program of its own, so that a damaged one can't take the site down. A photo, and a page of a PDF without letters in it, goes through `app/photos.py`: even light, level, then Tesseract, which gives every word with its place.
+2. `app/layout.py` puts words with places into lines: it cuts the page where an empty strip runs down it, reads the columns one after another, joins lines that were broken at the edge, and drops what is printed on every page. Word files and books have an order already and become the same kind of lines.
+3. `app/cookbook.py` cuts the lines into recipes at their titles, and `as_text()` turns each into text for `read_text()` in `app/importer.py`. From there it is the same as for pasted text.
+
+## Many at once
+
 Several links, files and photos go into the `import_queue` table instead. `app/batch.py` reads up to four at a time, waits between pages of one site, tries again when a site is busy, and goes on after a restart. Complete recipes are saved without a check.
 
-The export of another app is one line in the queue that turns into one line for each recipe in it. Files wait in `/data/queue`.
+The export of another app, or a cookbook, is one line in the queue that turns into one line for each recipe in it. Files wait in `/data/queue`.
 
 Photos that aren't kept are removed by the upkeep after a day.
 
@@ -68,6 +79,16 @@ Photos that aren't kept are removed by the upkeep after a day.
 `store()` in `app/upkeep.py` is the only place that saves what follows from a recipe's text: which food each line is, automatic tags, the search index, nutrition and unclear steps. Saving, importing, renaming and the tools all go through it. When you improve how something is worked out, raise `VERSION` there, and each site reads its recipes again the next time it starts.
 
 Four rules hold everywhere: a recipe page shows only what the recipe says or makes certain, never a guess; what a person set is never replaced by something worked out; an estimate says that it is one; and a change made by AI or by fetching again first keeps the old version (`remember()`).
+
+## Substitutes
+
+The list starts from `app/substitutes_seed.txt` and lives in the table `substitutes`, where an admin can change it. `for_items()` in `app/substitutes.py` compares the amount of a line with the amount a substitute is written for, by weight, and gives both with their nutrition. The page asks for this only when somebody presses Substitutes or opens Nutrition. What they pick stays in their browser (`app/static/js/substitutes.js`), so there is nothing on the server that could end up in tags or lists. The label is the recipe's own numbers plus the difference.
+
+New lines in the seed file reach existing sites at the next start. What an admin changed or removed stays that way.
+
+## Going out
+
+These are the only places that contact another machine: `app/download.py` and `app/browser.py` for links, `app/ai.py`, and `app/mail.py`. Each asks `is_outside()` or `check_host()` first, which refuse everything outside the own network when `OFFLINE` is set. If you add another, do the same; `tests/test_offline.py` listens for connections while it uses the site.
 
 ## Mail and links that let somebody in
 
@@ -78,6 +99,10 @@ Nothing is sent until an admin sets up a mail server. Invitations and links for 
 Each ingredient line becomes an amount, a unit and the rest. `Vocab.food_for()` in `app/vocab.py` finds which *food* the rest is, such as chicken thighs. A food can point to a *tag*, such as chicken. Lists use foods; tags and filters use tags.
 
 The dictionary starts from `app/vocab_seed.txt` and `app/tag_seed.txt`, and then lives in the database. When an admin changes a name, `refresh()` in `app/vocab.py` applies it to every recipe. To give sites that already run more foods, add them to `app/vocab_seed.txt` with one more `+` in front than the last ones have and raise `VERSION` in `app/vocab.py`.
+
+## A new version
+
+Raise `VERSION` in `app/__init__.py` and the tags in `docker-compose.yml`, and write what changed at the top of `app/changes.md`. Settings, About shows both.
 
 ## The interface
 
@@ -91,6 +116,7 @@ The dictionary starts from `app/vocab_seed.txt` and `app/tag_seed.txt`, and then
 | `actions.js` | Things you do with recipes from several pages: shop, plan, share, tag |
 | `units.js` | Fractions, scaling, US and metric, times in steps |
 | `label.js`, `nutrition.js` | The Nutrition Facts label, and changing its numbers |
+| `substitutes.js` | Substitutes on a recipe page, and what each ingredient adds |
 | `share.js` | Downloading and mailing |
 | `improve.js` | What AI suggests for a recipe, and its earlier versions |
 | `progress.js`, `timers.js` | What is checked off while cooking, and kitchen timers |
@@ -108,6 +134,8 @@ A page is a function that draws into the element it is given and may return a cl
 | Support another recipe-card plugin | `LAYOUTS` in `app/page.py` |
 | Read headings in another language | `_INGREDIENTS`, `_METHOD` and `_NOTES` in `app/page.py` |
 | Read another app's export | `app/apps.py` |
+| Add or correct a substitute | Settings, Substitutes. For every site: `app/substitutes_seed.txt` |
+| Read another kind of file | A reader in `open_file()` in `app/files.py` that gives `Line`s |
 | Correct a food's nutrition, cup or piece weight | `app/nutrition_seed.txt`, then raise `VERSION` in `app/upkeep.py` |
 | Recognize another dish | `app/dish_seed.txt` |
 | Add another AI service | `_ASK`, `DEFAULT_URL` and `TIMEOUT` in `app/ai.py`, and `PROVIDERS` in `app/static/js/pages/settings.js` |
@@ -134,6 +162,10 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_access.py` | Sites that refuse, and the browser container's program with a real browser |
 | `tests/test_extension.py` | The extension, in a real Chrome |
 | `tests/test_apps.py` | Exports of other apps, many files at once |
+| `tests/test_files.py` | PDFs, documents and photos: whole, broken, scanned, tilted, locked, misnamed |
+| `tests/test_substitutes.py` | The list of substitutes, their amounts and nutrition, and that they show nowhere else |
+| `tests/test_steps.py` | The ingredients below each step |
+| `tests/test_offline.py` | That nothing is contacted unless somebody asks for it |
 | `tests/test_tools.py` | Jobs over all recipes, AI suggestions, earlier versions |
 | `tests/test_regressions.py` | Bugs that were found, so they can't come back. Random input. Many people at once |
 | `tests/test_ui.py` | The interface in Chrome, on a server of its own: every page, six widths, light and dark |

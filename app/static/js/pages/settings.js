@@ -9,7 +9,7 @@ import { editFoodFacts } from '../nutrition.js'
 import { download } from '../share.js'
 import { bookmarkHelp, extensionHelp } from './import.js'
 
-/** Draws the title and tabs that all five pages share. */
+/** Draws the title and tabs that all these pages share. */
 export function layout(root, current, ...sections) {
   const tabs = [['/settings', 'You']]
   if (state.user.admin)
@@ -17,8 +17,11 @@ export function layout(root, current, ...sections) {
       ['/settings/site', 'Site and AI'],
       ['/settings/people', 'People'],
       ['/settings/names', 'Standard names'],
+      ['/settings/nutrition', 'Nutrition'],
+      ['/settings/substitutes', 'Substitutes'],
       ['/settings/tools', 'Tools'],
     )
+  tabs.push(['/settings/about', 'About'])
   const waiting = state.site.to_review
   const tab = ([address, label]) =>
     h(
@@ -31,7 +34,7 @@ export function layout(root, current, ...sections) {
   fill(
     root,
     h('div.page-head', h('h1', 'Settings')),
-    tabs.length > 1 && h('nav.tabs', { 'aria-label': 'Settings' }, tabs.map(tab)),
+    h('nav.tabs', { 'aria-label': 'Settings' }, tabs.map(tab)),
     sections,
   )
   // On a phone the tabs don't all fit, so bring the current one into view once the page is on the screen.
@@ -475,7 +478,8 @@ export async function siteSettingsPage(root) {
   )
 }
 
-const table = (headings, rows) =>
+/** A table with a row of headings, that can be scrolled sideways when it is too wide. */
+export const table = (headings, rows) =>
   h(
     'div.table',
     h(

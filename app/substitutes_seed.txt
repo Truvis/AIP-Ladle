@@ -1,0 +1,1652 @@
+# What can be used instead of an ingredient. Shown on a recipe only when somebody asks for it, and never used for tags,
+# search or shopping lists.
+#
+#   food, another food | amount       what is replaced: standard names (see vocab_seed.txt) and an amount of it
+#   food ~ word, word | amount        the same, only for a line of a recipe with one of these words: the yolk of an egg.
+#                                     A line that such a part fits gets that part and not the general one.
+#   = amount substitute + amount substitute | what to know
+#
+# An amount between { } in the last part is scaled too: "Leave out {3 tbsp} of the liquid."
+# The amounts are turned into those of the recipe by weight, or by the cup or the piece. Lines are in order of how well they
+# do the job. The proportions follow the charts of university extension services (Colorado State, Nebraska-Lincoln, North
+# Dakota State, Illinois, New Mexico State, Missouri) and of test kitchens, or usual practice where those say nothing.
+# Sites that already run get new lines when they start, and keep everything an admin changed (see substitutes.py).
+
+## Butter, oil and other fats
+
+butter | 1 cup
+= 1 cup margarine | Use sticks. A spread from a tub has too much water for baking.
+= 7/8 cup vegetable oil + 1/2 tsp salt | For cakes, muffins and frying. Not for flaky dough or anything creamed.
+= 1 cup vegan butter | Dairy free.
+= 1 cup shortening + 1/2 tsp salt | For cookies and pie dough. Less flavor.
+= 1 cup coconut oil | Dairy free. Tastes of coconut unless it is refined.
+= 7/8 cup lard + 1/2 tsp salt | For pie dough and frying.
+= 3/4 cup ghee | For frying and sauces.
+= 1/2 cup applesauce + 1/2 cup butter | Lighter cakes and muffins, with a softer crumb.
+= 1/2 cup greek yogurt + 1/2 cup butter | Lighter cakes and muffins.
+
+butter ~ unsalted, no salt | 1 cup
+= 1 cup butter | Leave out {1/2 tsp} of the salt in the recipe.
+= 1 cup margarine | Use sticks, and leave out {1/2 tsp} of the salt.
+= 7/8 cup vegetable oil | For cakes, muffins and frying. Not for flaky dough or anything creamed.
+= 1 cup vegan butter | Dairy free.
+= 1 cup coconut oil | Dairy free. Tastes of coconut unless it is refined.
+= 1 cup shortening | For cookies and pie dough. Less flavor.
+= 1/2 cup applesauce + 1/2 cup butter | Lighter cakes and muffins, with a softer crumb.
+
+butter ~ melted, browned | 1 cup
+= 7/8 cup vegetable oil | Works the same in most batters.
+= 1 cup coconut oil | Melted. Dairy free.
+= 1 cup margarine | Melted.
+= 1 cup vegan butter | Melted. Dairy free.
+= 3/4 cup ghee | Melted.
+
+ghee | 1 cup
+= 1 1/4 cup butter | Burns sooner, so keep the heat lower.
+= 1 cup vegetable oil | Dairy free.
+= 1 cup coconut oil | Dairy free.
+
+margarine, vegan butter | 1 cup
+= 1 cup butter
+= 7/8 cup vegetable oil | Not for flaky dough or anything creamed.
+= 1 cup coconut oil | Dairy free.
+
+shortening | 1 cup
+= 1 cup butter | Leave out {1/2 tsp} of the salt. Cookies spread a little more.
+= 7/8 cup lard
+= 1 cup coconut oil | Use it solid.
+= 1 cup margarine | Use sticks.
+
+lard | 1 cup
+= 1 cup shortening
+= 1 1/8 cup butter
+= 7/8 cup vegetable oil | For frying.
+
+olive oil | 1 tbsp
+= 1 tbsp avocado oil
+= 1 tbsp vegetable oil | Neutral in taste.
+= 1 tbsp butter | Burns sooner.
+= 1 tbsp coconut oil | Tastes of coconut unless it is refined.
+
+vegetable oil | 1 cup
+= 1 cup olive oil | A light one for baking.
+= 1 cup avocado oil
+= 1 cup coconut oil | Melted.
+= 1 cup butter | Melted. Burns sooner in a pan.
+= 1 cup applesauce | For cakes and muffins only. Denser and much lower in fat.
+= 1 cup greek yogurt | For cakes and muffins only.
+
+avocado oil, peanut oil | 1 tbsp
+= 1 tbsp vegetable oil
+= 1 tbsp olive oil | Not for very high heat.
+
+coconut oil | 1 cup
+= 1 cup butter
+= 1 cup vegetable oil | Stays liquid, so not where it has to set.
+= 1 cup shortening
+
+sesame oil | 1 tbsp
+= 1 tbsp peanut oil | Milder. Toasted sesame seeds bring some of the taste back.
+= 1 tbsp walnut oil
+= 1 1/2 tsp tahini + 1 1/2 tsp vegetable oil | For dressings and sauces.
+
+cooking spray | 1 tsp
+= 1 tsp vegetable oil | Brushed on thinly.
+= 1 tsp butter | Brushed on thinly.
+
+## Milk and cream
+
+milk | 1 cup
+= 1 cup almond milk | Dairy free. Unsweetened for savory food.
+= 1 cup oat milk | Dairy free, and the creamiest of these.
+= 1 cup soy milk | Dairy free, with about as much protein.
+= 1/2 cup evaporated milk + 1/2 cup water
+= 1 cup water + 1 1/2 tsp butter | For baking.
+= 1/2 cup half-and-half + 1/2 cup water
+= 1/3 cup powdered milk + 7/8 cup water
+= 1 cup lactose free milk
+= 1 cup coconut milk | Dairy free and much richer.
+
+lactose free milk | 1 cup
+= 1 cup milk
+= 1 cup oat milk | Dairy free.
+= 1 cup soy milk | Dairy free.
+
+almond milk, oat milk, soy milk, cashew milk, rice milk | 1 cup
+= 1 cup milk
+= 1 cup soy milk | Dairy free.
+= 1 cup oat milk | Dairy free.
+= 1 cup almond milk | Dairy free.
+
+buttermilk | 1 cup
+= 1 tbsp lemon juice + 15/16 cup milk | Stir and let it stand for 5 minutes.
+= 1 tbsp white vinegar + 15/16 cup milk | Stir and let it stand for 5 minutes.
+= 1 cup yogurt | Thin it with a little milk or water if it is thick.
+= 3/4 cup sour cream + 1/4 cup milk
+= 1 tbsp lemon juice + 15/16 cup soy milk | Dairy free. Let it stand for 5 minutes.
+= 1 3/4 tsp cream of tartar + 1 cup milk | Mix the cream of tartar with the flour.
+
+heavy cream | 1 cup
+= 1/3 cup butter + 3/4 cup milk | For cooking and baking. It won't whip.
+= 1 cup coconut cream | Dairy free. Whips when it is cold.
+= 1 cup evaporated milk | For sauces and soups. Much lighter.
+= 1 cup half-and-half | For sauces and soups. Don't let it boil.
+= 1 cup coconut milk | Dairy free, for curries and soups.
+= 2/3 cup greek yogurt + 1/3 cup milk | Stir it in off the heat, or it curdles.
+
+half-and-half | 1 cup
+= 3/4 cup milk + 1/4 cup heavy cream
+= 7/8 cup milk + 1 1/2 tbsp butter | For cooking and baking.
+= 1 cup evaporated milk
+= 1 cup oat milk | Dairy free and lighter.
+
+sour cream | 1 cup
+= 1 cup greek yogurt | The closest, with more protein and less fat.
+= 1 cup yogurt | Thinner.
+= 1 cup creme fraiche | Richer, and it doesn't curdle in a hot sauce.
+= 1 cup cottage cheese + 1 tbsp lemon juice | Blend until smooth.
+= 7/8 cup buttermilk + 3 tbsp butter | For baking.
+
+creme fraiche | 1 cup
+= 1 cup sour cream | Stir it in off the heat, or it curdles.
+= 1 cup greek yogurt | Stir it in off the heat, or it curdles.
+= 1 cup mascarpone + 1 tbsp lemon juice
+
+yogurt | 1 cup
+= 1 cup sour cream
+= 1 cup buttermilk | For baking and marinades.
+= 2/3 cup greek yogurt + 1/3 cup milk
+= 1 cup cottage cheese | Blend until smooth.
+= 1 cup silken tofu | Blend until smooth. Dairy free.
+
+greek yogurt | 1 cup
+= 1 cup sour cream | More fat and less protein.
+= 1 cup skyr
+= 1 cup cottage cheese | Blend until smooth.
+= 1 1/2 cup yogurt | Drain it in a cloth or coffee filter for an hour or two.
+= 1 cup silken tofu + 1 tsp lemon juice | Blend until smooth. Dairy free.
+
+skyr | 1 cup
+= 1 cup greek yogurt
+
+evaporated milk | 1 cup
+= 1 cup half-and-half
+= 2 1/4 cup milk | Simmer it down to {1 cup} first.
+= 2/3 cup powdered milk + 3/4 cup water
+= 1 cup coconut milk | Dairy free.
+
+sweetened condensed milk | 1 cup
+= 1 1/8 cup powdered milk + 1/2 cup water + 3/4 cup sugar | Use hot water, and stir until the sugar has dissolved.
+= 1 cup coconut cream + 1/2 cup sugar | Simmer until thick. Dairy free.
+
+powdered milk | 1/3 cup
+= 1 cup milk | Leave out {7/8 cup} of the water in the recipe.
+
+whipped cream, whipped topping | 2 cups
+= 1 cup heavy cream + 2 tbsp powdered sugar | Whip until soft peaks form.
+= 1 cup coconut cream + 2 tbsp powdered sugar | Chill well before whipping. Dairy free.
+= 2 cups greek yogurt | For serving, not for folding in.
+
+ice cream | 1 cup
+= 1 cup sorbet | Dairy free.
+= 1 cup greek yogurt | With something sweet stirred in.
+
+## Cheese
+
+cream cheese | 8 oz
+= 8 oz mascarpone | Richer and milder.
+= 8 oz goat cheese | Tangier.
+= 8 oz ricotta | Blend until smooth. Lighter and a little grainy.
+= 8 oz greek yogurt | Drained overnight. For dips and spreads.
+= 8 oz cottage cheese | Blend until smooth. For dips and spreads.
+
+mascarpone | 8 oz
+= 6 oz cream cheese + 1/4 cup heavy cream | Beat until smooth.
+= 8 oz creme fraiche | For sauces.
+= 8 oz ricotta | Blend until smooth.
+
+ricotta | 1 cup
+= 1 cup cottage cheese | Drained, and blended if you want it smooth.
+= 1 cup mascarpone | Much richer.
+= 1 cup silken tofu + 1 tsp lemon juice | Dairy free. Season it well.
+
+cottage cheese | 1 cup
+= 1 cup ricotta
+= 1 cup greek yogurt
+
+parmesan | 1/2 cup
+= 1/2 cup pecorino romano | Saltier, so use a little less salt.
+= 1/2 cup manchego
+= 1/2 cup italian blend cheese
+= 3 tbsp nutritional yeast + 1/4 cup cashews | Grind with a pinch of salt. Dairy free.
+
+pecorino romano | 1/2 cup
+= 1/2 cup parmesan | A little less salty.
+
+cheddar | 1 cup
+= 1 cup colby jack
+= 1 cup monterey jack | Milder, and it melts well.
+= 1 cup gouda
+= 1 cup swiss cheese
+
+monterey jack, colby jack, pepper jack, mexican blend cheese | 1 cup
+= 1 cup cheddar | Sharper.
+= 1 cup mozzarella | Milder and stretchier.
+= 1 cup gouda
+
+mozzarella | 1 cup
+= 1 cup provolone
+= 1 cup monterey jack
+= 1 cup fontina
+
+fresh mozzarella | 8 oz
+= 8 oz mozzarella | Firmer and saltier.
+= 8 oz burrata | Softer. Add it when serving.
+
+feta | 1 cup
+= 1 cup goat cheese | Creamier and less salty.
+= 1 cup cotija
+= 1 cup queso fresco | Milder.
+= 1 cup tofu + 2 tbsp lemon juice + 1/2 tsp salt | Crumbled. Dairy free.
+
+cotija, queso fresco | 1 cup
+= 1 cup feta | Tangier.
+= 1/2 cup parmesan | For sprinkling.
+
+goat cheese | 4 oz
+= 4 oz feta | Saltier, and it doesn't melt.
+= 4 oz cream cheese | Milder.
+
+blue cheese, gorgonzola | 1/2 cup
+= 1/2 cup feta | For salads.
+= 1/2 cup goat cheese | For sauces and dressings.
+
+gruyere, fontina | 1 cup
+= 1 cup swiss cheese
+= 1 cup gouda
+= 1 cup provolone
+
+swiss cheese, provolone, gouda | 1 cup
+= 1 cup gruyere
+= 1 cup mozzarella
+= 1 cup cheddar
+
+paneer, halloumi | 8 oz
+= 8 oz tofu | Extra firm, and pressed. Dairy free.
+= 8 oz queso blanco | It keeps its shape in the pan too.
+
+american cheese | 4 oz
+= 4 oz cheddar | Shred it, and melt it slowly with a splash of milk.
+
+## Eggs
+
+eggs | 1
+= 1/4 cup egg substitute
+= 1 tbsp flaxseed + 3 tbsp water | Ground flaxseed. Let it stand for 10 minutes. For baking, vegan.
+= 1 tbsp chia seeds + 3 tbsp water | Let it stand for 10 minutes. For baking, vegan.
+= 1/4 cup applesauce | Moist cakes and muffins, vegan.
+= 1/4 cup bananas | Mashed. Moist cakes and muffins, vegan. Tastes of banana.
+= 1/4 cup silken tofu | Blend until smooth. Dense cakes and brownies, vegan.
+= 1/4 cup greek yogurt | For cakes and muffins.
+= 1/2 tsp baking powder + 1 tbsp white vinegar + 1 tbsp water | For baking.
+= 2 tbsp mayonnaise | For cake batter.
+
+eggs ~ yolk | 1
+= 1 tbsp heavy cream | For richness in dough and sauces.
+
+eggs ~ white | 1
+= 2 tbsp egg substitute | It doesn't whip.
+= 2 tsp meringue powder + 2 tbsp water | It whips.
+
+egg substitute | 1/4 cup
+= 1 egg
+
+## Flour, starch and leavening
+
+all-purpose flour | 1 cup
+= 1 cup gluten-free flour | A blend made for baking. Gluten free.
+= 7/8 cup whole wheat flour | Denser. Replacing only half is safer.
+= 1 cup bread flour | Chewier.
+= 1 1/8 cup cake flour | More tender.
+= 1 cup self-rising flour | Leave out the baking powder and salt.
+= 1 cup spelt flour | Mix it for a shorter time.
+= 1 1/3 cup oat flour | For muffins, pancakes and cookies.
+= 1 cup almond flour | Needs an extra egg to hold together. Gluten free.
+
+cake flour | 1 cup
+= 7/8 cup all-purpose flour + 2 tbsp cornstarch | Sift together twice.
+= 7/8 cup all-purpose flour | A little less tender.
+
+bread flour | 1 cup
+= 1 cup all-purpose flour | A little less chewy.
+= 1 cup all-purpose flour + 1 1/2 tsp vital wheat gluten
+
+self-rising flour | 1 cup
+= 1 cup all-purpose flour + 1 1/2 tsp baking powder + 1/4 tsp salt
+
+whole wheat flour | 1 cup
+= 1 cup all-purpose flour | Lighter. It takes a little less liquid.
+= 1 cup spelt flour
+= 1/2 cup all-purpose flour + 1/2 cup rye flour | For bread.
+
+gluten-free flour | 1 cup
+= 1 cup all-purpose flour | Has gluten.
+= 1 cup oat flour | For muffins and pancakes.
+= 7/8 cup rice flour
+
+almond flour | 1 cup
+= 1 cup almonds | Grind them finely, and stop before they turn into butter.
+= 1 cup sunflower seeds | Ground. Nut free.
+= 1/3 cup coconut flour | Needs more eggs or liquid.
+
+coconut flour | 1/4 cup
+= 1 cup almond flour | Use less liquid.
+
+oat flour | 1 cup
+= 1 1/4 cup oats | Blend to a powder.
+= 3/4 cup all-purpose flour
+
+rice flour | 1 cup
+= 1 cup cornstarch | For coating and thickening.
+= 1 cup gluten-free flour
+
+cornstarch | 1 tbsp
+= 2 tbsp all-purpose flour | Cook it for a few minutes longer.
+= 1 tbsp arrowroot | Add it at the end, and don't use it with much dairy.
+= 1 tbsp potato starch
+= 2 tbsp tapioca starch
+= 2 tbsp rice flour
+
+arrowroot | 1 tbsp
+= 1 tbsp cornstarch
+= 2 tbsp all-purpose flour
+
+potato starch, tapioca starch | 1 tbsp
+= 1 tbsp cornstarch
+= 1 tbsp arrowroot
+
+baking powder | 1 tsp
+= 1/4 tsp baking soda + 1/2 tsp cream of tartar + 1/4 tsp cornstarch
+= 1/4 tsp baking soda + 1/2 cup buttermilk | Leave out {1/2 cup} of the other liquid.
+= 1/4 tsp baking soda + 1/2 tsp white vinegar | Add the vinegar to the liquid.
+
+baking soda | 1/4 tsp
+= 1 tsp baking powder | Browns less. Leave out some of the salt.
+
+cream of tartar | 1/2 tsp
+= 1 1/2 tsp lemon juice
+= 1 1/2 tsp white vinegar
+
+yeast | 2 1/4 tsp
+= 2 1/4 tsp baking powder | For flatbread and pizza dough that isn't left to rise.
+
+breadcrumbs | 1 cup
+= 1 cup crackers | Crushed.
+= 1 cup oats | For meatballs and meat loaf.
+= 1 cup corn flakes | Crushed. For coating.
+= 1 cup almond flour | For coating. Gluten free.
+= 1 cup pork rinds | Crushed. For coating, very low in carbohydrate.
+= 3 slices bread | Dried in the oven and crumbled.
+
+gelatin | 1 tsp
+= 1 tsp agar agar | Powder, not flakes. Has to boil for a minute to set. Vegan.
+
+xanthan gum | 1 tsp
+= 2 tsp chia seeds + 2 tbsp water | Ground.
+= 1 tbsp cornstarch | For thickening, not for gluten-free bread.
+
+vital wheat gluten | 1 tbsp
+= 1/4 cup bread flour | In place of the same amount of the recipe's flour.
+
+## Sugar and other sweeteners
+
+sugar | 1 cup
+= 1 cup brown sugar | Packed. Moister, with a taste of caramel.
+= 3/4 cup honey | Leave out {3 tbsp} of the liquid, and bake 25 degrees cooler.
+= 3/4 cup maple syrup | Leave out {3 tbsp} of the liquid.
+= 1 cup coconut sugar
+= 2/3 cup agave | Leave out {1/4 cup} of the liquid.
+= 1 3/4 cup powdered sugar | For sauces and toppings, not for baking.
+= 1 cup sweetener | One that is made to be measured like sugar. It doesn't brown.
+
+brown sugar | 1 cup
+= 1 cup sugar + 1 tbsp molasses | Stir until even.
+= 1 cup coconut sugar
+= 1 cup sugar | Paler and crisper.
+= 3/4 cup maple syrup | Leave out {3 tbsp} of the liquid.
+
+powdered sugar | 1 cup
+= 1 cup sugar + 1 tbsp cornstarch | Blend to a fine powder.
+
+coconut sugar, turbinado sugar, piloncillo | 1 cup
+= 1 cup brown sugar
+
+honey | 1 cup
+= 1 cup maple syrup | Thinner. Vegan.
+= 1 cup agave | Vegan.
+= 1 cup golden syrup
+= 1 1/4 cup sugar + 1/4 cup water
+
+maple syrup | 1 cup
+= 1 cup honey
+= 1 cup agave
+= 3/4 cup brown sugar + 1/4 cup water | Simmer until the sugar has dissolved.
+
+agave, date syrup, golden syrup | 1 cup
+= 1 cup honey
+= 1 cup maple syrup
+
+corn syrup | 1 cup
+= 1 cup honey | Candy made with it may turn grainy.
+= 1 cup golden syrup
+= 1 cup sugar + 1/4 cup water
+
+molasses | 1 cup
+= 1 cup maple syrup | Milder.
+= 1 cup honey | Milder.
+= 3/4 cup brown sugar + 1/4 cup water
+
+sweetener | 1 cup
+= 1 cup sugar | If it is one that is measured like sugar.
+
+vanilla extract | 1 tsp
+= 1 tsp maple syrup
+= 1/4 tsp almond extract | Much stronger.
+= 1 tsp bourbon
+
+almond extract | 1/2 tsp
+= 1 1/2 tsp vanilla extract | Nut free.
+= 1 tbsp amaretto
+
+lemon extract | 1/2 tsp
+= 1 tbsp lemon juice | Fresh zest is better still.
+
+## Chocolate
+
+chocolate chips | 1 cup
+= 6 oz dark chocolate | Chopped.
+= 1 cup milk chocolate | Chopped. Sweeter.
+= 1 cup white chocolate | Chopped. Sweeter.
+= 1 cup raisins | For cookies.
+= 1/2 cup cacao nibs | Crunchy and not sweet.
+
+dark chocolate | 1 oz
+= 1 oz chocolate chips
+= 1 tbsp cocoa powder + 3 1/2 tsp sugar + 2 tsp butter | For batter and sauces.
+= 1 oz milk chocolate | Sweeter.
+
+dark chocolate ~ unsweetened, baking chocolate, 100% | 1 oz
+= 3 tbsp cocoa powder + 1 tbsp butter
+= 3 tbsp cocoa powder + 1 tbsp vegetable oil | Dairy free.
+= 1 2/3 oz dark chocolate | Leave out {4 tsp} of the sugar.
+
+milk chocolate, white chocolate | 1 oz
+= 1 oz chocolate chips | Less sweet.
+
+cocoa powder | 1/4 cup
+= 1 oz unsweetened chocolate | Leave out {1/2 tbsp} of the fat.
+
+nutella | 1/2 cup
+= 1/3 cup almond butter + 2 tbsp cocoa powder + 2 tbsp honey
+
+## Nuts, seeds and dried fruit
+
+almonds | 1 cup
+= 1 cup hazelnuts
+= 1 cup cashews
+= 1 cup sunflower seeds | Nut free.
+
+walnuts, pecans | 1 cup
+= 1 cup pecans
+= 1 cup walnuts
+= 1 cup almonds
+= 1 cup pumpkin seeds | Nut free.
+= 1 cup oats | Toasted, for baking. Nut free.
+
+peanuts, cashews, pistachios, hazelnuts, macadamia nuts, mixed nuts | 1 cup
+= 1 cup almonds
+= 1 cup cashews
+= 1 cup sunflower seeds | Nut free.
+
+pine nuts | 1/4 cup
+= 1/4 cup walnuts
+= 1/4 cup almonds
+= 1/4 cup sunflower seeds | Nut free.
+
+peanut butter | 1/2 cup
+= 1/2 cup almond butter
+= 1/2 cup tahini | Nut free, and less sweet.
+= 1/2 cup sunflower seeds | Ground to a paste with a little oil. Nut free.
+
+almond butter | 1/2 cup
+= 1/2 cup peanut butter
+= 1/2 cup tahini | Nut free.
+
+tahini | 1/4 cup
+= 1 1/2 tbsp peanut butter + 1/2 tbsp sesame oil
+= 1/4 cup almond butter
+= 1/4 cup sesame seeds + 1 tbsp olive oil | Ground to a paste.
+
+sesame seeds | 1 tbsp
+= 1 tbsp poppy seeds
+= 1 tbsp sunflower seeds
+
+flaxseed, chia seeds | 1 tbsp
+= 1 tbsp chia seeds
+= 1 tbsp flaxseed | Ground.
+
+raisins, dried cranberries | 1 cup
+= 1 cup dried cranberries
+= 1 cup raisins
+= 1 cup dates | Chopped.
+
+dates, prunes | 1 cup
+= 1 cup prunes
+= 1 cup raisins
+= 1 cup figs | Dried ones.
+
+coconut | 1 cup
+= 1 cup almonds | Sliced or chopped.
+= 1 cup oats | Toasted, for topping and cookies.
+
+## Stock, wine and vinegar
+
+chicken broth | 1 cup
+= 1 cup vegetable broth | Vegetarian.
+= 1 cup beef broth | Darker and stronger.
+= 1 cup water + 1 bouillon cube
+= 1 cup water | Add some salt and herbs.
+
+beef broth | 1 cup
+= 1 cup chicken broth + 1 tsp soy sauce
+= 1 cup vegetable broth + 1 tsp soy sauce | Vegetarian.
+= 1 cup water + 1 bouillon cube
+
+vegetable broth, broth | 1 cup
+= 1 cup chicken broth | Not vegetarian.
+= 1 cup water + 1 bouillon cube
+= 1 cup water | Add some salt and herbs.
+
+fish stock, clam juice | 1 cup
+= 3/4 cup chicken broth + 1/4 cup white wine
+= 1 cup vegetable broth + 1 tsp fish sauce
+
+white wine, wine | 1/2 cup
+= 1/2 cup chicken broth + 1 tsp lemon juice | No alcohol. Add the lemon at the end.
+= 1/2 cup vermouth | A dry one.
+= 7/16 cup grape juice + 1 tbsp white wine vinegar | White grape juice. No alcohol. Sweeter.
+= 1/2 cup vegetable broth + 1 tsp white wine vinegar | No alcohol.
+
+red wine | 1/2 cup
+= 1/2 cup beef broth + 1 tsp red wine vinegar | No alcohol. Add the vinegar at the end.
+= 7/16 cup grape juice + 1 tbsp red wine vinegar | No alcohol. Sweeter.
+= 1/2 cup cranberry juice | No alcohol.
+
+sherry, vermouth, marsala wine | 1/4 cup
+= 1/4 cup white wine
+= 1/4 cup chicken broth + 1 tsp white wine vinegar | No alcohol.
+= 1/4 cup apple juice + 1 tsp apple cider vinegar | No alcohol.
+
+shaoxing wine, sake | 1 tbsp
+= 1 tbsp sherry | A dry one.
+= 1 tbsp white wine
+= 1 tbsp chicken broth | No alcohol.
+
+mirin | 2 tbsp
+= 2 tbsp white wine + 1 tsp sugar
+= 2 tbsp sherry | A sweet one.
+= 2 tbsp rice vinegar + 1 tbsp sugar | No alcohol.
+
+beer | 1 cup
+= 1 cup chicken broth | No alcohol. For stews and braising.
+= 1 cup club soda | No alcohol. For batter.
+= 1 cup ginger ale | No alcohol. Sweeter.
+
+rum, brandy, bourbon | 1/4 cup
+= 1/4 cup apple juice + 1/2 tsp vanilla extract | No alcohol.
+= 1/4 cup orange juice | No alcohol.
+= 1/4 cup brandy
+
+orange liqueur | 2 tbsp
+= 2 tbsp orange juice + 1/4 tsp orange extract | No alcohol.
+
+coffee liqueur | 2 tbsp
+= 2 tbsp coffee + 2 tsp sugar | Strong coffee. No alcohol.
+
+white vinegar | 1 tbsp
+= 1 tbsp apple cider vinegar
+= 1 tbsp lemon juice | Not for canning.
+= 1 tbsp rice vinegar | Milder.
+
+apple cider vinegar | 1 tbsp
+= 1 tbsp white wine vinegar
+= 1 tbsp white vinegar | Sharper.
+= 1 tbsp lemon juice
+
+white wine vinegar, red wine vinegar | 1 tbsp
+= 1 tbsp apple cider vinegar
+= 1 tbsp lemon juice
+= 1 tbsp rice vinegar | Milder.
+
+rice vinegar | 1 tbsp
+= 1 tbsp apple cider vinegar + 1/4 tsp sugar
+= 1 tbsp white wine vinegar + 1/4 tsp sugar
+= 1 tbsp lime juice
+
+balsamic vinegar | 1 tbsp
+= 1 tbsp red wine vinegar + 1/2 tsp honey
+= 1 tbsp black vinegar
+
+black vinegar | 1 tbsp
+= 1 tbsp balsamic vinegar
+= 1 tbsp rice vinegar
+
+lemon juice | 1 tbsp
+= 1 tbsp lime juice
+= 1 1/2 tsp white wine vinegar
+= 1 1/2 tsp apple cider vinegar
+
+lemon | 1
+= 2 limes
+= 3 tbsp lemon juice | Bottled. There is no zest.
+= 1 1/2 tbsp white wine vinegar | Only for the juice.
+
+lime | 1
+= 1/2 lemon
+= 2 tbsp lime juice | Bottled. There is no zest.
+= 1 tbsp rice vinegar | Only for the juice.
+
+lime juice | 1 tbsp
+= 1 tbsp lemon juice
+= 1 1/2 tsp rice vinegar
+
+orange juice | 1/2 cup
+= 1/2 cup pineapple juice
+= 1/2 cup apple juice
+= 6 tbsp water + 2 tbsp lemon juice + 1 tbsp sugar
+
+orange | 1
+= 2 clementines
+= 6 tbsp orange juice | Only for the juice.
+
+## Sauces and condiments
+
+soy sauce | 1 tbsp
+= 1 tbsp tamari | Gluten free, if the label says so.
+= 1 tbsp coconut aminos | Gluten and soy free. Sweeter, with much less salt.
+= 1 1/2 tsp fish sauce + 1 1/2 tsp water | Stronger.
+= 1 tbsp worcestershire sauce
+
+tamari, dark soy sauce, coconut aminos | 1 tbsp
+= 1 tbsp soy sauce | Has gluten.
+
+fish sauce | 1 tbsp
+= 1 tbsp soy sauce + 1 tsp lime juice | Vegetarian.
+= 1 1/2 anchovies | Mashed.
+= 1 tbsp worcestershire sauce
+
+worcestershire sauce | 1 tbsp
+= 1 tbsp soy sauce + 1/4 tsp sugar | Vegetarian.
+= 1 tbsp steak sauce
+= 2 tsp soy sauce + 1 tsp apple cider vinegar | Vegetarian.
+
+oyster sauce | 1 tbsp
+= 1 tbsp hoisin sauce | Sweeter. Vegetarian.
+= 2 tsp soy sauce + 1 tsp brown sugar | Vegetarian.
+
+hoisin sauce | 1 tbsp
+= 2 tsp barbecue sauce + 1 tsp soy sauce
+= 1 tbsp oyster sauce | Less sweet.
+
+teriyaki sauce | 1/4 cup
+= 3 tbsp soy sauce + 1 1/2 tbsp brown sugar + 1/4 tsp ground ginger
+
+ketchup | 1 cup
+= 1 cup tomato sauce + 1/2 cup sugar + 2 tbsp white vinegar | For cooking.
+= 1/2 cup tomato paste + 1/2 cup water + 2 tbsp apple cider vinegar + 2 tbsp brown sugar
+
+barbecue sauce | 1 cup
+= 3/4 cup ketchup + 2 tbsp mustard + 2 tbsp brown sugar
+
+mustard | 1 tbsp
+= 1 tsp dry mustard + 2 tsp white vinegar
+= 1 tbsp dijon mustard | Sharper.
+
+dijon mustard | 1 tbsp
+= 1 tbsp mustard | Milder.
+= 1 tbsp whole grain mustard
+= 1 tsp dry mustard + 2 tsp white wine vinegar
+
+dry mustard | 1 tsp
+= 1 tbsp mustard
+
+mayonnaise | 1 cup
+= 1 cup greek yogurt | Lighter. For salads and dips.
+= 1 cup sour cream | For salads and dips.
+= 1 cup avocado | Mashed. Egg free.
+= 1 cup hummus | For sandwiches. Egg free.
+
+hot sauce | 1 tsp
+= 1 tsp sriracha | Sweeter and thicker.
+= 1/4 tsp cayenne + 1 tsp white vinegar
+= 1/2 tsp red pepper flakes
+
+sriracha | 1 tbsp
+= 1 tbsp sambal oelek + 1/2 tsp sugar
+= 2 tsp hot sauce + 1 tsp ketchup
+
+sambal oelek | 1 tbsp
+= 1 tbsp sriracha
+= 3/4 tsp red pepper flakes + 1/4 tsp cayenne
+
+gochujang | 1 tbsp
+= 1 tbsp miso + 1 tsp gochugaru + 1/2 tsp honey
+= 1 tbsp sriracha | Thinner and sharper.
+
+harissa | 1 tbsp
+= 1 tbsp sambal oelek + 1/4 tsp cumin
+= 1 tbsp tomato paste + 1/2 tsp cayenne + 1/4 tsp cumin
+
+miso | 1 tbsp
+= 1 tbsp soy sauce | Leave out some of the salt.
+= 1 tbsp tahini + 1/2 tsp salt
+
+tamarind paste | 1 tbsp
+= 1 tbsp lime juice + 1 tsp brown sugar
+
+pesto | 1/2 cup
+= 1/2 cup salsa verde | Dairy and nut free.
+
+salsa | 1 cup
+= 1 cup diced tomatoes with green chiles
+
+horseradish | 1 tbsp
+= 1 tbsp dijon mustard
+
+canned gravy | 1 cup
+= 1 cup beef broth + 2 tbsp cornstarch | Simmer until thick.
+
+## Cans and jars
+
+canned tomatoes | 1 can
+= 1 1/2 lb tomatoes | Chopped. Cook for 10 minutes longer.
+= 1 can crushed tomatoes
+= 1 can whole peeled tomatoes | Crushed by hand.
+
+whole peeled tomatoes, crushed tomatoes | 1 can
+= 1 can canned tomatoes
+
+tomato sauce | 1 cup
+= 3/8 cup tomato paste + 1/2 cup water
+= 1 cup crushed tomatoes | Blended.
+
+tomato paste | 1 tbsp
+= 3 tbsp tomato sauce | Leave out {2 tbsp} of the liquid, or cook it down.
+= 1 tbsp ketchup | Sweeter.
+
+tomato juice | 1 cup
+= 1/2 cup tomato sauce + 1/2 cup water
+
+tomato soup | 1 can
+= 1 cup tomato sauce + 1/4 cup water
+
+marinara sauce, pizza sauce | 1 cup
+= 1 cup tomato sauce + 1/2 tsp italian seasoning
+= 1 cup crushed tomatoes + 1/2 tsp italian seasoning
+
+enchilada sauce | 1 cup
+= 1 cup tomato sauce + 1 tbsp chili powder + 1/2 tsp cumin
+
+sun-dried tomatoes | 1/4 cup
+= 1/2 cup cherry tomatoes | Roasted.
+= 2 tbsp tomato paste | For the taste, in sauces.
+
+cream of mushroom soup, cream of chicken soup, cream of celery soup | 1 can
+= 1 cup milk + 2 tbsp butter + 3 tbsp all-purpose flour + 1/2 tsp salt | Cook to a thick sauce. Add mushrooms, chicken or celery.
+
+coconut milk | 1 cup
+= 1 cup heavy cream | Has dairy.
+= 1 cup evaporated milk | Has dairy. Lighter.
+= 3/4 cup greek yogurt + 1/4 cup water | Stir it in off the heat.
+= 1 cup cashew milk | Much thinner. Vegan.
+
+coconut cream | 1 cup
+= 1 cup heavy cream | Has dairy.
+= 1 1/2 cup coconut milk | Simmered down, or only the thick part of a cold can.
+
+black beans, kidney beans, pinto beans | 1 can
+= 1 can pinto beans
+= 1 can kidney beans
+= 1 can black beans
+= 1 1/2 cup cooked lentils
+
+white beans, cannellini beans, great northern beans, navy beans, butter beans | 1 can
+= 1 can chickpeas | Firmer.
+= 1 can great northern beans
+= 1 can cannellini beans
+
+chickpeas | 1 can
+= 1 can cannellini beans | Softer.
+= 1 can butter beans
+
+lentils, red lentils, green lentils | 1 cup
+= 1 cup split peas | They take longer.
+= 1 cup red lentils | Quicker, and they fall apart.
+= 1 cup green lentils | They keep their shape.
+
+refried beans | 1 cup
+= 1 cup pinto beans | Mashed with a little oil.
+= 1 cup black beans | Mashed with a little oil.
+
+capers | 1 tbsp
+= 1 tbsp olives | Green ones, chopped.
+= 1 tbsp pickles | Chopped.
+
+anchovies | 2
+= 1 tsp fish sauce | For the taste in a sauce.
+= 2 tsp capers | Vegetarian.
+= 1 tsp miso | Vegetarian.
+
+roasted red peppers | 1 cup
+= 2 bell peppers | Roasted and peeled.
+
+chipotle in adobo | 1
+= 1/2 tsp chipotle powder
+= 1/2 tsp smoked paprika + 1/8 tsp cayenne
+
+diced green chiles | 1 can
+= 1 poblano pepper | Roasted and chopped.
+= 2 jalapeños | Hotter.
+
+applesauce | 1/2 cup
+= 1/2 cup bananas | Mashed.
+= 1/2 cup pumpkin
+
+pumpkin | 1 cup
+= 1 cup butternut squash | Cooked and mashed.
+= 1 cup sweet potatoes | Cooked and mashed.
+
+## Pasta, rice and grains
+
+pasta, spaghetti, penne, linguine, fettuccine, fusilli, rigatoni, macaroni, farfalle | 8 oz
+= 8 oz egg noodles
+= 8 oz rice noodles | Gluten free. They cook faster.
+= 1 1/2 lb zucchini | Cut into long strands. Very low in carbohydrate.
+= 2 lb spaghetti squash | Very low in carbohydrate.
+
+egg noodles, lo mein noodles, udon noodles, ramen noodles | 8 oz
+= 8 oz spaghetti
+= 8 oz rice noodles | Gluten free.
+
+rice noodles, rice vermicelli, soba noodles, glass noodles | 8 oz
+= 8 oz spaghetti | Has gluten.
+= 8 oz rice noodles
+= 8 oz angel hair | Has gluten.
+
+lasagna noodles | 9 oz
+= 1 1/2 lb zucchini | Sliced lengthwise and salted. Gluten free.
+= 1 1/2 lb eggplant | Sliced lengthwise and roasted. Gluten free.
+
+orzo | 1 cup
+= 1 cup rice | Gluten free. It takes longer.
+= 1 cup couscous | Quicker.
+
+rice, jasmine rice, basmati rice | 1 cup
+= 1 cup brown rice | More fiber. It takes about twice as long and more water.
+= 1 cup quinoa | More protein.
+= 1 cup couscous | Quicker. Has gluten.
+= 1 cup bulgur | More fiber. Has gluten.
+= 4 cups cauliflower rice | Very low in carbohydrate. Fry it for 5 minutes, with no extra water.
+
+arborio rice | 1 cup
+= 1 cup sushi rice
+= 1 cup barley | Pearled. It takes longer. Has gluten.
+= 1 cup orzo | Quicker. Has gluten.
+
+sushi rice | 1 cup
+= 1 cup arborio rice
+
+brown rice, wild rice | 1 cup
+= 1 cup rice | It takes about half as long.
+= 1 cup quinoa
+= 1 cup farro | Has gluten.
+
+cooked rice | 1 cup
+= 1 cup cauliflower rice | Very low in carbohydrate.
+= 1 cup cooked quinoa
+
+quinoa | 1 cup
+= 1 cup couscous | Quicker. Has gluten.
+= 1 cup rice
+= 1 cup bulgur | Has gluten.
+
+couscous, bulgur | 1 cup
+= 1 cup quinoa | Gluten free. It takes longer.
+= 1 cup bulgur
+= 1 cup couscous
+
+barley, farro | 1 cup
+= 1 cup farro
+= 1 cup barley
+= 1 cup brown rice | Gluten free.
+
+oats, quick oats | 1 cup
+= 1 cup quinoa | Flakes, if you can get them.
+= 1 cup quick oats | Softer.
+= 1 cup oats | Pulsed a few times in a blender.
+
+polenta, cornmeal, grits | 1 cup
+= 1 cup cornmeal
+= 1 cup grits
+= 1 cup semolina | Has gluten.
+
+masa harina | 1 cup
+= 1 cup cornmeal | Not for tortillas. For thickening and batter.
+
+gnocchi | 1 lb
+= 10 oz pasta
+
+flour tortillas | 1
+= 1 corn tortilla | Smaller. Gluten free.
+= 2 leaves lettuce | Very low in carbohydrate.
+= 1 pita
+
+corn tortillas | 1
+= 1 small flour tortilla | Has gluten.
+= 2 leaves lettuce | Very low in carbohydrate.
+
+burger buns, hot dog buns, hoagie rolls | 1
+= 2 slices bread
+= 2 leaves lettuce | Very low in carbohydrate.
+= 1 english muffin
+
+naan, pita, flatbread | 1
+= 1 flour tortilla
+= 1 pita
+
+bread, baguette, crusty bread, sourdough bread | 1 slice
+= 1 slice whole wheat bread | More fiber.
+= 1 slice sourdough bread
+
+puff pastry | 1 sheet
+= 8 oz crescent rolls
+= 8 oz phyllo dough | Brush butter between the layers.
+= 8 oz pie crust | It doesn't puff up.
+
+wonton wrappers | 1
+= 1/4 egg roll wrapper | Cut one into four.
+
+## Meat and poultry
+
+chicken breast | 1 lb
+= 1 lb chicken thighs | Boneless and skinless. Juicier. They take a few minutes longer.
+= 1 lb turkey breast
+= 1 lb pork tenderloin
+= 1 lb extra firm tofu | Pressed. Vegan.
+= 2 cans chickpeas | Vegan. For curries, stews and salads.
+= 12 oz seitan | Vegan. Has gluten.
+
+chicken thighs | 1 lb
+= 1 lb chicken breast | Leaner. Take it off the heat sooner, at 165°F inside.
+= 1 lb pork shoulder | For braising. It takes much longer.
+= 1 lb extra firm tofu | Pressed. Vegan.
+= 2 cans chickpeas | Vegan. For curries and stews.
+
+chicken, rotisserie chicken | 1 lb
+= 1 lb turkey
+= 2 cans chickpeas | Vegan.
+= 1 lb extra firm tofu | Pressed. Vegan.
+
+ground beef | 1 lb
+= 1 lb ground turkey | Leaner. Add a little oil to the pan.
+= 1 lb ground chicken | Leaner. Add a little oil to the pan.
+= 1 lb ground pork
+= 1 lb bison | Leaner.
+= 1 lb ground lamb | Stronger.
+= 2 1/2 cups cooked lentils | Vegan. For sauces, chili and tacos.
+= 1 lb mushrooms | Finely chopped and fried until dry. Vegan.
+= 1 lb extra firm tofu | Crumbled and fried until brown. Vegan.
+
+ground turkey, ground chicken | 1 lb
+= 1 lb ground chicken
+= 1 lb ground turkey
+= 1 lb ground beef | More fat, so drain it.
+= 2 1/2 cups cooked lentils | Vegan. For sauces, chili and tacos.
+
+ground pork, ground lamb | 1 lb
+= 1 lb ground beef
+= 1 lb ground turkey | Leaner. Add a little oil.
+
+steak, flank steak, skirt steak, sirloin steak, strip steak, ribeye steak | 1 lb
+= 1 lb sirloin steak
+= 1 lb flank steak | Slice it thinly, across the grain.
+= 1 lb chicken thighs | Boneless and skinless.
+= 1 lb portobello mushrooms | Vegan.
+
+beef, stew meat, chuck roast | 1 lb
+= 1 lb chuck roast
+= 1 lb pork shoulder
+= 1 lb lamb
+= 1 lb mushrooms | Vegan. They need far less time.
+
+pork, pork chops, pork loin, pork tenderloin | 1 lb
+= 1 lb chicken breast
+= 1 lb chicken thighs | Boneless and skinless.
+= 1 lb turkey breast
+
+pork shoulder, pulled pork | 1 lb
+= 1 lb chuck roast
+= 1 lb chicken thighs | Boneless and skinless. They take much less time.
+= 2 cans jackfruit | Young, in water. Vegan.
+
+lamb, lamb chops, lamb shanks | 1 lb
+= 1 lb beef
+= 1 lb goat meat
+
+bacon | 4 slices
+= 4 slices turkey bacon | Leaner.
+= 3 oz pancetta
+= 3 oz prosciutto | It crisps quickly.
+= 4 oz mushrooms + 1/2 tsp smoked paprika | Fried until crisp. Vegan.
+
+pancetta, prosciutto | 4 oz
+= 4 oz bacon | Smoky.
+= 4 oz ham
+
+ham | 1 lb
+= 1 lb turkey ham
+= 1 lb deli turkey | Leaner.
+= 1 lb canadian bacon
+
+sausage, italian sausage, breakfast sausage | 1 lb
+= 1 lb ground pork + 1 tsp fennel seeds + 1 tsp salt + 1/2 tsp garlic powder
+= 1 lb turkey sausage | Leaner.
+= 1 lb chorizo | Spicier.
+
+chorizo, andouille sausage, kielbasa | 1 lb
+= 1 lb kielbasa
+= 1 lb italian sausage + 1 tsp smoked paprika
+= 1 lb turkey sausage | Leaner.
+
+pepperoni, salami | 4 oz
+= 4 oz salami
+= 4 oz pepperoni
+= 4 oz ham | Leaner.
+
+turkey, turkey breast | 1 lb
+= 1 lb chicken breast
+= 1 lb chicken
+
+duck | 1 lb
+= 1 lb chicken thighs | With the skin on.
+= 1 lb goose
+
+venison, bison | 1 lb
+= 1 lb beef
+
+## Fish and seafood
+
+salmon | 1 lb
+= 1 lb trout
+= 1 lb tuna steaks | It dries out fast, so leave the middle pink.
+= 1 lb cod | Milder and much leaner.
+= 1 lb extra firm tofu | Pressed. Vegan.
+
+cod, tilapia, halibut, haddock, white fish, sole, snapper, mahi mahi, catfish | 1 lb
+= 1 lb cod
+= 1 lb haddock
+= 1 lb tilapia | Thinner, so it cooks faster.
+= 1 lb halibut | Thicker, so it takes longer.
+= 1 lb shrimp
+
+tuna | 1 can
+= 1 can canned salmon
+= 1 can chickpeas | Mashed. Vegan.
+= 1 can sardines
+
+canned salmon | 1 can
+= 1 can tuna
+
+shrimp | 1 lb
+= 1 lb scallops
+= 1 lb crayfish
+= 1 lb chicken breast | In bite-size pieces. It takes longer.
+= 1 lb extra firm tofu | Pressed. Vegan.
+= 1 lb hearts of palm | Sliced. Vegan.
+
+scallops | 1 lb
+= 1 lb shrimp
+= 1 lb cod | In chunks.
+
+crab, lobster | 1 lb
+= 1 lb imitation crab | Sweeter.
+= 1 lb shrimp | Chopped.
+
+mussels, clams | 1 lb
+= 1 lb clams
+= 1 lb mussels
+
+## Beans, tofu and other protein
+
+tofu | 14 oz
+= 12 oz tempeh | Firmer and nuttier.
+= 1 can chickpeas
+= 1 lb chicken breast | Not vegetarian.
+= 14 oz paneer | Vegetarian, has dairy.
+
+tempeh, seitan | 8 oz
+= 10 oz extra firm tofu | Pressed.
+= 8 oz seitan | Has gluten.
+
+edamame | 1 cup
+= 1 cup peas
+= 1 cup butter beans
+
+nutritional yeast | 1/4 cup
+= 1/4 cup parmesan | Has dairy.
+
+protein powder | 1/4 cup
+= 1/4 cup powdered milk | Less protein.
+= 1/2 cup greek yogurt | Leave out some of the liquid.
+
+## Vegetables
+
+onion, red onion | 1
+= 5 shallots | Milder.
+= 2 leeks | Only the white and light green part. Milder.
+= 1 cup green onions
+= 1 tbsp onion powder
+= 1 red onion | Sharper when raw.
+
+shallot | 1
+= 1/4 onion
+= 2 tbsp red onion
+= 1/2 tsp onion powder
+
+green onion | 1/4 cup
+= 1/4 cup chives | Milder.
+= 1/4 cup leeks | Sliced thinly.
+= 2 tbsp red onion | Sharper.
+
+leek | 1
+= 1 onion | Stronger.
+= 1 1/2 cup green onions
+
+garlic | 1 clove
+= 1/4 tsp garlic powder
+= 1/2 tsp garlic salt | Leave out {1/2 tsp} of the salt.
+= 1/2 shallot | Milder.
+
+garlic powder | 1/4 tsp
+= 1 clove garlic
+= 1/2 tsp garlic salt | Leave out {1/2 tsp} of the salt.
+
+onion powder | 1 tsp
+= 1/4 cup onion
+
+ginger | 1 tbsp
+= 1/4 tsp ground ginger
+= 1 tbsp galangal | Sharper, like pine and citrus.
+
+ground ginger | 1/4 tsp
+= 1 tbsp ginger | Finely grated.
+= 1/4 tsp allspice
+
+galangal | 1 tbsp
+= 1 tbsp ginger
+
+lemongrass | 1 stalk
+= 1 tsp lemon zest + 1/2 tsp lemon juice
+= 1 tsp lime zest
+
+tomatoes, cherry tomatoes | 1 lb
+= 1 can canned tomatoes | For cooking. Drained.
+= 1 lb cherry tomatoes | Sweeter.
+= 1 lb tomatoes
+
+tomatillos | 1 lb
+= 1 lb tomatoes + 2 tbsp lime juice | Use green ones if you can.
+= 1 cup salsa verde
+
+bell pepper | 1
+= 1 poblano pepper | A little heat.
+= 1 zucchini
+= 3/4 cup roasted red peppers | For cooking.
+
+jalapeño | 1
+= 1/2 serrano pepper | Hotter.
+= 2 tbsp pickled jalapeños
+= 1/4 tsp red pepper flakes
+= 1/2 poblano pepper | Milder.
+
+serrano pepper, thai chilies, fresno chilies, chili pepper, habanero | 1
+= 1 jalapeño | Usually milder.
+= 1/4 tsp cayenne
+= 1/2 tsp red pepper flakes
+
+poblano pepper, anaheim peppers | 1
+= 1 bell pepper + 1/4 jalapeño
+= 1/2 cup diced green chiles
+
+potatoes, russet potatoes, yukon gold potatoes, red potatoes, baby potatoes | 1 lb
+= 1 lb sweet potatoes | Sweeter.
+= 1 lb cauliflower | Lower in carbohydrate. It cooks faster.
+= 1 lb parsnip
+= 1 lb turnip | Lower in carbohydrate.
+
+sweet potatoes | 1 lb
+= 1 lb butternut squash
+= 1 lb carrots
+= 1 lb potatoes | Less sweet.
+
+butternut squash, acorn squash | 1 lb
+= 1 lb sweet potatoes
+= 1 lb pumpkin
+
+carrots | 1 cup
+= 1 cup parsnip
+= 1 cup sweet potatoes
+= 1 cup butternut squash
+
+celery | 1 cup
+= 1 cup fennel | Tastes of anise.
+= 1 cup bok choy | The stems.
+= 1 cup cucumber | Only raw.
+
+fennel | 1
+= 3 stalks celery + 1/2 tsp fennel seeds
+
+zucchini | 1 lb
+= 1 lb yellow squash
+= 1 lb eggplant
+= 1 lb cucumber | Only raw.
+
+yellow squash | 1 lb
+= 1 lb zucchini
+
+eggplant | 1 lb
+= 1 lb zucchini
+= 1 lb portobello mushrooms
+
+broccoli | 1 lb
+= 1 lb cauliflower
+= 1 lb broccolini
+= 1 lb green beans
+
+cauliflower | 1 lb
+= 1 lb broccoli
+
+cauliflower rice | 1 cup
+= 1/3 cup rice | Dry, with the water it needs.
+= 1 cup cooked rice
+
+cabbage, red cabbage, napa cabbage | 4 cups
+= 4 cups brussels sprouts | Shredded.
+= 4 cups napa cabbage | More tender.
+= 4 cups coleslaw mix
+
+coleslaw mix | 4 cups
+= 3 1/2 cups cabbage + 1/2 cup carrots | Shredded.
+
+kale, collard greens, swiss chard | 4 cups
+= 4 cups spinach | Add it at the very end.
+= 4 cups swiss chard
+= 4 cups collard greens | They take longer.
+= 4 cups kale
+
+spinach | 4 cups
+= 4 cups kale | Without the stems. It takes longer.
+= 4 cups swiss chard
+= 4 cups arugula | Peppery.
+
+arugula, mixed greens, lettuce, romaine lettuce | 4 cups
+= 4 cups spinach
+= 4 cups romaine lettuce
+= 4 cups arugula | Peppery.
+
+bok choy | 1 lb
+= 1 lb napa cabbage
+= 1 lb swiss chard
+
+asparagus | 1 lb
+= 1 lb green beans
+= 1 lb broccolini
+
+green beans, snap peas, snow peas | 1 lb
+= 1 lb asparagus
+= 1 lb snap peas
+= 1 lb green beans
+
+peas | 1 cup
+= 1 cup edamame | More protein.
+= 1 cup green beans
+
+corn | 1 cup
+= 1 cup peas
+= 1 cup hominy
+
+mushrooms, cremini mushrooms, shiitake mushrooms, portobello mushrooms | 8 oz
+= 8 oz cremini mushrooms
+= 8 oz shiitake mushrooms | Stronger.
+= 1 1/2 oz dried mushrooms | Soaked. Keep the liquid for the sauce.
+= 8 oz zucchini
+
+cucumber | 1 cup
+= 1 cup zucchini
+= 1 cup celery
+
+radishes, daikon | 1 cup
+= 1 cup daikon
+= 1 cup jicama
+
+bean sprouts | 1 cup
+= 1 cup cabbage | Finely shredded.
+= 1 cup snow peas | In thin strips.
+
+avocado | 1
+= 3/4 cup hummus | For spreading.
+= 1/2 cup greek yogurt | For dressings and creaminess.
+
+## Fruit
+
+apples | 1 lb
+= 1 lb pears
+
+pears | 1 lb
+= 1 lb apples
+
+bananas | 1/2 cup
+= 1/2 cup applesauce | For baking. Less sweet.
+= 1/2 cup pumpkin | For baking. Add a little sugar.
+
+strawberries, blueberries, raspberries, blackberries | 1 cup
+= 1 cup raspberries
+= 1 cup blueberries
+= 1 cup strawberries
+= 1 cup frozen berries
+
+cranberries | 1 cup
+= 1 cup cherries | Sour ones, with less sugar.
+= 1/2 cup dried cranberries | Much sweeter.
+
+mango, peaches, papaya | 1 cup
+= 1 cup peaches
+= 1 cup mango
+= 1 cup pineapple
+
+pineapple | 1 cup
+= 1 cup mango
+
+pomegranate juice | 1 cup
+= 1 cup cranberry juice
+
+## Herbs. Dried ones are three times as strong
+
+basil | 1 tbsp
+= 1 tsp dried basil | Not for salads or pesto.
+= 1 tsp dried oregano
+= 1 tbsp thai basil
+
+basil ~ dried | 1 tsp
+= 1 tbsp basil | Fresh. Add it at the end.
+= 1 tsp dried oregano
+= 1 tsp italian seasoning
+
+oregano | 1 tbsp
+= 1 tsp dried oregano
+= 1 tbsp marjoram | Milder.
+= 1 tbsp thyme
+
+oregano ~ dried | 1 tsp
+= 1 tbsp oregano | Fresh.
+= 1 tsp dried marjoram | Milder.
+= 1 tsp italian seasoning
+= 1 tsp dried thyme
+
+thyme | 1 tbsp
+= 1 tsp dried thyme
+= 1 tbsp oregano
+= 1 tbsp marjoram
+
+thyme ~ dried | 1 tsp
+= 1 tbsp thyme | Fresh.
+= 1 tsp dried oregano
+= 1 tsp poultry seasoning
+
+rosemary | 1 tbsp
+= 1 tsp dried rosemary | Crush it.
+= 1 tbsp thyme
+= 1 tbsp sage
+
+rosemary ~ dried | 1 tsp
+= 1 tbsp rosemary | Fresh.
+= 1 tsp dried thyme
+
+sage | 1 tbsp
+= 1 tsp dried sage
+= 1 tbsp rosemary
+= 1 tsp poultry seasoning
+
+sage ~ dried, ground, rubbed | 1 tsp
+= 1 tbsp sage | Fresh.
+= 1 tsp poultry seasoning
+
+parsley | 1 tbsp
+= 1 tsp dried parsley | Only for the color. It has little taste.
+= 1 tbsp cilantro | A different taste.
+= 1 tbsp chives
+
+parsley ~ dried | 1 tsp
+= 1 tbsp parsley | Fresh. Better in nearly everything.
+
+cilantro | 1/4 cup
+= 1/4 cup parsley | Add a squeeze of lime.
+= 1/4 cup thai basil
+= 1/4 cup mint
+
+mint | 1/4 cup
+= 4 tsp dried mint
+= 1/4 cup basil
+
+dill | 1 tbsp
+= 1 tsp dried dill
+= 1 tbsp tarragon
+= 1 tbsp fennel | The green fronds.
+
+dill ~ dried | 1 tsp
+= 1 tbsp dill | Fresh.
+
+tarragon | 1 tbsp
+= 1 tsp dried tarragon
+= 1 tbsp basil + 1/4 tsp fennel seeds
+
+chives | 1 tbsp
+= 1 tbsp green onions | Only the green part.
+= 1 tsp dried chives
+
+marjoram | 1 tbsp
+= 1 tbsp oregano | Stronger, so start with less.
+
+bay leaves | 1
+= 1/4 tsp dried thyme
+
+curry leaves | 10
+= 1 tsp lime zest + 4 leaves basil
+
+thai basil | 1/4 cup
+= 1/4 cup basil
+= 1/4 cup mint
+
+kaffir lime leaves | 2
+= 1 1/2 tsp lime zest
+
+## Spices
+
+salt | 1 tsp
+= 1 1/2 tsp kosher salt | Coarser, so it takes more. The lightest flakes take {2 tsp}.
+= 1 tbsp soy sauce | For savory food.
+
+salt ~ kosher, coarse, flaky, sea | 1 tsp
+= 1/2 tsp salt | Table salt is finer. Add more to taste.
+
+black pepper | 1 tsp
+= 1 tsp white pepper
+= 1/4 tsp cayenne | Hotter.
+
+white pepper | 1 tsp
+= 1 tsp black pepper
+
+allspice | 1 tsp
+= 1/2 tsp cinnamon + 1/2 tsp ground cloves
+= 1/2 tsp cinnamon + 1/4 tsp ground cloves + 1/4 tsp nutmeg
+
+cinnamon | 1 tsp
+= 1/4 tsp allspice + 1/4 tsp nutmeg
+= 1 tsp pumpkin pie spice
+= 1 tsp apple pie spice
+
+nutmeg | 1 tsp
+= 1 tsp mace
+= 1/2 tsp cinnamon + 1/2 tsp allspice
+
+mace | 1 tsp
+= 1 tsp nutmeg
+
+whole cloves | 1/2 tsp
+= 1/2 tsp allspice
+= 1/4 tsp cinnamon + 1/4 tsp nutmeg
+
+cardamom | 1 tsp
+= 1/2 tsp cinnamon + 1/2 tsp ground ginger
+= 1/2 tsp cinnamon + 1/2 tsp nutmeg
+
+pumpkin pie spice | 1 tsp
+= 1/2 tsp cinnamon + 1/4 tsp ground ginger + 1/8 tsp allspice + 1/8 tsp nutmeg
+
+apple pie spice | 1 tsp
+= 1/2 tsp cinnamon + 1/4 tsp nutmeg + 1/8 tsp cardamom
+
+five spice | 1 tsp
+= 1/2 tsp cinnamon + 1/4 tsp fennel seeds + 1/4 tsp ground cloves | Ground.
+
+star anise | 1
+= 1/2 tsp anise seeds
+= 1/2 tsp fennel seeds
+
+cumin | 1 tsp
+= 1/2 tsp chili powder | It brings other spices too.
+= 1 tsp caraway seeds | Ground.
+= 1 tsp ground coriander | Milder.
+
+ground coriander | 1 tsp
+= 1 tsp cumin | Earthier.
+= 1 tsp caraway seeds | Ground.
+
+caraway seeds, fennel seeds, anise seeds | 1 tsp
+= 1 tsp fennel seeds
+= 1 tsp anise seeds
+= 1 tsp caraway seeds
+
+chili powder | 1 tbsp
+= 1 1/2 tsp paprika + 3/4 tsp cumin + 1/4 tsp cayenne + 1/2 tsp garlic powder
+= 1 tbsp taco seasoning | Salty.
+
+paprika | 1 tsp
+= 1 tsp smoked paprika | Smoky.
+= 3/4 tsp chili powder | Hotter.
+
+smoked paprika | 1 tsp
+= 1 tsp paprika + 1/8 tsp liquid smoke
+= 3/4 tsp paprika + 1/4 tsp chipotle powder | Hotter.
+
+chipotle powder | 1 tsp
+= 1 tsp smoked paprika + 1/4 tsp cayenne
+
+cayenne | 1/4 tsp
+= 1/2 tsp red pepper flakes
+= 1/4 tsp chipotle powder | Smoky.
+= 1 tsp hot sauce
+
+red pepper flakes | 1/2 tsp
+= 1/4 tsp cayenne
+= 1/2 tsp gochugaru | Milder.
+= 1 tsp hot sauce
+
+gochugaru | 1 tbsp
+= 1 tbsp aleppo pepper
+= 2 tsp paprika + 1/2 tsp cayenne
+
+aleppo pepper | 1 tsp
+= 3/4 tsp paprika + 1/4 tsp cayenne
+
+turmeric | 1 tsp
+= 1 tsp curry powder
+= 1 pinch saffron | For the color.
+
+saffron | 1 pinch
+= 1/2 tsp turmeric | For the color, not the taste.
+
+curry powder | 1 tbsp
+= 1 tsp turmeric + 1 tsp cumin + 1 tsp ground coriander + 1/4 tsp cayenne
+= 2 tsp garam masala + 1 tsp turmeric
+
+garam masala | 1 tsp
+= 1/2 tsp cumin + 1/4 tsp allspice + 1/4 tsp cinnamon
+= 1 tsp curry powder | A different taste.
+
+curry paste, red curry paste, green curry paste | 1 tbsp
+= 1 tbsp curry powder + 1 tsp vegetable oil | A different taste.
+
+italian seasoning | 1 tbsp
+= 1 tsp dried basil + 1 tsp dried oregano + 1/2 tsp dried thyme + 1/2 tsp dried rosemary
+
+herbes de provence | 1 tbsp
+= 1 tbsp italian seasoning
+= 1 1/2 tsp dried thyme + 1 tsp dried rosemary + 1/2 tsp dried oregano
+
+poultry seasoning | 1 tsp
+= 3/4 tsp dried sage + 1/4 tsp dried thyme
+
+taco seasoning | 1 tbsp
+= 1 1/2 tsp chili powder + 1/2 tsp cumin + 1/4 tsp garlic powder + 1/4 tsp onion powder + 1/4 tsp salt
+
+cajun seasoning | 1 tbsp
+= 1 tsp paprika + 1/2 tsp garlic powder + 1/2 tsp dried oregano + 1/4 tsp cayenne + 1/2 tsp salt + 1/4 tsp black pepper
+= 1 tbsp old bay
+
+old bay | 1 tbsp
+= 1 tbsp cajun seasoning
+= 1 1/2 tsp celery salt + 1/2 tsp paprika + 1/4 tsp black pepper + 1/8 tsp cayenne
+
+ranch seasoning | 1 tbsp
+= 1 tsp dried parsley + 1 tsp dried dill + 1/2 tsp garlic powder + 1/2 tsp onion powder + 1/2 tsp salt
+
+seasoned salt | 1 tsp
+= 3/4 tsp salt + 1/8 tsp paprika + 1/8 tsp garlic powder
+
+garlic salt | 1 tsp
+= 1/4 tsp garlic powder + 3/4 tsp salt
+
+celery salt | 1 tsp
+= 1/2 tsp celery seed + 1/2 tsp salt
+
+celery seed | 1 tsp
+= 2 tsp celery salt | Leave out {1 tsp} of the salt.
+
+za'atar | 1 tbsp
+= 1 tsp dried thyme + 1 tsp sesame seeds + 1 tsp sumac
+
+sumac | 1 tsp
+= 1 tsp lemon pepper | Salty.
+= 1/2 tsp lemon zest
+
+mustard seeds | 1 tsp
+= 3/4 tsp dry mustard
+= 1 tbsp whole grain mustard
+
+fenugreek | 1 tsp
+= 1 tsp curry powder
+
+msg | 1/2 tsp
+= 1 tsp soy sauce
+= 1/2 tsp salt

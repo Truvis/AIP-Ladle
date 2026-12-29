@@ -15,8 +15,8 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import apps, config, db, duplicates, images
-from .importing import file_as_page, import_photo, import_recipe, preview
+from . import apps, config, cookbook, db, download, duplicates, files, images
+from .importing import import_photo, import_recipe, preview, read_document, store_pictures
 from .recipes import VISIBILITIES, write
 from .vocab import Vocab
 from .web import Ctx, Fail, as_id, route
@@ -80,12 +80,10 @@ def _tidy_up(ctx):
 def _forget(ctx, condition):
     """Remove items of this person from the list, and their files."""
     where = f"user_id=? AND state<>'reading' AND {condition}"
-    files = [
-        row["file"] for row in ctx.all(f"SELECT file FROM import_queue WHERE {where} AND file<>''", ctx.uid)
-    ]
+    with_files = ctx.all(f"SELECT kind, file FROM import_queue WHERE {where} AND file<>''", ctx.uid)
     ctx.con.execute(f"DELETE FROM import_queue WHERE {where}", (ctx.uid,))
-    for name in files:
-        (config.QUEUE_DIR / name).unlink(missing_ok=True)
+    for item in with_files:
+        _remove_file(item)
 
 
 @route("/api/import/batch", "POST", "user")
@@ -145,6 +143,10 @@ def upload(ctx):
         kind = apps.kind_of(name, head)
     except apps.NotAnExport as e:
         raise Fail(f"{name}: {e}") from e
+    if (
+        kind == "archive" and head[:2] == b"PK" and files.zip_kind(place) not in ("", "damaged")
+    ):  # a document, whatever it is called
+        kind = "document"
     options = _options(ctx)
     if not ctx.data.get("more"):
         _tidy_up(ctx)
@@ -280,7 +282,12 @@ def _read(item):
                 return "failed", "This account is switched off."
             if item["kind"] == "archive":
                 return _open_archive(item)
-            return save(ctx, _recipe_of(ctx, item), item)
+            opened = None
+            if item["kind"] in ("document", "page"):
+                opened = files.open_file(_bytes_of(item), item["url"])
+                if not opened.html and len(cookbook.recipes_of(opened)) > 1:
+                    return _open_document(item, opened)
+            return save(ctx, _recipe_of(ctx, item, opened), item)
     except Fail as e:
         code = e.extra.get("code") or ""
         if code in WORTH_RETRYING and item["tries"] < len(TRY_AGAIN):
@@ -296,22 +303,34 @@ def _read(item):
                 _sites[_site(item["url"])] = time.time() + SAME_SITE_WAIT
 
 
-def _recipe_of(ctx, item):
-    """The recipe in a queued link or file, as preview() makes it."""
+def _bytes_of(item):
+    """The file of an item."""
+    try:
+        return (config.QUEUE_DIR / item["file"]).read_bytes()
+    except OSError as e:
+        raise Fail("That file is no longer here. Add it again.") from e
+
+
+def _recipe_of(ctx, item, opened=None):
+    """The recipe in a queued link or file, as preview() makes it. opened: what files.open_file() made of it, if it did."""
     ctx.data = {"one_picture": True}
     if item["kind"] == "url":
         ctx.data["url"] = item["url"]
         return import_recipe(ctx)
-    try:
-        data = (config.QUEUE_DIR / item["file"]).read_bytes()
-    except OSError as e:
-        raise Fail("That file is no longer here. Add it again.") from e
+    data = _bytes_of(item)
     if item["kind"] == "photo":
         ctx.files = {"file": [(item["url"], data)]}
         return import_photo(ctx)
-    if item["kind"] == "page":
-        ctx.data.update(file_as_page(data))
-        return import_recipe(ctx)
+    if item["kind"] in ("page", "document"):
+        try:
+            read = read_document(data, item["url"], opened=opened)
+        except download.ImportProblem as e:
+            raise Fail(str(e), 422, code=e.code) from e
+        if isinstance(read, dict):
+            ctx.data.update(read)
+            return import_recipe(ctx)
+        recipe = store_pictures(ctx, preview(ctx, Vocab(ctx.con), read[0][0]), read[0][1])
+        return {**recipe, "more_images": []}
     found = json.loads(data)
     recipe = {**found["recipe"], "images": []}
     missing = found["recipe"]["images"]
@@ -337,7 +356,7 @@ def save(ctx, recipe, item):
     Returns (state, note, title, recipe id) for the row.
     """
     title = recipe["title"]
-    note = "Read from a photo. Compare the amounts with it." if item["kind"] == "photo" else ""
+    note = "Read from a photo. Compare the amounts with it." if "photo" in recipe.get("methods", ()) else ""
     if (
         item["kind"] == "recipe" and title
     ):  # somebody's own recipes from another app are all kept, whole or not
@@ -411,6 +430,24 @@ def _open_archive(item):
     return "opened", " and ".join(inside) + " inside"
 
 
+def _open_document(item, opened):
+    """Put each recipe of a document that holds several in the queue as an item of its own."""
+    try:
+        read = read_document(b"", item["url"], opened=opened)
+    except download.ImportProblem as e:
+        return "failed", str(e)
+    for recipe, photos in read:
+        pictures = []
+        for photo in photos[:20]:
+            pictures.append("picture-" + secrets.token_urlsafe(16))
+            (config.QUEUE_DIR / pictures[-1]).write_bytes(photo)
+        content = json.dumps({"recipe": recipe, "pictures": pictures}).encode()
+        with db.session() as con:
+            _put_file(con, item["user_id"], "part", recipe["title"] or item["url"], item["options"], content)
+    _new_work.set()
+    return "opened", f"{len(read)} recipes inside"
+
+
 def _finish(item, state, note="", title="", recipe_id=None, after=0, code=""):
     """Write down what became of an item. The file of one that is done isn't needed any more."""
     done = state in ("added", "opened", "duplicate")
@@ -426,7 +463,7 @@ def _finish(item, state, note="", title="", recipe_id=None, after=0, code=""):
 def _remove_file(item):
     """Remove an item's file, and for a recipe out of an export also its pictures."""
     place = config.QUEUE_DIR / item["file"]
-    if item["kind"] == "recipe":
+    if item["kind"] in ("recipe", "part"):
         try:
             for name in json.loads(place.read_bytes())["pictures"]:
                 (config.QUEUE_DIR / Path(name).name).unlink(missing_ok=True)

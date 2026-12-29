@@ -11,6 +11,7 @@ from email.headerregistry import Address
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
+from .download import is_outside
 from .web import Fail
 
 WAIT = 20  # seconds for the mail server to answer
@@ -70,6 +71,10 @@ CHECKS = {
 def _connect(settings):
     """Open a connection to the mail server and sign in."""
     host, port = settings["smtp_host"], int(settings["smtp_port"] or 587)
+    if is_outside(host, port):
+        raise Fail(
+            "This site works without the internet, so only a mail server on your own network can be used."
+        )
     secure = ssl.create_default_context()
     if settings["smtp_security"] == "ssl":
         server = smtplib.SMTP_SSL(host, port, timeout=WAIT, context=secure)

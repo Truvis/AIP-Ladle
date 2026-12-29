@@ -1,5 +1,5 @@
 // node tests/units.test.mjs
-import { showIngredient as show, showNumber as num, splitTimes as withTimes, convertTemperatures as temps, shortName } from '../app/static/js/units.js'
+import { showIngredient as show, showNumber as num, splitTimes as withTimes, convertTemperatures as temps, shortName, showMeasured, showNote, showPart } from '../app/static/js/units.js'
 import assert from 'node:assert'
 const i=(qty,unit,rest,food,tag,qm)=>({qty,unit,rest,qty_max:qm,original:rest,food,tag,name:food})
 const S=(x,f,u)=>{const s=show(x,f,u);return `${s.amount} ${s.text}`.trim()}
@@ -25,4 +25,12 @@ assert.equal(temps('Bake at 1350 F', 'metric'), 'Bake at 1350 F'); assert.equal(
 assert.equal(S(i(1,'cup','(1 1/2 oz) nuts'),2),'2 cups (3 oz) nuts'); assert.equal(num(0.01,'g'),'0.1')
 const many=(food)=>shortName({food,qty:2,unit:''})
 assert.deepEqual(['potato','cherry','bay leaf','avocado','turkey','radish','eggs','chicken breast'].map(many),['potatoes','cherries','bay leaves','avocados','turkeys','radish','eggs','chicken breasts'])
+// Amounts of substitutes are worked out, so they have to come out as something that can be measured
+const M=[[.5625,'cup','½ cup + 1 tbsp'],[1.9688,'cup','2 cups'],[.875,'cup','¾ cup + 2 tbsp'],[4,'tsp','1 tbsp + 1 tsp'],[9,'tbsp','½ cup + 1 tbsp'],[.75,'tbsp','2¼ tsp'],[.125,'tsp','⅛ tsp'],[2.5,'tbsp','2½ tbsp'],[1.5,'tsp','1½ tsp'],[.0625,'cup','1 tbsp'],[3,'cup','3 cups'],[1.125,'cup','1 cup + 2 tbsp'],[200,'g','200 g'],[12,'oz','12 oz'],[1/3,'cup','⅓ cup'],[.24,'cup','¼ cup'],[2.98,'tbsp','3 tbsp'],[1.9,'tbsp','2 tbsp'],[16,'tbsp','1 cup'],[48,'tsp','1 cup']]
+for (const [q,u,want] of M) assert.equal(showMeasured(q,u),want,`${q} ${u}`)
+// Whatever the amount, what is shown is never off by more than a twentieth
+const cupsOf=(text)=>text.split(' + ').reduce((sum,part)=>{const [n,u]=part.split(' ');const v=[...n].reduce((a,c)=>a+({'⅛':.125,'¼':.25,'⅓':1/3,'⅜':.375,'½':.5,'⅝':.625,'⅔':2/3,'¾':.75,'⅞':.875}[c]||0),parseFloat(n)||0);return sum+v*{cup:1,cups:1,tbsp:1/16,tsp:1/48}[u]},0)
+for (let c=.0104;c<6;c*=1.013) assert.ok(Math.abs(cupsOf(showMeasured(c,'cup'))-c)/c<(c<.045?.1:c<.125?.065:.056),`${c}: ${showMeasured(c,'cup')}`)
+assert.equal(showNote('Leave out {3 tbsp} of the liquid.',2),'Leave out ¼ cup + 2 tbsp of the liquid.'); assert.equal(showNote('Plain.',2),'Plain.')
+assert.equal(showPart({qty:3,unit:'',name:'lime'}),'3 limes'); assert.equal(showPart({qty:1,unit:'cup',name:'oat milk'},1,'metric'),'235 ml oat milk')
 console.log('units ok')

@@ -1,10 +1,12 @@
 """The newer parts of the interface, in a real browser: collections, typing help, nutrition, pantry, tools."""
 
 import re
+import shutil
 import zipfile
 
 import pytest
 
+import papers
 import test_apps
 from test_foods import SALMON, VAGUE
 from test_tools import GOOD, model  # noqa: F401  (a fixture)
@@ -18,6 +20,7 @@ from test_ui import (
     press,
     server,
     toast,
+    unfold,
     visit,
 )  # noqa: F401  (fixtures)
 
@@ -189,6 +192,7 @@ def test_typing_ingredients_and_steps(visit, add, people):  # noqa: F811
     page.get_by_label("Name", exact=True).fill("Chicken and rice")
     press(page, "Save recipe")
     page.wait_for_url(re.compile(r"/recipe/\d+$"))
+    unfold(page, "Tags")
     tags = page.locator(".chips").all_inner_texts()
     assert "xyzzy" in " ".join(tags) and "pan-fried" in " ".join(tags)
 
@@ -211,7 +215,9 @@ def test_steps_show_only_what_is_certain(visit, salmon):  # noqa: F811
     expect(step).to_contain_text("From the notes: Thin the sauce with lime juice.")
     for words in ("Probably", "Is this right", "doesn’t say", "Choose them", "weren’t on the page"):
         expect(page.locator("#main")).not_to_contain_text(words)
-    expect(page.locator(".steps li").nth(1)).to_contain_text("2 cups red cabbage, ¼ cup red onion")
+    expect(page.locator(".steps > li").nth(1).locator(".uses li")).to_have_text(
+        ["2 cups red cabbage", "¼ cup red onion"]
+    )
     press(page, "More servings")
     expect(page.locator(".ingredients")).to_contain_text("(2½ cups for 5)")
 
@@ -219,9 +225,10 @@ def test_steps_show_only_what_is_certain(visit, salmon):  # noqa: F811
 def test_the_nutrition_label(visit, salmon, add):  # noqa: F811
     page = visit("ana")
     page.goto(f"/recipe/{salmon}")
+    unfold(page, "Nutrition")
     label = page.locator(".facts-label")
     expect(label).to_contain_text("4 servings per recipe")
-    expect(label.locator("tr", has_text="Protein")).to_contain_text("38 g")
+    expect(label.locator("tr", has_text="Protein")).to_contain_text("37 g")
     expect(page.locator("#main")).to_contain_text("Worked out from the ingredients")
     pick_menu(page, "Edit")
     page.get_by_text("Nutrition for one serving").click()
@@ -232,7 +239,7 @@ def test_the_nutrition_label(visit, salmon, add):  # noqa: F811
     expect(label.locator(".calories")).to_have_text("Calories510")  # rounded like on a package
     expect(label.locator("tr", has_text="Sodium")).to_contain_text("43%")
     # Back to the ingredients, and a look at what each of them adds
-    press(page, "Change")
+    pick_menu(page, "Edit nutrition")
     dialog = page.locator("dialog")
     dialog.get_by_role("button", name="From the ingredients").click()
     expect(dialog).to_contain_text("What each ingredient adds")
@@ -241,7 +248,7 @@ def test_the_nutrition_label(visit, salmon, add):  # noqa: F811
     expect(label.locator(".calories")).not_to_have_text("Calories510")
     other = add("No servings", ["1 lb beef"])
     page.goto(f"/recipe/{other}")
-    press(page, "Add nutrition")
+    pick_menu(page, "Edit nutrition")
     expect(page.locator("dialog")).to_contain_text("Say how many servings this makes")
     page.locator("dialog").get_by_role("button", name="My own numbers").click()
     page.locator("dialog").get_by_label("Calories").fill("300")
@@ -252,7 +259,7 @@ def test_the_nutrition_label(visit, salmon, add):  # noqa: F811
 def test_changing_a_food_for_every_recipe(visit, salmon):  # noqa: F811
     page = visit("boss")
     page.goto(f"/recipe/{salmon}")
-    press(page, "Change")
+    pick_menu(page, "Edit nutrition")
     press(page, "Change salmon")
     food = page.locator("dialog").last
     food.get_by_label("Calories").fill("300")
@@ -536,7 +543,7 @@ def test_improving_one_recipe(visit, add, model):  # noqa: F811
     expect(page.locator("dialog")).to_contain_text("Steps written out in full")
     press(page, "Use what is ticked")
     toast(page, "How it was is kept")
-    expect(page.locator(".steps li:not(.section)")).to_have_count(2)
+    expect(page.locator(".steps > li:not(.section)")).to_have_count(2)
     pick_menu(page, "Earlier versions")
     expect(page.locator("dialog")).to_contain_text("Before: Improved with AI")
 
@@ -565,3 +572,239 @@ def test_typing_goes_on_while_a_page_is_drawn_again(visit):  # noqa: F811
     page.wait_for_timeout(500)
     page.keyboard.type("o")
     expect(search).to_have_value("salmon")
+
+
+# --- substitutes, the food tables, the camera ----------------------------------------------------
+
+
+def calories(page):
+    """The number on the label."""
+    return int(page.locator(".facts-label .calories span").last.inner_text())
+
+
+def test_substitutes_change_the_page_and_the_label(visit, add, people):  # noqa: F811
+    rid = add(
+        "Butter Rice",
+        ["1 cup rice", "1/2 cup butter", "2 tsp salt"],
+        ["Melt the butter and stir in the rice."],
+        servings=4,
+    )
+    page = visit("ana")
+    page.goto(f"/recipe/{rid}")
+    assert page.locator(".swap").count() == 0  # nothing to see until somebody asks
+    unfold(page, "Nutrition")
+    before = calories(page)
+    press(page, "Substitutes")
+    press(page, "Substitutes for butter")
+    offered = page.locator(".subs tbody tr")
+    expect(offered.first).to_contain_text("½ cup butter")
+    oil = offered.filter(has_text="vegetable oil")
+    expect(oil).to_contain_text("¼ cup + 3 tbsp vegetable oil + ¼ tsp salt")
+    lighter = offered.filter(has_text="applesauce")
+    lighter.get_by_role("radio").check()
+    row = page.locator(".ingredient", has_text="applesauce")
+    expect(row).to_contain_text("Instead of ½ cup butter")
+    expect(page.locator(".swapped-line")).to_contain_text("1 substitute used")
+    expect(page.locator(".steps .uses")).to_contain_text("¼ cup applesauce + ¼ cup butter instead of butter")
+    after = calories(page)
+    assert before - 110 < after < before - 80
+    expect(page.locator(".nutrition")).to_contain_text("calories less in a serving")
+    expect(page.locator(".fold summary").first).to_contain_text(f"{after} calories")
+    expect(page.locator(".amounts tbody tr", has_text="applesauce")).to_contain_text(
+        "Instead of ½ cup butter"
+    )
+    # Twice as much, and after coming back later
+    press(page, "More servings")
+    for _ in range(3):
+        press(page, "More servings")
+    expect(row).to_contain_text("½ cup")
+    page.reload()
+    expect(page.locator(".swapped-line")).to_contain_text("1 substitute used")
+    expect(page.locator(".ingredient", has_text="applesauce")).to_be_visible()
+    assert calories(page) == after
+    # The cooking view has it too, but nobody else, and no list
+    page.get_by_role("link", name="Start cooking").click()
+    expect(page.locator(".uses")).to_contain_text("instead of butter")
+    page.goto("/")
+    page.get_by_role("searchbox").first.fill("applesauce")
+    expect(page.locator(".card")).to_have_count(0)
+    assert "applesauce" not in str(people["ana"].get(f"/api/recipes/{rid}"))
+    page.goto(f"/recipe/{rid}")
+    press(page, "Back to the recipe as written")
+    expect(page.locator(".swapped-line")).to_be_hidden()
+    assert calories(page) == before
+    # The recipe was edited: a choice for a line that is gone doesn't come back at another one
+    press(page, "Substitutes")
+    press(page, "Substitutes for butter")
+    page.locator(".subs tbody tr", has_text="margarine").get_by_role("radio").check()
+    recipe = people["ana"].get(f"/api/recipes/{rid}")
+    lines = [{"text": text} for text in ("1/2 cup butter, soft", "1 cup rice")]
+    people["ana"]("PUT", f"/api/recipes/{rid}", {**recipe, "ingredients": lines})
+    page.reload()
+    expect(page.locator(".swapped-line")).to_be_hidden()
+
+
+def test_substitutes_for_a_visitor_on_a_phone(visit, add):  # noqa: F811
+    rid = add("Plain Pancakes", ["1 cup milk", "1 egg", "1 cup flour"], servings=2)
+    page = visit(phone=True)
+    page.goto(f"/recipe/{rid}")
+    page.get_by_role("button", name="Substitutes", exact=True).tap()
+    page.get_by_role("button", name="Substitutes for milk").tap()
+    page.locator(".subs label", has_text="oat milk").tap()
+    expect(page.locator(".ingredient", has_text="oat milk")).to_contain_text("Instead of 1 cup milk")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_what_is_open_stays_open(visit, add):  # noqa: F811
+    one, two = add("One", ["1 egg"]), add("Two", ["2 eggs"])
+    page = visit("ana")
+    page.goto(f"/recipe/{one}")
+    expect(page.locator(".fold[open]")).to_have_count(0)
+    unfold(page, "Tags")
+    page.goto(f"/recipe/{two}")
+    expect(page.locator(".fold[open]")).to_have_count(1)
+    page.locator(".fold[open] summary").click()
+    expect(page.locator(".fold[open]")).to_have_count(0)
+    page.reload()
+    expect(page.locator(".fold[open]")).to_have_count(0)
+    below = lambda part: page.locator(part).first.bounding_box()["y"]
+    assert below(".recipe-more") > below(".steps") and below(".recipe-more") > below(".ingredient")
+
+
+def test_the_food_table_in_settings(visit, add, people):  # noqa: F811
+    rid = add("Rice", ["100 g rice"], servings=1)
+    page = visit("boss")
+    page.goto("/settings/nutrition")
+    page.get_by_label("Find a food").fill("ric")
+    row = page.locator("tr", has=page.get_by_text("rice", exact=True))
+    expect(row).to_contain_text("USDA:")
+    press(page, "Change rice")
+    page.locator("dialog").get_by_label("Calories").fill("400")
+    page.locator("dialog").get_by_role("button", name="Save").click()
+    toast(page, "All recipes with it were updated")
+    expect(row).to_contain_text("Your values")
+    expect(page.get_by_label("Find a food")).to_have_value("ric")  # the place in the list isn't lost
+    assert people["ana"].get(f"/api/recipes/{rid}")["facts"]["facts"]["calories"] == 400
+    press(page, "Changed")
+    expect(page.locator(".food-facts tbody tr:not(.kind)")).to_have_count(1)
+    press(page, "Change rice")
+    press(page, "Use the built-in values")
+    expect(page.get_by_text("No food with that name.")).to_be_visible()
+    press(page, re.compile("^All"), exact=False)
+    page.get_by_label("Find a food").fill("ground beef")
+    press(page, re.compile("^Change ground beef, 80%"), exact=False)
+    expect(page.locator("dialog")).to_contain_text("Only for lines with: 80%")
+
+
+def test_the_substitutes_in_settings(visit, add):  # noqa: F811
+    rid = add("Tea", ["1 cup milk"], servings=1)
+    page = visit("boss")
+    page.goto("/settings/substitutes")
+    press(page, "Add a substitute")
+    dialog = page.locator("dialog")
+    dialog.get_by_label("Amount", exact=True).fill("1 cup")
+    dialog.get_by_label("Instead of").press_sequentially("mil")
+    page.locator(".suggest li:visible").first.click()
+    dialog.get_by_label(re.compile("^Use")).fill("1 cup hazelnut milk")
+    dialog.get_by_role("button", name="Save").click()
+    toast(page, "Saved")
+    page.get_by_label("Find a food").fill("milk")
+    first = page.locator(".substitutes").first
+    expect(first).to_contain_text("hazelnut milk")
+    first.get_by_role("button", name="Change 1 cup soy milk for milk").click()
+    press(page, "Remove")
+    page.locator("dialog").last.get_by_role("button", name="Remove").click()
+    expect(first.locator("tr", has_text="soy milk")).to_contain_text("Removed")
+    page.goto(f"/recipe/{rid}")
+    press(page, "Substitutes")
+    press(page, "Substitutes for milk")
+    expect(page.locator(".subs")).to_contain_text("hazelnut milk")
+    expect(page.locator(".subs")).not_to_contain_text("soy milk")
+    page.goto("/settings/substitutes")
+    press(page, "Changed here")
+    press(page, "Put back")
+    toast(page, "Back to the built-in one")
+
+
+def test_the_camera_on_a_phone(visit):  # noqa: F811
+    """Two pages of a cookbook, one after the other, become one recipe. A bad one can be left out."""
+    if not shutil.which("tesseract"):
+        pytest.skip("needs the program tesseract")
+    name, ingredients, steps = papers.OTHERS[0]
+    front, back = papers.picture((name, ingredients, [])), papers.picture(("", [], steps))
+    photo = lambda page: {"name": "image.jpg", "mimeType": "image/jpeg", "buffer": papers.as_file(page)}
+    page = visit("ana", phone=True)
+    page.goto("/import?source=file")
+    camera = page.locator("input[capture=environment]")
+    assert camera.get_attribute("accept") == "image/*"
+    camera.set_input_files(photo(front))
+    expect(page.get_by_text("Take the next page")).to_be_visible()
+    camera.set_input_files(photo(front))
+    camera.set_input_files(photo(back))
+    expect(page.locator(".pages img")).to_have_count(3)
+    press(page, "Leave out photo 2")
+    expect(page.locator(".pages img")).to_have_count(2)
+    expect(page.get_by_label("These photos are one recipe")).to_be_checked()
+    press(page, "Read 2 photos")
+    expect(page.locator("[name=title]")).to_have_value(name, timeout=60000)
+    expect(page.locator("[name=ingredients]")).to_have_value("\n".join(ingredients))
+    assert page.locator("[name=steps]").input_value().count("\n\n") == len(steps) - 1
+
+
+def test_no_camera_button_on_a_computer(visit):  # noqa: F811
+    page = visit("ana")
+    page.goto("/import?source=file")
+    expect(page.locator(".drop-zone")).to_be_visible()
+    assert page.locator("input[capture]").count() == 0
+
+
+def test_a_cookbook_as_pdf(visit):  # noqa: F811
+    page = visit("ana")
+    page.goto("/import?source=file")
+    book = {"name": "book.pdf", "mimeType": "application/pdf", "buffer": papers.pdf(papers.OTHERS)}
+    page.locator("input[type=file]").set_input_files(book)
+    press(page, "Read file")
+    expect(page.get_by_role("alert")).to_contain_text("There are 3 recipes in this file")
+    expect(page.locator(".found-titles li")).to_have_text([title for title, _, _ in papers.OTHERS])
+    press(page, "Add all 3 recipes")
+    expect(page.locator(".batch")).to_contain_text("Finished: 3 of 3 added", timeout=30000)
+
+
+def test_every_page_loads_only_from_here(visit, add):  # noqa: F811
+    """Walks through the whole site and looks at every request that the browser makes."""
+    rid = add("Bread", ["1 cup flour", "1 cup milk"], servings=2)
+    page = visit("boss")
+    asked = []
+    page.on("request", lambda request: asked.append(request.url))
+    pages = [
+        "/",
+        f"/recipe/{rid}",
+        f"/recipe/{rid}/cook",
+        f"/recipe/{rid}/edit",
+        "/new",
+        "/import",
+        "/import?source=file",
+    ]
+    pages += ["/calendar", "/shopping", "/collections", "/pantry", "/settings", "/duplicates"]
+    pages += [
+        f"/settings/{name}"
+        for name in ("site", "people", "names", "nutrition", "substitutes", "tools", "about")
+    ]
+    for address in pages:
+        page.goto(address)
+        expect(page.locator("#main h1, #main h2").first).to_be_visible()
+        page.wait_for_load_state("networkidle")
+    outside = {url for url in asked if not url.startswith(("http://127.0.0.1:9376/", "blob:", "data:"))}
+    assert len(asked) > 60 and not outside
+
+
+def test_cooking_with_a_long_title_on_a_phone(visit, add):  # noqa: F811
+    """The cooking view lies over the page, so the page itself doesn't get wider when something sticks out."""
+    recipe = add(
+        "Garlic butter shrimp with lemon cauliflower rice and a very long name", ["1 lb shrimp"], ["Cook it."]
+    )
+    page = visit("ana", phone=True)
+    page.goto(f"/recipe/{recipe}/cook")
+    for part in (".cook header button", ".cook .segments", ".cook footer .btn"):
+        box = page.locator(part).last.bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"], part

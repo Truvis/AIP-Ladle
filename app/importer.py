@@ -40,6 +40,7 @@ from bs4 import BeautifulSoup
 from .download import ImportProblem
 from .ingredients import QTY, is_heading, normalise_fractions
 from .nutrition import numbers
+from .layout import UNITS
 from .page import (
     MAKES,
     TIMES,
@@ -529,7 +530,7 @@ def page_text(soup):
 def _from_text(soup):
     """The recipe of a page that has no lists at all, read as plain text. Only if it is clearly one."""
     found = read_text(page_text(soup))
-    amounts = sum(_looks_like_ingredient(row["text"]) for row in found["ingredients"])
+    amounts = sum(looks_like_ingredient(row["text"]) for row in found["ingredients"])
     if amounts < 3 or amounts < 0.6 * len(found["ingredients"]):
         return None
     found["title"] = ""  # the first line of a page is rarely the title
@@ -624,7 +625,7 @@ NOTES_HEADING = re.compile(r"^\W*(notes?|tips?)\b\s*:?$", re.I)
 NUMBERED = re.compile(r"^(?:step\s*)?\d{1,2}\s*[.):]\s", re.I)
 
 
-def _looks_like_ingredient(line):
+def looks_like_ingredient(line):
     """Whether a line starts with an amount of something. "1. Mix" and "20 minutes" don't count."""
     text = normalise_fractions(line)
     amount = QTY.match(text)
@@ -701,8 +702,11 @@ class _TextReader:
             self._step_line(line)
         elif self.part == "ingredients":
             self._ingredient_line(line)
-        elif _looks_like_ingredient(line) and (self.title or not self.has_ingredients_heading):
+        elif looks_like_ingredient(line) and (self.title or not self.has_ingredients_heading):
             self.part = "ingredients"
+            if self.intro and (group := is_heading(self.intro[-1])) is not None:
+                self.section = group  # "For the sauce:" right above the first ingredient
+                self.intro.pop()
             self._ingredient_line(line)
         elif not self.title:
             self.title = line[:140]
@@ -737,7 +741,7 @@ class _TextReader:
             or (self.after_blank and line[-1] in ".!")
             or (is_sentence and len(line) > 35 and len(self.ingredients) > 1)
         )
-        if not self.has_method_heading and looks_like_step and not _looks_like_ingredient(line):
+        if not self.has_method_heading and looks_like_step and not looks_like_ingredient(line):
             self._start("steps")
             self.step.append(line)
             return
@@ -760,7 +764,31 @@ class _TextReader:
 def read_text(text):
     """Read pasted text, an email, or the words found in a photo."""
     lines = [re.sub(r"\s+", " ", line).strip() for line in text.replace("\r", "").split("\n")]
-    return _TextReader(lines).read()
+    return _TextReader(_amounts_with_names(lines)).read()
+
+
+# "2 cups", "1/2", "1 csipet": a number and at most one word
+ONLY_AMOUNT = re.compile(
+    rf"^(?:[•*-]\s*)?[\d½¼¾⅓⅔⅛][\d½¼¾⅓⅔⅛\s/.,–-]*(?:{UNITS}|[^\W\d_]{{1,10}})?\.?$", re.I
+)
+
+
+def _amounts_with_names(lines):
+    """Lines of a table that was copied cell by cell: "2 cups" and then "flour" become one line. So do "3" and the third step."""
+    full = [(place, line) for place, line in enumerate(lines) if line]
+    amounts = [n for n, (_, line) in enumerate(full[:-1]) if ONLY_AMOUNT.match(line)]
+    pairs = [
+        (full[n][0], full[n + 1][0]) for n in amounts if not re.match(r"[•*-]?\s*[\d½¼¾⅓⅔⅛]", full[n + 1][1])
+    ]
+    if len(pairs) < 3 or len(pairs) < 0.6 * len(amounts) or len(pairs) < 0.12 * len(full):
+        return lines
+    out = list(lines)
+    for amount, name in pairs:
+        dot = "." if re.fullmatch(r"\d{1,2}", lines[amount]) and len(lines[name]) > 45 else ""
+        out[amount] = f"{lines[amount]}{dot} {lines[name]}"
+        for place in range(amount + 1, name + 1):
+            out[place] = None
+    return [line for line in out if line is not None]
 
 
 # --- putting it together -------------------------------------------------------------------------
@@ -791,6 +819,7 @@ NAMES = {
     "ai": "AI",
     "text": "the text you pasted",
     "photo": "text in the photo",
+    "file": "the file",
     "app": "another app",
 }
 

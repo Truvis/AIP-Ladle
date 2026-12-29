@@ -12,9 +12,12 @@ check_steps), and goes through the same dictionary of standard names as everythi
 import base64
 import json
 import re
+from urllib.parse import urlsplit
 
 import requests
 
+from . import config
+from .download import is_outside
 from .ingredients import normalise_fractions, to_number
 from .nutrition import FACTS, IN_TABLE
 from .vocab import tokens
@@ -91,6 +94,15 @@ def _address(settings):
     return (settings["ai_url"] or DEFAULT_URL[settings["ai_provider"]]).rstrip("/")
 
 
+def _stay_inside(settings):
+    """Refuse a service on the internet when this site keeps to its own network."""
+    host = urlsplit(_address(settings)).hostname
+    if config.OFFLINE and is_outside(host or ""):
+        raise AIError(
+            "This site works without the internet. Only an AI on your own network, such as Ollama, can be used."
+        )
+
+
 def _raise_for(answer):
     """Turn an error answer into an AIError that includes the service's own explanation, if it gave one."""
     try:
@@ -105,6 +117,7 @@ def _raise_for(answer):
 
 def _post(settings, path, headers, body):
     """Send a request. Returns the response, whatever its status."""
+    _stay_inside(settings)
     try:
         timeout = (10, TIMEOUT[settings["ai_provider"]])  # to connect, and to wait for the answer
         return requests.post(_address(settings) + path, headers=headers, json=body, timeout=timeout)
@@ -201,6 +214,7 @@ def _ask(settings, system, question, schema, picture=None):
 
 def models(settings):
     """The names of the models a service offers. Settings uses this as the connection test."""
+    _stay_inside(settings)
     path = {"ollama": "/api/tags", "openai": "/models", "anthropic": "/v1/models?limit=100"}[
         settings["ai_provider"]
     ]

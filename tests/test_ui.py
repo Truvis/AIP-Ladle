@@ -167,6 +167,14 @@ def pick_menu(page, name):
     page.locator(".menu:visible").get_by_text(name, exact=True).click()
 
 
+def unfold(page, title):
+    """Open one of the closed parts at the bottom of a recipe, if it isn't open already."""
+    part = page.locator(".fold", has=page.get_by_role("heading", name=title, exact=True))
+    expect(part).to_be_visible()
+    if part.get_attribute("open") is None:
+        part.locator("summary").click()
+
+
 # --- signing in ----------------------------------------------------------------------------------
 
 
@@ -251,6 +259,7 @@ def test_import_with_photos_to_choose_from(visit, web):
     page.get_by_role("button", name="Picture 2").click()
     expect(page.get_by_role("button", name="Picture 2")).to_have_attribute("aria-pressed", "true")
     # Where it came from is at the bottom, out of the way of the cooking
+    unfold(page, "About this recipe")
     about = page.locator(".about")
     expect(about).to_contain_text("Maya Lopez")
     expect(about).to_contain_text("March 9, 2024")
@@ -512,7 +521,7 @@ def test_import_text_file_and_photo(visit, web, people, add):
     press(page, "Read photo")
     expect(page.locator("[name=title]")).to_have_value("Flat Bread", timeout=30000)
     assert "2 cups flour" in page.locator("[name=ingredients]").input_value()
-    page.get_by_text("Text found in the photo").click()
+    page.get_by_text("Text found").click()
 
 
 def test_link_of_one_recipe_is_not_given_to_the_next(visit, web):
@@ -671,6 +680,7 @@ def test_scaling_and_units(visit, stew):
     ):
         page.goto(address)
         expect(page.get_by_label("Servings", exact=True)).to_have_value("4")
+    unfold(page, "Nutrition")
     expect(page.locator(".facts-label")).to_contain_text("Calories500")
     expect(page.locator(".units")).to_contain_text("Makes 6 bowls")
 
@@ -840,6 +850,7 @@ def test_recipe_menu(visit, stew, people):
     page.reload()
     expect(page.get_by_text("Planned for today")).to_be_visible()
     # Rating, changing it, and taking it back
+    unfold(page, "Ratings and comments")
     page.get_by_role("button", name="4 stars").click()
     page.get_by_label("Your comment").fill("Good")
     page.locator("form").get_by_role("button", name="Save").click()
@@ -916,6 +927,7 @@ def test_visitor_can_only_read(visit, stew):
     assert page.get_by_role("link", name="Add recipe").count() == 0
     page.locator(".card a").click()
     expect(page.get_by_role("heading", name="Method")).to_be_visible()
+    unfold(page, "Ratings and comments")
     expect(page.get_by_text("No ratings yet")).to_be_visible()
     page.get_by_role("button", name="More", exact=True).click()
     assert page.locator(".menu button, .menu a").all_inner_texts() == ["Download", "Print", "Copy as text"]
@@ -1957,7 +1969,7 @@ def test_fits_every_screen(visit, people, stew, width, dark):
     for path in (
         "/", "/?with=beef", f"/recipe/{stew}", f"/recipe/{stew}/edit", f"/recipe/{stew}/cook", "/new", "/import",
         "/calendar?view=month", "/calendar?view=week", "/shopping", f"/shopping/{lid}", "/duplicates", "/collections", "/pantry",
-        "/settings", "/settings/site", "/settings/people", "/settings/names", "/nonsense",
+        "/settings", "/settings/site", "/settings/people", "/settings/names", "/settings/about", "/nonsense",
     ):  # fmt: skip
         page.goto(path)
         page.wait_for_selector("#main .page > *", state="attached")
@@ -1983,4 +1995,25 @@ def test_print(visit, stew):
     for hidden in ("#side", ".actions", ".star-row", ".stepper"):
         expect(page.locator(hidden).first).to_be_hidden()
     expect(page.locator(".steps")).to_be_visible()
+    expect(page.locator(".about")).to_be_hidden()  # what is closed isn't printed either
+    page.emulate_media(media="screen")
+    unfold(page, "About this recipe")
+    page.emulate_media(media="print")
     expect(page.locator(".about")).to_be_visible()
+
+
+def test_about_page(visit):
+    from app import VERSION
+
+    page = visit("boss")
+    page.goto("/settings")
+    page.get_by_role("link", name="About").click()
+    main = page.locator("main")
+    expect(main).to_contain_text(f"Ladle {VERSION}")
+    expect(main).to_contain_text("Database")
+    page.get_by_text("1.4.0,").click()
+    expect(page.get_by_text("Imports read the notes of a recipe")).to_be_visible()
+    member = visit("ana")
+    member.goto("/settings/about")
+    expect(member.locator("main")).to_contain_text(f"Ladle {VERSION}")
+    expect(member.locator("main")).not_to_contain_text("Database")

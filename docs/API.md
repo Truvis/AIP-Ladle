@@ -357,16 +357,21 @@ photo, for adding many recipes at once. Returns what preview() makes.
 
 For: signed in
 
-Read a photo of a recipe, sent as a form file named "file". "force_ai" has AI look at the photo.
+Read a photo of a recipe, sent as a form file named "file". Several of them are the pages of one recipe, in order.
+
+```text
+"force_ai" has AI look at the photo. "raw_text" in the answer has the words that were found.
+```
 
 ### POST /api/import/file
 
 For: signed in
 
-Read a saved page or text file, sent as a form file named "file", and show its recipe for checking.
+Read a file with one recipe, sent as a form file named "file", and show it for checking.
 
 ```text
-Files with many recipes go to /api/import/upload, which saves them in the background.
+PDF, Word (.docx), OpenDocument, RTF, EPUB, e-mails, saved pages and text. When there are several recipes in it, the answer
+is the problem "several" with their "titles"; /api/import/upload then adds them all.
 ```
 
 ### POST /api/parse

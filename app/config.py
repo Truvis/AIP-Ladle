@@ -19,6 +19,10 @@ BACKUP_DIR = DATA_DIR / "backups"
 QUEUE_DIR = DATA_DIR / "queue"  # files that are waiting to be imported
 DB_PATH = DATA_DIR / "ladle.db"
 
+# For a server that has to keep to itself. Nothing on the internet is contacted then, whatever somebody asks for: no links,
+# no AI or mail server outside your own network. Without it, Ladle only goes out when a person asks for something there.
+OFFLINE = _bool("OFFLINE")
+
 # Only needed if a recipe site lives on your own network. Off by default, so that nobody can use the
 # importer to reach other machines on it.
 ALLOW_PRIVATE_URLS = _bool("ALLOW_PRIVATE_URLS")
@@ -26,6 +30,8 @@ ALLOW_PRIVATE_URLS = _bool("ALLOW_PRIVATE_URLS")
 # The browser that runs beside Ladle, for sites that refuse a plain request (see browser.py). Empty or "off" means none.
 BROWSER_URL = os.environ.get("BROWSER_URL", "").strip().rstrip("/")
 if BROWSER_URL.lower() in ("off", "false", "no", "0", "none"):
+    BROWSER_URL = ""
+if OFFLINE:  # its only use is to open pages on the internet
     BROWSER_URL = ""
 
 # Set this when a reverse proxy sits in front of the app and sets X-Forwarded-For and X-Forwarded-Proto.

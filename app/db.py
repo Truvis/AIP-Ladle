@@ -339,6 +339,31 @@ CREATE TABLE IF NOT EXISTS food_facts(
   calories REAL, fat REAL, saturated_fat REAL, cholesterol REAL, sodium REAL,
   carbs REAL, fiber REAL, sugar REAL, protein REAL);
 
+-- The same for a kind of a food that the built-in table has separately, such as lean ground beef. words: the words of that
+-- kind, as they are in nutrition_seed.txt.
+CREATE TABLE IF NOT EXISTS kind_facts(
+  food_id INTEGER NOT NULL REFERENCES foods(id) ON DELETE CASCADE,
+  words TEXT NOT NULL,
+  cup REAL, each REAL,
+  calories REAL, fat REAL, saturated_fat REAL, cholesterol REAL, sodium REAL,
+  carbs REAL, fiber REAL, sugar REAL, protein REAL,
+  PRIMARY KEY(food_id, words)) WITHOUT ROWID;
+
+-- What can be used instead of a food (see substitutes.py): "amount" of it is replaced by "instead".
+-- words: only for lines of a recipe with one of these. seed: which built-in one it is, or '' for one that an admin added.
+-- state: '', changed or removed. The last two are kept, so that a new version doesn't undo them.
+CREATE TABLE IF NOT EXISTS substitutes(
+  id INTEGER PRIMARY KEY,
+  food_id INTEGER NOT NULL REFERENCES foods(id) ON DELETE CASCADE,
+  words TEXT NOT NULL DEFAULT '',
+  amount TEXT NOT NULL,
+  instead TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  pos INTEGER NOT NULL DEFAULT 0,
+  seed TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT '');
+CREATE UNIQUE INDEX IF NOT EXISTS ix_substitutes_seed ON substitutes(food_id, seed) WHERE seed<>'';
+
 -- Pairs of recipes that somebody said are not the same. The smaller id is always first.
 CREATE TABLE IF NOT EXISTS different(
   one INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
@@ -440,7 +465,12 @@ def session():
 
 def init():
     """Get everything ready when the app starts: folders, tables, the first household and the dictionary."""
-    from . import nutrition, upkeep, vocab  # here, because imports would otherwise go round in a circle
+    from . import (
+        nutrition,
+        substitutes,
+        upkeep,
+        vocab,
+    )  # here, because imports would otherwise go round in a circle
 
     for folder in (config.DATA_DIR, config.IMAGE_DIR, config.BACKUP_DIR, config.QUEUE_DIR):
         folder.mkdir(parents=True, exist_ok=True)
@@ -452,6 +482,7 @@ def init():
             con.execute("INSERT INTO households(name) VALUES('Home')")
         vocab.seed(con)
         nutrition.load_own(con)
+        substitutes.load(con)
         if upkeep.is_due(con):
             upkeep.rebuild(con)
 

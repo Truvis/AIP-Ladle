@@ -402,7 +402,16 @@ export async function newRecipePage(root) {
   const form = recipeForm({}, { onsave })
   fill(
     root,
-    h('div.page-head', h('h1', 'New recipe'), h('a.btn', { href: '/import' }, icon('link'), 'Add from a link')),
+    h(
+      'div.page-head',
+      h('h1', 'New recipe'),
+      h(
+        'a.btn',
+        { href: '/import' },
+        icon(state.site.offline ? 'camera' : 'link'),
+        state.site.offline ? 'Add from a file' : 'Add from a link',
+      ),
+    ),
     form,
   )
 }

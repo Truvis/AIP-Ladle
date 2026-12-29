@@ -410,7 +410,9 @@ def test_a_large_export(ana):
         ("odd.csv", b"a,b\n1,2\n", "no columns"),
         ("nothing.json", b"[1, null]", "no recipes"),
         ("letters.zip", zipped({"a.bin": b"x"}), "no recipes"),
-        ("report.pdf", b"%PDF-1.4 \0\0", "can't be read"),
+        ("report.pdf", b"%PDF-1.4 \0\0", "damaged"),
+        ("notes.doc", b"\xd0\xcf\x11\xe0" + b"\0" * 60, "old kind"),
+        ("prices.xlsx", zipped({"xl/workbook.xml": "<a/>"}), "Tables and slides"),
     ],
 )
 def test_files_without_recipes(ana, name, content, words):

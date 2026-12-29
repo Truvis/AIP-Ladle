@@ -1,0 +1,35 @@
+# What changed in each version, newest first. The interface shows this under Settings, About.
+
+## 1.6.0, 2026-12-29
+- Substitutes for more than 490 ingredients, in the amount a recipe needs. They show only when you press Substitutes, and the Nutrition Facts change with what you pick.
+- What each ingredient adds to the nutrition can be seen on the recipe page.
+- The nutrition table was compared with the database of the US Department of Agriculture, and has a page of its own in Settings.
+- PDF, Word, LibreOffice, RTF, e-book, mail and Safari files can be added, also scanned ones. A cookbook is split into its recipes.
+- On a phone, the camera can be opened to take a photo of a recipe, page after page.
+- Photos are read far better: two columns, shadows, tilted, sideways and dark ones.
+- The ingredients of a step are a list below it, and only those it uses.
+- Nutrition, tags, comments and details are closed sections under the recipe.
+- On a phone, a long title no longer pushes the cooking view off the screen, and names in the week calendar stay whole.
+- With OFFLINE=true, nothing on the internet is ever contacted.
+
+## 1.5.0, 2026-12-29
+- An About page in Settings, with the version, what is installed, and what changed.
+
+## 1.4.1, 2026-12-29
+- A long list of ingredients is shown as a whole, instead of in a box of its own.
+- On a phone, the number of recipes and the sorting fit on one line.
+
+## 1.4.0, 2026-12-29
+- People can be invited by mail or with a link, and set a new password when they forget theirs.
+- Recipes and shopping lists can be mailed, and downloaded as PDF, Word, web page or text.
+- Imports read the notes of a recipe, and follow a link when the recipe is on another page.
+- Many more ingredients, amounts and steps are read correctly.
+- Nutrition can be changed, for one recipe or for a food.
+- Recipe pages show only the recipe, without questions or remarks.
+
+## 1.3.0, 2026-12-28
+- Thousands of links can be added at once, also from sites that refuse other programs.
+- Recipes from Paprika, Mealie and Tandoor, and many photos or saved pages at a time.
+- The pantry keeps amounts, and typing suggests names everywhere.
+- Nutrition Facts labels, and search by protein, fiber and more.
+- Tools to read every recipe again, fill gaps, and check the library with AI.

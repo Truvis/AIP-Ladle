@@ -203,16 +203,17 @@ export default async function toolsPage(root, params) {
       ),
       h('div', jobButton('rebuild', 'Read all recipes again')),
     ),
-    section(
-      'Fill gaps from the web',
-      null,
-      h(
-        'p',
-        'Opens the page each recipe came from once more, and fills in what is missing here: a picture, times, servings, nutrition, notes and headings for the ingredients. What you changed yourself stays as it is.',
+    !state.site.offline &&
+      section(
+        'Fill gaps from the web',
+        null,
+        h(
+          'p',
+          'Opens the page each recipe came from once more, and fills in what is missing here: a picture, times, servings, nutrition, notes and headings for the ingredients. What you changed yourself stays as it is.',
+        ),
+        h('div', jobButton('refetch', 'Fill in from the original pages')),
+        browser,
       ),
-      h('div', jobButton('refetch', 'Fill in from the original pages')),
-      browser,
-    ),
     section(
       'Let AI go over everything',
       state.site.ai ? null : 'AI is off. It can be turned on under Site and AI.',

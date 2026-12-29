@@ -175,6 +175,58 @@ export function showIngredient(ingredient, factor = 1, system = 'original') {
   return { amount: showAmount(quantity, unit, upTo), text }
 }
 
+/** Parts of a cup that there are measuring cups for. */
+const CUP_PARTS = [0, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4, 1]
+const SPOONS = 16 // tablespoons in a cup
+
+/**
+ * An amount in cups or spoons the way somebody would measure it: 0.5625 cup is "½ cup + 1 tbsp", 4 tsp is "1 tbsp + 1 tsp".
+ * Used for amounts that were worked out, not for those that somebody wrote down.
+ */
+export function showMeasured(quantity, unit) {
+  const cups = unit === 'cup' ? quantity : unit === 'tbsp' ? quantity / SPOONS : unit === 'tsp' ? quantity / 48 : 0
+  if (!cups) return showAmount(quantity, unit)
+  if (cups < 0.99 / SPOONS) return showAmount(cups * 48, 'tsp')
+  const whole = Math.floor(cups + 0.001)
+  if (cups > 0.235) {
+    const near = CUP_PARTS.map((part) => whole + part).reduce((best, next) =>
+      Math.abs(next - cups) < Math.abs(best - cups) ? next : best,
+    )
+    if (Math.abs(near - cups) / cups <= 0.045) return showAmount(near, 'cup')
+    // The largest one below it that leaves whole tablespoons: ⅜ cup is "¼ cup + 2 tbsp", not "⅓ cup + 2 tsp"
+    const lower = CUP_PARTS.map((part) => whole + part).filter((next) => next < cups)
+    const isEven = (part) => Math.abs((cups - part) * SPOONS - Math.round((cups - part) * SPOONS)) < 0.05
+    const below = lower.findLast(isEven) || lower.at(-1)
+    if (below) return `${showAmount(below, 'cup')} + ${showMeasured(cups - below, 'cup')}`
+  }
+  const spoons = cups * SPOONS
+  const halves = Math.round(spoons * 2) / 2
+  if (Math.abs(halves - spoons) / spoons <= 0.05) return showAmount(halves, 'tbsp')
+  const rest = Math.round((spoons - Math.floor(spoons)) * 12) / 4 // to a quarter of a teaspoon
+  return rest >= 2.75 // "2 tbsp" and not "1 tbsp + 2¾ tsp"
+    ? showAmount(Math.ceil(spoons), 'tbsp')
+    : `${showAmount(Math.floor(spoons), 'tbsp')} + ${showAmount(rest, 'tsp')}`
+}
+
+/**
+ * One part of a substitute, ready to show: "½ cup + 1 tbsp honey".
+ * @param {{qty: ?number, unit: string, name: string}} part
+ */
+export const showPart = (part, factor = 1, system = 'original') => splitPart(part, factor, system).join(' ').trim()
+
+/** The same as two texts: the amount, and what it is. */
+export function splitPart(part, factor, system) {
+  if (!part.qty) return ['', part.name]
+  const [quantity, unit] = convert(part.qty * factor, part.unit, system)
+  return [showMeasured(quantity, unit), part.unit ? part.name : shortName(part, quantity)]
+}
+
+/** The note of a substitute. An amount between { } goes with the amount of the recipe: "Leave out {3 tbsp} of the liquid." */
+export const showNote = (note, factor) =>
+  note.replace(/\{([\d\s/.]+)\s*([a-z ]*)\}/g, (_, number, unit) =>
+    showMeasured(readNumber(number) * factor, unit.trim()),
+  )
+
 /** An oven temperature or a range of them: "400°F", "180 degrees C", "350-375°F". */
 const temperature = (letter, name) =>
   new RegExp(

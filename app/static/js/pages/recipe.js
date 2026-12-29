@@ -9,10 +9,18 @@ import { dayOf, plural, relativeDay, showDay, showMinutes } from '../format.js'
 import { progressOf } from '../progress.js'
 import { go, reload } from '../router.js'
 import { allowSound, startTimer } from '../timers.js'
-import { nutritionLabel } from '../label.js'
+import { nutritionLabel, rounded } from '../label.js'
 import { editNutrition } from '../nutrition.js'
 import { download, emailRecipes } from '../share.js'
 import { improve, showVersions } from '../improve.js'
+import {
+  ingredientFacts,
+  substituteLine,
+  substitutePanel,
+  substitutesOf,
+  substituteText,
+  swapButton,
+} from '../substitutes.js'
 import { convertTemperatures, shortName, showAmount, showIngredient, splitTimes } from '../units.js'
 import {
   confirmAction,
@@ -54,8 +62,9 @@ export const stepText = (text) =>
 /**
  * What a step is about, under its text: the amounts of the ingredients it uses, and the notes it points at. The server has
  * worked out which those are (see app/steps.py), also for "mix the sauce ingredients" and "add the remaining spices".
+ * @param {object} swaps From substitutesOf(). What was picked there is shown in place of the ingredient.
  */
-export function stepAmounts(step, recipe, factor, system) {
+export function stepAmounts(step, recipe, factor, system, swaps) {
   const { uses, notes } = step.about
   const said = step.text.toLowerCase()
   const item = (ingredient) => {
@@ -70,16 +79,18 @@ export function stepAmounts(step, recipe, factor, system) {
     for (const other of others) {
       if (other.part === '+') parts.push([showIngredient(other, factor, system).amount, shortName(other)])
     }
-    // "Season with salt": nothing to add when there is no amount and the step names it already
-    return parts.filter(([quantity, name]) => quantity || !said.includes(name))
+    return parts
   }
-  const parts = uses.flatMap((place) => item(recipe.ingredients[place]))
+  const lines = uses.flatMap((place) => {
+    const ingredient = recipe.ingredients[place]
+    const sub = swaps.at(place)
+    return sub ? [[substituteText(sub, factor, system), `instead of ${shortName(ingredient)}`]] : item(ingredient)
+  })
+  // "Season with salt": nothing to add when there are no amounts and the step names it already
+  const isNews = lines.some(([amount, name]) => amount || !said.includes(name))
+  const rows = isNews ? lines.map(([amount, name]) => h('li', amount && h('b', amount), amount && ' ', name)) : []
   return [
-    parts.length > 0 &&
-      h(
-        'p.uses',
-        parts.map(([amount, name], index) => [index > 0 && ', ', amount && h('b', amount), amount && ' ', name]),
-      ),
+    rows.length > 0 && h('ul.uses', rows),
     notes && h('p.uses.from-notes', h('b', 'From the notes: '), notes.length > 700 ? `${notes.slice(0, 700)}…` : notes),
   ]
 }
@@ -139,7 +150,29 @@ function about(recipe) {
     ['Last changed', recipe.updated_at !== recipe.created_at && date(dayOf(recipe.updated_at))],
   ]
   const row = ([label, value]) => value && h('div', h('dt', label), h('dd', value))
-  return h('section.stack', h('h2', 'About this recipe'), h('dl.about', facts.map(row)))
+  return h('dl.about', facts.map(row))
+}
+
+/**
+ * A part of the page that is closed until somebody opens it. Which ones are open is remembered in this browser.
+ * @param {string} name What it is remembered as.
+ * @param {string} title
+ * @param {any} hint A few words next to the title, to say what is inside.
+ */
+function fold(name, title, hint, ...content) {
+  const open = saved.get('open-folds', [])
+  // Saved at the click, not at the "toggle" event: that one comes later, and is lost when the page is left right away.
+  const remember = () => {
+    const others = saved.get('open-folds', []).filter((other) => other !== name)
+    saved.set('open-folds', box.open ? others : [...others, name]) // it isn't open or closed yet
+  }
+  const box = h(
+    'details.fold',
+    { open: open.includes(name) },
+    h('summary', { onclick: remember }, h('h2', title), hint && h('span.soft', hint), icon('chevron')),
+    h('div.stack', content),
+  )
+  return box
 }
 
 /** The main picture, with small ones below for choosing another. */
@@ -175,12 +208,17 @@ export default async function recipePage(root, params, id, token) {
   let wanted = wantedServings(params, recipe)
   let system = preferredUnits()
   const progress = progressOf(recipe.id) // what is checked off
+  const swaps = substitutesOf(recipe, token)
+  let offering = false // whether the substitutes are shown
+  let opened = null // the ingredient whose substitutes are open
+  if (swaps.count()) await swaps.load().catch(() => {}) // offline: then the recipe as it is written
 
   /* ingredients and method: redrawn when the servings or units change */
 
   const ingredientList = h('div')
   const stepList = h('ol.steps')
   const checkedLine = h('p.checked-line.no-print')
+  const swappedLine = h('p.swapped-line.no-print')
 
   /** "3 of 12 ready", with a way to start again. Hidden until something is checked off. */
   function drawChecked() {
@@ -196,17 +234,45 @@ export default async function recipePage(root, params, id, token) {
     )
   }
 
-  /** One line of the checklist. */
+  /** "2 substitutes used", with a way back to the recipe as it is written. */
+  function drawSwapped() {
+    const count = swaps.count()
+    swappedLine.hidden = !count
+    const undo = () => (swaps.clear(), draw())
+    fill(
+      swappedLine,
+      `${plural(count, 'substitute')} used`,
+      h('button.link', { type: 'button', onclick: undo }, 'Back to the recipe as written'),
+    )
+  }
+
+  /** One line of the checklist. While the substitutes are shown it has a button that opens those for this ingredient. */
   function ingredientRow(ingredient, index) {
-    const { amount, text, hint } = showIngredient(ingredient, wanted / written, system)
+    const factor = wanted / written
+    const { amount, text, hint } = showIngredient(ingredient, factor, system)
+    const sub = swaps.at(index)
+    const [quantity, name] = sub ? substituteLine(sub, factor, system) : [amount, text]
     const check = (event) => (progress.set('ingredients', index, event.target.checked), drawChecked())
-    return h(
+    const line = h(
       'label.ingredient',
       h('input.round', { type: 'checkbox', checked: progress.has('ingredients', index), onchange: check }),
-      h('b.amount', amount),
+      h('b.amount', quantity),
       ' ',
-      h('span', text, hint && h('span.soft', ` (${hint} for ${wanted})`)),
+      h(
+        'span',
+        name,
+        !sub && hint && h('span.soft', ` (${hint} for ${wanted})`),
+        sub && h('span.help', `Instead of ${`${amount} ${text}`.trim()}`),
+      ),
     )
+    if (!offering || !swaps.options(index).length) return line
+    const isOpen = opened === index
+    const toggle = () => ((opened = isOpen ? null : index), draw())
+    const pick = (id) => (swaps.pick(index, id), draw())
+    return [
+      h('div.with-swap', { class: isOpen ? 'open' : '' }, line, swapButton(ingredient, isOpen, toggle)),
+      isOpen && substitutePanel(swaps, index, ingredient, factor, system, pick),
+    ]
   }
 
   /** One step. Its number is a button that marks it as done. */
@@ -222,7 +288,7 @@ export default async function recipePage(root, params, id, token) {
       h(
         'div',
         h('p', stepText(convertTemperatures(step.text, system))),
-        stepAmounts(step, recipe, wanted / written, system),
+        stepAmounts(step, recipe, wanted / written, system, swaps),
       ),
     )
     function show() {
@@ -257,6 +323,43 @@ export default async function recipePage(root, params, id, token) {
       }),
     )
     drawChecked()
+    drawSwapped()
+    drawNutrition()
+  }
+
+  /* substitutes and nutrition */
+
+  const offer = h('button.btn.show-subs.no-print', {
+    type: 'button',
+    'aria-pressed': 'false',
+    onclick: guard(async () => {
+      await swaps.load()
+      offering = !offering
+      opened = null
+      offer.setAttribute('aria-pressed', String(offering))
+      if (offering && !recipe.ingredients.some((_, index) => swaps.options(index).length))
+        toast('There are no substitutes on the list for these ingredients')
+      draw()
+    }),
+  })
+  fill(offer, icon('swap'), 'Substitutes')
+
+  const nutritionBox = h('div.nutrition')
+  const calories = h('span')
+  const nutritionFold =
+    recipe.ingredients.length > 0 || recipe.facts?.source
+      ? fold('nutrition', 'Nutrition', calories, nutritionBox)
+      : null
+  nutritionFold?.addEventListener('toggle', () => nutritionFold.open && drawNutrition())
+
+  /** The label, and what every ingredient adds. Only worked out while it can be seen. */
+  function drawNutrition() {
+    const each = recipe.facts?.source && swaps.apply(recipe.facts.facts).facts.calories
+    if (each > 0) fill(calories, `${rounded('calories', each)} calories in a serving`)
+    if (!nutritionFold?.open) return
+    const show = () => fill(nutritionBox, nutrition(recipe, swaps, wanted / written, system))
+    show()
+    swaps.load().then(show, () => {}) // without them there still is the label
   }
   draw()
 
@@ -353,6 +456,11 @@ export default async function recipePage(root, params, id, token) {
         member && menuItem('copy', 'Make my own version', makeCopy),
         recipe.can_edit && [
           menuLink('edit', 'Edit', `/recipe/${recipe.id}/edit`),
+          menuItem(
+            'leaf',
+            'Edit nutrition',
+            guard(async () => (await editNutrition(recipe)) && reload()),
+          ),
           member && state.site.ai && menuItem('spark', 'Improve with AI', () => improve(recipe.id, reload)),
           member && menuItem('clock', 'Earlier versions', () => showVersions(recipe.id, reload)),
           menuItem('trash', 'Delete', remove, true),
@@ -433,6 +541,8 @@ export default async function recipePage(root, params, id, token) {
               ),
             ),
           ),
+          recipe.ingredients.length > 0 && offer,
+          swappedLine,
           checkedLine,
           ingredientList,
         ),
@@ -440,16 +550,20 @@ export default async function recipePage(root, params, id, token) {
           'div.stack.loose',
           h('section', { 'aria-label': 'Method' }, h('h2', 'Method'), stepList),
           recipe.notes && h('section.stack', h('h2', 'Notes'), h('p.pre', recipe.notes)),
-          nutrition(recipe),
-          recipe.tags.length > 0 &&
-            h(
-              'section.stack.no-print',
-              h('h2', 'Tags'),
-              tagGroups.map((tags) => tags.length > 0 && h('div.chips', tags.map(tagLink))),
-            ),
-          !token && h('section.stack.no-print', reviews(recipe)),
-          about(recipe),
         ),
+      ),
+      h(
+        'div.recipe-more',
+        nutritionFold,
+        recipe.tags.length > 0 &&
+          fold(
+            'tags',
+            'Tags',
+            plural(recipe.tags.length, 'tag'),
+            tagGroups.map((tags) => tags.length > 0 && h('div.chips', tags.map(tagLink))),
+          ),
+        !token && fold('reviews', 'Ratings and comments', reviewsHint(recipe), reviews(recipe)),
+        fold('about', 'About this recipe', recipe.source_name, about(recipe)),
       ),
     ),
   )
@@ -462,31 +576,54 @@ export default async function recipePage(root, params, id, token) {
 /** Whether a tag comes from the ingredients, rather than saying what kind of dish it is. */
 const isFood = (tag) => tag.kind === 'ingredient' || tag.kind === 'staple'
 
-/** The label from the back of a package. The numbers are the site's, somebody's own, or added up from the ingredients. */
-function nutrition(recipe) {
-  const known = recipe.facts
-  if (!known || (!known.source && !recipe.can_edit)) return null
-  const change = guard(async () => (await editNutrition(recipe)) && reload())
+/** What the closed comments section already says. */
+const reviewsHint = (recipe) => (recipe.reviews.length ? plural(recipe.reviews.length, 'comment') : 'None yet')
+
+/**
+ * The label from the back of a package, and next to it what each ingredient adds. The numbers are the site's, somebody's
+ * own, or added up from the ingredients. A substitute that was picked changes them.
+ */
+function nutrition(recipe, swaps, factor, system) {
+  const known = recipe.facts?.source ? recipe.facts : null
+  const { facts, unknown } = known ? swaps.apply(known.facts) : { facts: {}, unknown: [] }
   const site = recipe.source_name || 'The site'
-  const theirCalories = known.source === 'estimate' && parseFloat(recipe.nutrition?.calories) === known.facts.calories
+  const theirCalories = known?.source === 'estimate' && parseFloat(recipe.nutrition?.calories) === known.facts.calories
   const origin = {
     site,
     ai: 'AI',
     estimate: theirCalories
       ? `${site} for the calories, the rest worked out from the ingredients`
       : 'Worked out from the ingredients',
-  }[known.source]
-  return h(
-    'section.stack',
-    h('h2', 'Nutrition'),
-    known.source && nutritionLabel(known, recipe),
-    origin && h('p.help', `Source: ${origin}`),
-    recipe.can_edit &&
+  }[known?.source]
+  const added = swaps.count() - unknown.length
+  const change = known && Math.round(facts.calories - known.facts.calories)
+  const table = ingredientFacts(swaps, recipe, factor, system)
+  return [
+    known &&
       h(
-        'div.no-print',
-        h('button.btn', { type: 'button', onclick: change }, icon('edit'), known.source ? 'Change' : 'Add nutrition'),
+        'div.stack.tight',
+        nutritionLabel({ facts }, recipe),
+        added > 0 &&
+          h(
+            'p.help',
+            `With ${plural(added, 'substitute')}: ${change ? `${Math.abs(change)} calories ${change > 0 ? 'more' : 'less'} in a serving than the recipe as written.` : 'the same calories as the recipe as written.'}`,
+          ),
+        unknown.length > 0 && h('p.help', 'One of the substitutes has no known values, so it isn’t counted.'),
+        origin && h('p.help', `Source: ${origin}`),
       ),
-  )
+    table &&
+      h(
+        'div.stack.tight',
+        h('h3', 'What each ingredient adds'),
+        table,
+        known?.source === 'site' &&
+          h(
+            'p.help',
+            `The label has the numbers from ${site}. These are worked out from the ingredients, so they can differ.`,
+          ),
+      ),
+    !known && !table && h('p.soft', 'Nothing is known about the nutrition of this recipe.'),
+  ]
 }
 
 /** Your own rating and comment, then everyone else's. */
@@ -533,7 +670,6 @@ function reviews(recipe) {
     )
 
   return [
-    h('h2', 'Ratings and comments'),
     state.user && h('form.stack.tight', { onsubmit: save }, starRow, comment, h('div', h('button.btn', 'Save'))),
     others.map(review),
     !state.user && !others.length && h('p.soft', 'No ratings yet.'),

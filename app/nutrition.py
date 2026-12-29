@@ -231,15 +231,18 @@ def numbers(said):
 
 @cache
 def _read_table():
-    """nutrition_seed.txt as three dicts.
+    """nutrition_seed.txt as four dicts.
 
     foods:    {food: (facts for 100 g, grams in a cup, grams of one)}
     kinds:    {food: [(words, that same tuple), ...]}
     packages: {(word, food or ""): grams}
+    sources:  {food: "11282 Onions, raw"}, the entry of the USDA database that a food's facts are from, or "". For a kind:
+              {(food, words)}
     """
     foods: dict[str, tuple] = {}
     kinds: dict[str, list] = {}
     packages: dict[tuple, float] = {}
+    sources: dict[str, str] = {}
     section = ""
     for line in Path(__file__).with_name("nutrition_seed.txt").read_text("utf-8").splitlines():
         if line.startswith("## "):
@@ -253,8 +256,8 @@ def _read_table():
                 for food in names.split(","):
                     packages[word.strip(), food.strip()] = float(weight)
             continue
-        facts, cup, rest = line.split("|")
-        each, _, names = rest.partition(":")
+        facts, cup, each, rest = line.split("|")
+        source, _, names = rest.partition(" : ")
         names, _, words = names.partition("~")
         values = dict(zip(IN_TABLE, map(float, facts.split()), strict=True))
         weights = [None if text.strip() == "-" else float(text) for text in (cup, each)]
@@ -262,9 +265,11 @@ def _read_table():
         for food in names.split(","):
             if listed:
                 kinds.setdefault(food.strip(), []).append((listed, (values, *weights)))
+                sources[food.strip(), ", ".join(listed)] = source.strip().removeprefix("-")
             else:
                 foods[food.strip()] = (values, *weights)
-    return foods, kinds, packages
+                sources[food.strip()] = source.strip().removeprefix("-")
+    return foods, kinds, packages, sources
 
 
 @cache
@@ -274,6 +279,9 @@ def _says(word):
 
 
 own: dict[str, tuple] = {}  # {food: row} for what somebody or AI said about foods (the table food_facts)
+own_kinds: dict[tuple, tuple] = (
+    {}
+)  # {(food, words): row} for the kinds that somebody changed (the table kind_facts)
 
 
 def load_own(con):
@@ -285,8 +293,22 @@ def load_own(con):
         _, cup, each = _read_table()[0].get(row["name"].lower(), ({}, None, None))
         facts = {name: row[name] or 0.0 for name in IN_TABLE}
         found[row["name"].lower()] = (facts, row["cup"] or cup, row["each"] or each)
+    kinds = {}
+    for row in con.execute("SELECT f.name, x.* FROM kind_facts x JOIN foods f ON f.id=x.food_id"):
+        food = row["name"].lower()
+        built = next((kind for words, kind in kinds_of(food) if words == row["words"]), None)
+        if built:
+            facts = {name: row[name] or 0.0 for name in IN_TABLE}
+            kinds[food, row["words"]] = (facts, row["cup"] or built[1], row["each"] or built[2])
     own.clear()
     own.update(found)
+    own_kinds.clear()
+    own_kinds.update(kinds)
+
+
+def kinds_of(food):
+    """The kinds of a food that the built-in table has separately, as [("80%, 80/20", row), ...]."""
+    return [(", ".join(words), row) for words, row in _read_table()[1].get(food.lower(), ())]
 
 
 def built_in(food, tag=""):
@@ -294,15 +316,23 @@ def built_in(food, tag=""):
     return _facts_for(food.lower(), tag, {})
 
 
+def counted_as(food, tag=""):
+    """The name that the built-in table counts a food as: itself, or the general food with its tag. "" for neither."""
+    table = _read_table()[0]
+    return next((name for name in (food.lower(), tag, f"{tag}s", f"{tag}es") if name in table), "")
+
+
+def source_of(food, tag="", kind=""):
+    """The entry of the USDA database that the built-in facts of a food, or of a kind of it, are from. "" for none."""
+    sources = _read_table()[3]
+    return sources.get((food.lower(), kind), "") if kind else sources.get(counted_as(food, tag), "")
+
+
 def _facts_for(food, tag, changed=own):
     """The row for a food, or for the general food with its tag. None if there is neither."""
-    table = _read_table()[0]
     if food in changed:
         return changed[food]
-    for name in (food, tag, f"{tag}s", f"{tag}es"):
-        if name in table:
-            return table[name]
-    return None
+    return _read_table()[0].get(counted_as(food, tag))
 
 
 def _is_cooked(text, unit):
@@ -334,6 +364,7 @@ def facts_of(item):
     text = f"{item.get('about') or ''} {item.get('rest') or ''}{' canned' if item['unit'] == 'can' else ''}"
     cooked, dried = _is_cooked(text, item["unit"]), _is_dried(text, item["unit"])
     for words, row in _read_table()[1].get(item["food"], ()):
+        row = own_kinds.get((item["food"], ", ".join(words)), row)
         if "dried" in words:
             if dried:
                 return row

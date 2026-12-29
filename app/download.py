@@ -50,7 +50,7 @@ MAX_REDIRECTS, MAX_SECONDS = 6, 60
 class ImportProblem(Exception):
     """A recipe couldn't be read. The message is for the person; the code tells the interface what to offer.
 
-    Codes: bad_url, unreachable, missing, blocked, private, too_large, no_recipe
+    Codes: bad_url, unreachable, missing, blocked, private, too_large, no_recipe, offline
     """
 
     def __init__(self, message, code="unreadable"):
@@ -118,6 +118,20 @@ class _CheckedAdapter(HTTPAdapter):
         self.poolmanager.pool_classes_by_scheme = {"http": _CheckedHTTPPool, "https": _CheckedHTTPSPool}
 
 
+OFFLINE = "This site works without the internet, so it can't open links. Save the page as a file or PDF, and add that."
+
+
+def is_outside(host, port=443):
+    """Whether a machine may not be contacted, because this site keeps to its own network (OFFLINE) and that is elsewhere."""
+    if not config.OFFLINE:
+        return False
+    try:
+        found = {entry[4][0] for entry in socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)}
+    except (OSError, UnicodeError):
+        return True
+    return not found or any(is_public(ip) for ip in found)
+
+
 def check_host(url):
     """First check, by name: the link must be http(s) and lead somewhere public. Raises ImportProblem."""
     try:
@@ -128,6 +142,8 @@ def check_host(url):
         parts = urlparse("")
     if parts.scheme not in ("http", "https") or not host:
         raise ImportProblem("That doesn't look like a web link. It should start with https://", "bad_url")
+    if config.OFFLINE and (not config.ALLOW_PRIVATE_URLS or is_outside(host, port or 443)):
+        raise ImportProblem(OFFLINE, "offline")
     if config.ALLOW_PRIVATE_URLS:
         return
     try:

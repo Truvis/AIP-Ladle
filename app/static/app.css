@@ -1377,6 +1377,55 @@ dialog > footer {
   gap: 64px;
   align-items: start;
 }
+/* What comes after cooking: one column of closed sections under the other two */
+.recipe-more {
+  margin-top: 56px;
+  border-top: 1px solid var(--line);
+}
+.fold {
+  border-bottom: 1px solid var(--line);
+}
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  list-style: none;
+}
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary h2 {
+  color: var(--ink);
+  font-size: 1.15rem;
+}
+.fold > summary .soft {
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+.fold > summary svg {
+  flex: none;
+  margin-left: auto;
+  transition: transform 0.15s;
+}
+.fold[open] > summary {
+  margin: 0;
+}
+.fold[open] > summary svg {
+  transform: rotate(180deg);
+}
+.fold > .stack {
+  margin: 4px 0 32px;
+}
+.nutrition {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 24px 56px;
+  align-items: start;
+}
+.nutrition > :only-child {
+  grid-column: 1 / -1;
+}
 .ingredients {
   position: sticky;
   /* Stays in view while the steps go by. A list taller than the window stays at its end, so nothing is cut off. */
@@ -1414,7 +1463,107 @@ dialog > footer {
   color: var(--stone);
   text-decoration: line-through;
 }
-.checked-line {
+/* The substitutes of an ingredient. They only show after "Substitutes" was pressed. */
+.show-subs {
+  min-height: 34px;
+  margin-bottom: 6px;
+  padding: 0 12px;
+  font-size: 0.92rem;
+}
+.show-subs[aria-pressed='true'] {
+  background: var(--leaf);
+  color: var(--green);
+}
+.with-swap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.with-swap.open,
+.with-swap .ingredient {
+  border-bottom: 0;
+}
+.swap {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--stone);
+}
+.swap:hover,
+.swap[aria-expanded='true'] {
+  background: var(--leaf);
+  color: var(--green);
+}
+.subs {
+  margin-bottom: 10px;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  background: var(--mist);
+  overflow-x: auto;
+}
+.subs .help,
+.amounts .help,
+.ingredient .help {
+  display: block;
+}
+.subs label {
+  display: grid;
+  align-items: start;
+  justify-items: start;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.subs input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--green);
+}
+.subs table,
+.amounts table {
+  font-size: 0.92rem;
+}
+.subs :is(th, td),
+.amounts :is(th, td) {
+  padding: 8px 0 8px 12px;
+  vertical-align: top;
+}
+.subs :is(th, td):first-child,
+.amounts :is(th, td):first-child {
+  padding-left: 0;
+}
+.subs :is(td, thead th:not(:first-child)),
+.amounts :is(td, thead th:not(:first-child)) {
+  text-align: right;
+  white-space: nowrap;
+}
+.subs tbody tr:last-child > * {
+  border-bottom: 0;
+}
+/* Next to the method there is only room for the calories */
+.subs :is(.fat, .carbs, .fiber, .protein) {
+  display: none;
+}
+.amounts tbody th {
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 400;
+}
+.amounts tfoot > tr > * {
+  border-bottom: 0;
+  color: var(--ink);
+  font-weight: 650;
+}
+.checked-line,
+.swapped-line {
   margin: 6px 0;
   display: flex;
   gap: 12px;
@@ -1463,11 +1612,21 @@ dialog > footer {
 .steps > li.done > div {
   opacity: 0.5;
 }
+/* The ingredients of a step, one on each line */
 .uses {
-  margin-top: 6px;
+  margin-top: 8px;
   color: var(--stone);
   font-size: 0.95rem;
   line-height: 1.5;
+}
+ul.uses {
+  display: grid;
+  gap: 2px;
+  padding-left: 1.15em;
+  list-style: disc;
+}
+ul.uses ::marker {
+  color: var(--green);
 }
 .uses b {
   color: var(--ink);
@@ -1594,6 +1753,24 @@ dialog > footer {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.about.wide > div {
+  grid-template-columns: minmax(120px, 210px) minmax(0, 1fr);
+}
+.app-version {
+  font-size: 1.6rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.changes {
+  display: grid;
+  gap: 6px;
+  max-width: 62ch;
+  padding-left: 1.1em;
+  list-style: disc;
+}
+details > .changes {
+  margin-top: 8px;
+}
 .star-row {
   display: flex;
   margin-left: -7px;
@@ -1624,7 +1801,7 @@ dialog > footer {
   inset: 0;
   z-index: 60;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); /* a long title is cut short instead of making the page wider */
   background: var(--ground);
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
 }
@@ -1764,6 +1941,57 @@ details > * + * {
 .recognized .chip {
   min-height: 26px;
 }
+/* The camera button on a phone, and the photos that were taken */
+.take-photo {
+  min-height: 56px;
+  justify-content: center;
+  background: var(--leaf);
+  color: var(--green);
+}
+.take-photo:has(:focus-visible) {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.pages {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+}
+.pages:empty {
+  display: none;
+}
+.pages figure {
+  position: relative;
+  flex: none;
+  margin: 0;
+}
+.pages img {
+  display: block;
+  height: 132px;
+  max-width: 180px;
+  border-radius: var(--radius);
+  object-fit: cover;
+}
+.pages button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ground);
+  color: var(--ink);
+}
+.found-titles {
+  columns: 260px;
+  column-gap: 32px;
+  padding-left: 1.1em;
+  list-style: disc;
+}
 .drop-zone {
   display: flex;
   flex-wrap: wrap;
@@ -1844,9 +2072,11 @@ details > * + * {
   height: 28px;
   color: var(--stone);
 }
+/* Only the button of the file field is shown. What was chosen stands below it, for dropped files too. */
 .drop-zone.big input {
-  max-width: 100%;
-  color: var(--stone);
+  width: 124px;
+  overflow: hidden;
+  color: transparent;
 }
 input[type='file']::file-selector-button {
   min-height: 38px;
@@ -2437,6 +2667,31 @@ input.round:checked::after {
 .setting .help {
   margin-top: 4px;
 }
+/* Settings, Nutrition and Substitutes */
+.food-facts .number,
+.substitutes .number {
+  text-align: right;
+  white-space: nowrap;
+}
+.food-facts th:not(:first-child, :last-child) {
+  text-align: right;
+}
+.food-facts .kind td:first-child {
+  padding-left: 20px;
+}
+.substitutes table {
+  table-layout: fixed;
+}
+.substitutes :is(th, td):first-child {
+  width: 26%;
+}
+.substitutes :is(th, td):last-child {
+  width: 150px;
+  padding-right: 0;
+}
+.substitutes + .substitutes {
+  margin-top: 16px;
+}
 .tabs + section.stack {
   margin-top: 28px;
 }
@@ -2469,6 +2724,12 @@ td select {
 }
 /* On a phone, tables of four columns leave out the third, so that the button at the end stays in reach. */
 @media (max-width: 600px) {
+  .food-facts :is(th, td):is(:nth-child(3), :nth-child(4)) {
+    display: none;
+  }
+  .substitutes :is(th, td):last-child {
+    width: 84px;
+  }
   .table table:has(th:nth-child(4):last-child) :is(th, td):nth-child(3) {
     display: none;
   }
@@ -2732,6 +2993,15 @@ td select {
   .gallery .thumbnails {
     padding: 0 18px;
   }
+  .nutrition {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .amounts .fiber {
+    display: none;
+  }
+  .amounts :is(th, td) {
+    padding-left: 9px;
+  }
   .actions > .btn.main {
     flex: 1 1 100%;
     min-height: 50px;
@@ -2815,6 +3085,18 @@ td select {
   }
   .week-day {
     grid-template-columns: 76px minmax(0, 1fr);
+  }
+  /* The button goes under the name, which needs the width */
+  .week-meal {
+    grid-template-columns: 60px minmax(0, 1fr);
+    align-items: start;
+    gap: 4px 12px;
+  }
+  .week-meal .photo {
+    grid-row: span 2;
+  }
+  .week-meal .made-button {
+    grid-column: 2;
   }
   .week-day .day-head {
     flex-direction: column;
@@ -2932,8 +3214,20 @@ td select {
     padding: 0;
     font-weight: inherit;
   }
-  .uses {
+  .uses,
+  .subs,
+  .fold:not([open]) {
     display: none;
+  }
+  .fold > summary svg {
+    display: none;
+  }
+  .fold > summary {
+    min-height: 0;
+  }
+  .recipe-more {
+    margin-top: 20px;
+    border: 0;
   }
   .item label {
     min-height: 0;

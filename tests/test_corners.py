@@ -20,7 +20,7 @@ from PIL import Image
 
 import make
 from conftest import ROOT, Client
-from app import ai, auth, config, db, download, images, importer, importing, ingredients, main, manage
+from app import ai, auth, config, db, download, images, importer, ingredients, main, manage, photos
 
 
 def png(mode="RGB", size=(400, 300), color=None):
@@ -69,15 +69,15 @@ def test_photo_and_file_refusals(people):
 
 def test_without_a_working_tesseract(people, monkeypatch):
     ana, photo = people["ana"], {"file": ("a.png", png())}
-    monkeypatch.setattr(importing.shutil, "which", lambda name: None)
+    monkeypatch.setattr(photos.shutil, "which", lambda name: None)
     assert "tesseract" in ana("POST", "/api/import/photo", status=400, files=photo)["error"]
-    monkeypatch.setattr(importing.shutil, "which", lambda name: "/bin/false")
+    monkeypatch.setattr(photos.shutil, "which", lambda name: "/bin/false")
     assert "couldn't be read" in ana("POST", "/api/import/photo", status=500, files=photo)["error"]
 
     def too_slow(*args, **kw):
         raise subprocess.TimeoutExpired("tesseract", 120)
 
-    monkeypatch.setattr(importing.subprocess, "run", too_slow)
+    monkeypatch.setattr(photos.subprocess, "run", too_slow)
     assert "took too long" in ana("POST", "/api/import/photo", status=400, files=photo)["error"]
 
 

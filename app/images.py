@@ -73,6 +73,29 @@ def save(data):
     return image_id
 
 
+def stacked(pages):
+    """Several photos as one, below each other: the pages of a recipe for AI, which gets one picture.
+
+    Raises ValueError if one of them can't be read.
+    """
+    try:
+        pictures = [ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB") for data in pages]
+    except Exception as e:
+        raise ValueError("That file isn't a picture this app can read. Try a JPG, PNG or WebP.") from e
+    width = min(max(picture.width for picture in pictures), 1200)
+    pictures = [
+        picture.resize((width, max(1, picture.height * width // picture.width))) for picture in pictures
+    ]
+    whole = Image.new("RGB", (width, sum(picture.height for picture in pictures)), "white")
+    top = 0
+    for picture in pictures:
+        whole.paste(picture, (0, top))
+        top += picture.height
+    out = io.BytesIO()
+    whole.save(out, "JPEG", quality=88)
+    return out.getvalue()
+
+
 def path(image_id, size="full"):
     """Where one size of a picture is kept."""
     return config.IMAGE_DIR / f"{image_id}.{size}.webp"

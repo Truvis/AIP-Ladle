@@ -358,7 +358,12 @@ export default async function browsePage(root, params) {
       h('p', 'Paste a link and the ingredients, method and picture are copied here for you.'),
       h(
         'div.row',
-        h('a.btn.main', { href: '/import' }, icon('link'), 'Add from a link'),
+        h(
+          'a.btn.main',
+          { href: '/import' },
+          icon(state.site.offline ? 'camera' : 'link'),
+          state.site.offline ? 'Add from a file' : 'Add from a link',
+        ),
         h('a.btn', { href: '/new' }, 'Type one in'),
       ),
     )

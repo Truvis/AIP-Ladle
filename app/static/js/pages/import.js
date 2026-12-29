@@ -309,6 +309,31 @@ function sendFile(file, options, onprogress) {
   })
 }
 
+const LARGEST_PHOTO = 3200 // pixels on the longest side. More doesn't make the letters clearer, only the upload slower.
+
+/**
+ * A photo the way the server can read it. The ones an iPhone keeps (HEIC) can only be opened by the phone itself, so they are
+ * turned into a JPG here. So are very large ones, to make them smaller. When that doesn't work, it is sent as it is.
+ */
+async function readyPhoto(file) {
+  const isHeic = /hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name)
+  if (!isHeic && file.size < 5_000_000) return file
+  try {
+    const picture = await createImageBitmap(file, { imageOrientation: 'from-image' })
+    const factor = Math.min(1, LARGEST_PHOTO / Math.max(picture.width, picture.height))
+    const canvas = h('canvas', {
+      width: Math.round(picture.width * factor),
+      height: Math.round(picture.height * factor),
+    })
+    canvas.getContext('2d').drawImage(picture, 0, 0, canvas.width, canvas.height)
+    picture.close()
+    const data = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+    return data ? new File([data], file.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg' }) : file
+  } catch {
+    return file
+  }
+}
+
 /* -------------------------------------------------------------------- page */
 
 /**
@@ -317,7 +342,8 @@ function sendFile(file, options, onprogress) {
  * `inputBox` holds the form for the chosen source. `result` below it shows progress, the problem, or the recipe to check.
  */
 export default async function importPage(root, params) {
-  let source = 'link'
+  const sources = state.site.offline ? SOURCES.filter(([name]) => name !== 'link') : SOURCES
+  let source = sources[0][0]
   let last = {} // what was read most recently, so AI can be asked to read the same thing
   let request = 0
   const title = h('h1', 'Add recipes')
@@ -328,14 +354,14 @@ export default async function importPage(root, params) {
   const { collections } = await api('/api/collections')
   const mine = collections.filter((collection) => collection.mine)
 
-  /** Sends something to be read. A photo travels as a file, everything else as JSON. */
+  /** Sends something to be read. Photos and files travel as they are, everything else as JSON. */
   function send(what) {
     if (what.item) return api(`/api/import/batch/${what.item}`, 'POST')
-    if (!what.photo && !what.page) return api('/api/import', 'POST', what)
+    if (!what.photos && !what.page) return api('/api/import', 'POST', what)
     const form = new FormData()
-    form.append('file', what.photo || what.page)
+    for (const file of what.photos || [what.page]) form.append('file', file)
     if (what.force_ai) form.append('force_ai', '1')
-    return api(what.photo ? '/api/import/photo' : '/api/import/file', 'POST', form)
+    return api(what.photos ? '/api/import/photo' : '/api/import/file', 'POST', form)
   }
 
   async function read(what) {
@@ -363,7 +389,7 @@ export default async function importPage(root, params) {
   /** Offers AI for what was just read. Not for something from the list, because that is read on the server. */
   const aiButton = (label) =>
     state.site.ai &&
-    (last.url || last.text || last.html || last.photo || last.page) &&
+    (last.url || last.text || last.html || last.photos || last.page) &&
     h('button.btn', { type: 'button', onclick: () => read({ ...last, force_ai: true }) }, icon('spark'), label)
 
   /** The recipe that was found, in the form, ready to be corrected and saved. */
@@ -412,7 +438,7 @@ export default async function importPage(root, params) {
               h('summary', `${plural(ignored.length, 'label')} from the site left out`),
               h('p.help', `${ignored.join(', ')}. These don’t match a standard tag.`),
             ),
-          recipe.raw_text && h('details', h('summary', 'Text found in the photo'), h('p.pre.soft', recipe.raw_text)),
+          recipe.raw_text && h('details', h('summary', 'Text found'), h('p.pre.soft', recipe.raw_text)),
         ),
         form,
       ),
@@ -443,18 +469,44 @@ export default async function importPage(root, params) {
     return h('section.stack', h('h2', 'Which ones do you want?'), h('div', links.map(row)), h('div', button))
   }
 
+  /** The recipes in a document that holds more than one. They are saved in the background, like all files. */
+  function severalInFile(titles) {
+    const file = last.page
+    return h(
+      'section.stack',
+      h(
+        'ul.found-titles',
+        titles.slice(0, 60).map((title) => h('li', title)),
+      ),
+      titles.length > 60 && h('p.soft', `And ${titles.length - 60} more.`),
+      batchOptions(),
+      h(
+        'div',
+        h(
+          'button.btn.main',
+          { type: 'button', onclick: guard(() => sendMany([file])) },
+          `Add all ${titles.length} recipes`,
+        ),
+      ),
+    )
+  }
+
   /** Says what went wrong, and offers the ways that can still work. */
   function showProblem(error) {
-    const canTryAnother = ['blocked', 'no_browser', 'busy', 'no_recipe', 'unreachable', 'links'].includes(error.code)
-    const needsPerson = canTryAnother && last.url && !last.html && error.code !== 'links'
+    const canTryAnother = ['blocked', 'no_browser', 'busy', 'no_recipe', 'unreachable', 'links', 'offline'].includes(
+      error.code,
+    )
+    const needsPerson = canTryAnother && last.url && !last.html && !['links', 'offline'].includes(error.code)
+    const isSeveral = error.code === 'several' // not a problem at all, there is only something to choose
     const switchTo = (name, iconName, label) =>
       source !== name && h('button.btn', { type: 'button', onclick: () => choose(name) }, icon(iconName), label)
     fill(
       result,
       h(
         'div.stack',
-        h('p.note.bad', { role: 'alert' }, error.message),
+        h('p.note', { role: 'alert', class: isSeveral ? '' : 'bad' }, error.message),
         error.code === 'links' && chooseLinks(error.links),
+        isSeveral && severalInFile(error.titles),
         needsPerson &&
           h(
             'section.stack',
@@ -467,15 +519,17 @@ export default async function importPage(root, params) {
             h('details', h('summary', 'Bookmark button'), bookmarkHelp()),
           ),
         canTryAnother && h('h2', 'Or another way'),
-        h(
-          'div.row',
-          error.code === 'no_recipe' && !last.force_ai && aiButton('Read it with AI'),
-          switchTo('text', 'copy', 'Paste the text'),
-          switchTo('file', 'camera', 'Use a photo or saved page'),
-          h('a.btn', { href: '/new' }, icon('edit'), 'Type it in'),
-        ),
+        !isSeveral &&
+          h(
+            'div.row',
+            error.code === 'no_recipe' && !last.force_ai && aiButton('Read it with AI'),
+            switchTo('text', 'copy', 'Paste the text'),
+            switchTo('file', 'camera', 'Use a photo or file'),
+            h('a.btn', { href: '/new' }, icon('edit'), 'Type it in'),
+          ),
       ),
     )
+    result.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) // the help above it can fill a small screen
   }
 
   /** The list of what is being added. */
@@ -611,23 +665,67 @@ export default async function importPage(root, params) {
     file() {
       let files = []
       let checkFirst = true
+      let isOneRecipe = false // whether several photos are the pages of one recipe
       const chosen = h('p.soft', { role: 'status' })
       const button = h('button.btn.main', { disabled: true }, 'Add')
       const more = h('div.stack')
       const one = checkbox('Let me check it before it is saved', true, (on) => ((checkFirst = on), update()))
+      const together = checkbox('These photos are one recipe', false, (on) => ((isOneRecipe = on), update()))
+      const pages = h('div.pages')
       const isPhoto = (file) =>
-        file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|avif)$/i.test(file.name)
-      const isPage = (file) => /\.(html?|mhtml|txt|md)$/i.test(file.name)
-      const single = () => files.length === 1 && (isPhoto(files[0]) || isPage(files[0]))
+        file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif|tiff?)$/i.test(file.name)
+      const isDocument = (file) => /\.(html?|mhtml|txt|md|pdf|docx|odt|rtf|epub|eml|webarchive)$/i.test(file.name)
+      const allPhotos = () => files.length > 0 && files.every(isPhoto)
+      const single = () =>
+        (files.length === 1 && (isPhoto(files[0]) || isDocument(files[0]))) || (allPhotos() && isOneRecipe)
       const input = h('input', {
         type: 'file',
         multiple: true,
         'aria-label': 'Photos and files',
-        onchange: () => take([...input.files]),
+        onchange: () => (take([...input.files]), (input.value = '')),
       })
-      function take(added) {
-        files = added
+      // "capture" opens the camera itself on a phone or tablet. Elsewhere it is the same as choosing a file.
+      const camera = h('input.sr-only', {
+        type: 'file',
+        accept: 'image/*',
+        capture: 'environment',
+        'aria-label': 'Take a photo',
+        onchange: () => {
+          if (!camera.files.length) return
+          isOneRecipe = true // more photos after this one are more pages of the same recipe
+          together.querySelector('input').checked = true
+          take([...files.filter(isPhoto), ...camera.files])
+          camera.value = ''
+        },
+      })
+      const cameraText = h('span', 'Take a photo')
+      const cameraButton = h('label.btn.big.take-photo', camera, icon('camera'), cameraText)
+
+      const take = guard(async (added) => {
+        chosen.textContent = added.length ? 'Getting them ready…' : ''
+        files = await Promise.all(added.map((file) => (isPhoto(file) ? readyPhoto(file) : file)))
         update()
+      })
+      /** The photos in a row, so that a bad one can be seen and left out. */
+      function drawPages() {
+        const page = (file, index) => {
+          const address = URL.createObjectURL(file)
+          const gone = () => URL.revokeObjectURL(address)
+          return h(
+            'figure',
+            h('img', { src: address, alt: `Photo ${index + 1}`, onload: gone, onerror: gone }),
+            h(
+              'button',
+              {
+                type: 'button',
+                'aria-label': `Leave out photo ${index + 1}`,
+                onclick: () => ((files = files.filter((other) => other !== file)), update()),
+              },
+              icon('x'),
+            ),
+          )
+        }
+        fill(pages, allPhotos() && files.length <= 12 && files.map(page))
       }
       function update() {
         const megabytes = files.reduce((sum, file) => sum + file.size, 0) / 1_048_576
@@ -635,22 +733,27 @@ export default async function importPage(root, params) {
         chosen.textContent = files.length > 1 ? `${files.length} files${size}` : files[0] ? files[0].name + size : ''
         const saves = files.length > 0 && !(single() && checkFirst)
         one.hidden = !single()
+        together.hidden = !(allPhotos() && files.length > 1 && files.length <= 12)
         button.disabled = !files.length
         button.textContent = saves
           ? 'Add to my recipes'
           : files.length
             ? isPhoto(files[0])
-              ? 'Read photo'
+              ? files.length > 1
+                ? `Read ${files.length} photos`
+                : 'Read photo'
               : 'Read file'
             : 'Add'
-        aiButton.hidden = !state.site.ai || saves || !files.length || !isPhoto(files[0])
+        cameraText.textContent = allPhotos() ? 'Take the next page' : 'Take a photo'
+        aiButton.hidden = !state.site.ai || saves || !allPhotos()
         if (saves && !more.childElementCount) fill(more, batchOptions())
         if (!saves) fill(more)
+        drawPages()
       }
       /** For handwriting, which the reader on this server can't make out. */
       const aiButton = h(
         'button.btn',
-        { type: 'button', onclick: () => read({ photo: files[0], force_ai: true }) },
+        { type: 'button', onclick: () => read({ photos: files, force_ai: true }) },
         icon('spark'),
         'Read with AI',
       )
@@ -658,7 +761,7 @@ export default async function importPage(root, params) {
         event.preventDefault()
         if (!files.length) throw new Error('Choose a file first.')
         if (!(single() && checkFirst)) return sendMany(files)
-        return read(isPhoto(files[0]) ? { photo: files[0] } : { page: files[0] })
+        return read(isPhoto(files[0]) ? { photos: files } : { page: files[0] })
       })
       const zone = h(
         'label.drop-zone.big',
@@ -681,7 +784,10 @@ export default async function importPage(root, params) {
       return h(
         'form.stack',
         { onsubmit: submit },
+        matchMedia('(pointer: coarse)').matches && cameraButton,
         zone,
+        pages,
+        together,
         one,
         more,
         h('div.row', button, aiButton),
@@ -689,11 +795,15 @@ export default async function importPage(root, params) {
           'dl.kinds',
           kind(
             'Photos',
-            'Cookbook pages, printed cards and screenshots, as many as you like. Each photo is one recipe. Handwriting needs AI.',
+            'Cookbook pages, printed cards and screenshots, as many as you like. Hold the camera straight above the page, in good light. Handwriting needs AI.',
+          ),
+          kind(
+            'Documents',
+            'PDF, also scanned ones, Word (.docx), LibreOffice (.odt), RTF, text and e-books (.epub). A whole cookbook is split into its recipes.',
           ),
           kind(
             'Saved pages',
-            '.html, .mhtml and .txt files, or a zip of them. A list of links or your saved bookmarks works too.',
+            '.html, .mhtml, .webarchive and .eml files, or a zip of them. A list of links or your saved bookmarks works too.',
           ),
           kind('Paprika', 'Settings, Export recipes: the .paprikarecipes file.'),
           kind('Mealie', 'A backup, or a zip of exported recipes.'),
@@ -711,10 +821,10 @@ export default async function importPage(root, params) {
     source = name
     request++ // forget anything still being read
     fill(result)
-    fill(inputBox, h('div.stack.loose', segmented(SOURCES, source, choose, 'Where the recipe is'), forms[source]()))
+    fill(inputBox, h('div.stack.loose', segmented(sources, source, choose, 'Where the recipe is'), forms[source]()))
   }
 
-  choose(params.get('source') === 'file' ? 'file' : 'link')
+  choose(params.get('source') === 'file' ? 'file' : sources[0][0])
   fill(
     root,
     h('div.page-head', title, h('a.btn', { href: '/new' }, icon('edit'), 'Type it in')),

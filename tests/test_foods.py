@@ -275,7 +275,8 @@ def test_dry_wet_remaining_and_all(v):
     said = ["Whisk the dry ingredients.", "Beat the wet ingredients.", "Mix everything in a bowl."]
     dry, wet, all_of = foods_in(v, grouped, said)
     assert dry["uses"] == ["all-purpose flour", "baking powder", "salt", "sugar"]
-    assert wet["uses"] == ["eggs", "milk", "vanilla extract"] and len(all_of["uses"]) == 7
+    assert wet["uses"] == ["eggs", "milk", "vanilla extract"]
+    assert all_of["uses"] == []  # it is what the first two steps made; the list isn't needed a second time
     assert foods_in(v, lines, said)[0]["uses"] == []  # without headings the recipe doesn't say which are dry
     lines = ["1 lb beef", "1 tsp cumin", "1 tsp paprika", "1 onion", "2 cups broth"]
     steps = [
@@ -440,22 +441,15 @@ def test_the_table_of_foods_adds_up():
     for name, (facts, _, _) in table.items():
         assert facts["saturated_fat"] <= facts["fat"], name
         assert facts["fat"] + facts["carbs"] + facts["protein"] <= 102, name
-        made = (
-            4 * (facts["carbs"] - facts["fiber"])
-            + 2 * facts["fiber"]
-            + 4 * facts["protein"]
-            + 9 * facts["fat"]
-        )
-        alcohol = (
+        most = 4 * facts["carbs"] + 4 * facts["protein"] + 9 * facts["fat"]
+        least = most - 4 * facts["fiber"]  # nobody agrees on how much of the fiber counts
+        special = (
             any(word in name for word in drinks)
-            or facts["calories"] > made + 20
+            or facts["calories"] > most + 20
             or name in ("sweetener", "spirulina")
         )
-        assert alcohol or abs(made - facts["calories"]) <= max(30, 0.25 * facts["calories"]), (
-            name,
-            made,
-            facts,
-        )
+        off = max(least - facts["calories"], facts["calories"] - most)
+        assert special or off <= max(20, 0.18 * facts["calories"]), (name, least, most, facts)
 
 
 def _seed_foods():
@@ -661,11 +655,11 @@ def test_what_a_step_is_about(v, lines, step, uses):
         ("1 egg white", 17),
         ("1 cup skim milk", 83),
         ("1 cup whole milk", 149),
-        ("1 lb 95% lean ground beef", 594),
+        ("1 lb 95% lean ground beef", 621),
         ("1 lb 80/20 ground beef", 1152),
         ("1/2 cup light mayonnaise", 262),
         ("1 cup light coconut milk", 149),
-        ("8 small flour tortillas", 672),
+        ("8 small flour tortillas", 685),
         ("1 large onion", 59),
         ("1 small onion", 29),
         ("zest of 1 orange", 3),
@@ -710,7 +704,7 @@ def test_toppings_without_an_amount_dont_stop_an_estimate(v):
     ]
     items = [upkeep.with_aisle(v, item) for item in parse_block(lines, v)]
     facts, share, left_out = nutrition.estimate(items, 4)
-    assert share == 1 and facts["calories"] == 304 and left_out == ["sour cream", "salsa", "avocado"]
+    assert share == 1 and facts["calories"] == 307 and left_out == ["sour cream", "salsa", "avocado"]
 
 
 REAL = json.loads((ROOT / "tests" / "fixtures" / "published.json").read_text("utf-8"))

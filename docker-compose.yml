@@ -1,7 +1,7 @@
 services:
   ladle:
     build: .
-    image: ladle:1.4.1
+    image: ladle:1.6.0
     container_name: ladle
     restart: unless-stopped
     ports:
@@ -17,6 +17,8 @@ services:
       # The browser below. Put BROWSER_URL=off in .env to do without it.
       BROWSER_URL: ${BROWSER_URL:-http://browser:3000}
       ALLOW_PRIVATE_URLS: ${ALLOW_PRIVATE_URLS:-false}
+      # true: never contact anything outside your own network. See "Without internet" in the README.
+      OFFLINE: ${OFFLINE:-false}
       # Optional. Anything set here is locked in the Settings page.
       SITE_NAME: ${SITE_NAME:-}
       AI_PROVIDER: ${AI_PROVIDER:-}
@@ -40,7 +42,7 @@ services:
   # data and isn't reachable from outside. To do without it, see "Sites that refuse" in the README.
   browser:
     build: ./browser
-    image: ladle-browser:1.4.1
+    image: ladle-browser:1.6.0
     container_name: ladle-browser
     restart: unless-stopped
     environment:

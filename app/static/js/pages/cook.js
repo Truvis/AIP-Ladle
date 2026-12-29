@@ -7,6 +7,7 @@ import { state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
 import { progressOf } from '../progress.js'
 import { go } from '../router.js'
+import { substituteLine, substitutesOf } from '../substitutes.js'
 import { convertTemperatures, showIngredient } from '../units.js'
 import { dialog, guard, iconButton } from '../widgets.js'
 import { loadRecipe, preferredUnits, wantedServings, stepAmounts, stepText } from './recipe.js'
@@ -24,6 +25,8 @@ export default async function cookPage(root, params, id, token) {
   const last = recipe.steps.length // one past the final step: the "all done" screen
   const canRecord = state.user && !token
   const progress = progressOf(recipe.id) // shared with the checklist on the recipe page
+  const swaps = substitutesOf(recipe, token) // what was picked on the recipe page
+  if (swaps.count()) await swaps.load().catch(() => {})
   let position = Math.min(Math.max(0, Math.trunc(Number(params.get('step'))) || 0), last)
 
   /* keep the screen on. The browser drops this whenever the page is hidden, so ask again on return. */
@@ -61,7 +64,7 @@ export default async function cookPage(root, params, id, token) {
       stage,
       h('p.soft', `Step ${position + 1} of ${last}${step.section ? `, ${step.section}` : ''}`),
       h('p.instruction', stepText(convertTemperatures(step.text, system))),
-      stepAmounts(step, recipe, factor, system),
+      stepAmounts(step, recipe, factor, system, swaps),
     )
   }
 
@@ -85,13 +88,15 @@ export default async function cookPage(root, params, id, token) {
         'div',
         recipe.ingredients.map((ingredient, index) => {
           const { amount, text } = showIngredient(ingredient, factor, system)
+          const sub = swaps.at(index)
+          const [quantity, name] = sub ? substituteLine(sub, factor, system) : [amount, text]
           const check = (event) => progress.set('ingredients', index, event.target.checked)
           const box = h('input.round', {
             type: 'checkbox',
             checked: progress.has('ingredients', index),
             onchange: check,
           })
-          return h('label.ingredient', box, h('b.amount', amount), ' ', h('span', text))
+          return h('label.ingredient', box, h('b.amount', quantity), ' ', h('span', name))
         }),
       ),
     )

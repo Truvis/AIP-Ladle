@@ -1,3 +1,3 @@
 """Ladle, a recipe site you host yourself. See docs/ARCHITECTURE.md for how it is put together."""
 
-VERSION = "1.4.1"
+VERSION = "1.6.0"

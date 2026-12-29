@@ -42,6 +42,8 @@ MADE = re.compile(
 OTHERWISE = re.compile(
     r"\bbaking (?=(?:sheet|pan|dish|tray|paper|parchment|tin|rack|stone|mat)s?\b)"
     r"|(?:^|(?<=[.:;,]\s)|(?<=\bto\s)|(?<=\band\s))cream(?:ing)? (?=(?:the|together|butter|your|in)\b)"
+    r"|\bmeat (?=(?:sauce|mixture|filling)\b)"
+    r"|\b(?:while|when|before|until|as) (?:you |you're |you are |I )?(?:make|making|made|prepare|preparing) (?:the|your)\b[^.;,]*"
     r"|\buntil (?:all )?(?:of )?(?:the )?(?:other |dry |wet )?ingredients\b|\bice bath\b|\bwater bath\b",
     re.I,
 )
@@ -53,6 +55,8 @@ EVERYTHING = re.compile(
     r"|\beverything (?:in|into|to)\b",
     re.I,
 )
+# "Add the pecans and mix everything": everything that is in the bowl by now, not all that is on the list
+TOGETHER = re.compile(r"\b(?:combine|mix|blend|toss|whisk|stir)\b (?:everything|the ingredients|all)\b", re.I)
 REMAINING = re.compile(
     r"\b(?:remaining|rest of the|rest of your|other|leftover) (?:of the )?(ingredients|spices|seasonings|vegetables|veggies)\b",
     re.I,
@@ -105,6 +109,16 @@ FRUIT = {
 EXCEPT = re.compile(r"\b(?:except|but|apart from|besides|other than)(?: for)?\b([^.;]*)", re.I)
 OIL = re.compile(r"\b(?:heat|warm|swirl)\b[^.]{0,40}\boil\b", re.I)
 FOR_THE = re.compile(r"^\W*(?:meanwhile,? )?(?:to make|for|make) (?:the|your) ([a-z' -]{3,40}?)\s*[,:]", re.I)
+# "To make the garlic butter shrimp with cauliflower rice: Season the shrimp." The first part only names the dish.
+TITLE = re.compile(
+    r"^\W*(?:(?:meanwhile|first|next|then|finally|step \d+)[,:.]?\s+)?(?:(?:to )?(?:make|prepare|assemble|build|cook)|for) "
+    r"(?:the|your|a|an) ([^.:;!?]{3,90}?)\s*(?::|(?<=[a-z]) [-–—](?= ))",
+    re.I,
+)
+# The pepper that goes with salt is the black one, also when there is a bell pepper on the list
+SALT_AND_PEPPER = re.compile(
+    r"\b(salt\s*(?:,|and|&|\+)\s*(?:and )?(?:freshly |fresh )?(?:ground |cracked )*)(?=pepper\b)", re.I
+)
 DRY_WET = re.compile(r"\b(dry|wet)(?: and (dry|wet))? ingredients\b", re.I)
 NOTES = re.compile(
     r"\b(?:see|check|read|refer to|in)\s+(?:the\s+|my\s+|recipe\s+)*notes?\b(?:\s*#?(\d))?|\(notes?\s*#?(\d)\)|\*see note",
@@ -310,6 +324,25 @@ def _clean_name(text):
     return " ".join(words)
 
 
+def _without_title(text, lines):
+    """A step without the name of the dish or mixture that it opens with, so that isn't read as what goes in.
+
+    "To make the garlic butter shrimp: season the shrimp" is about shrimp, not about butter. In "Make the rice: cook until
+    done" the name is an ingredient, so that stays.
+    """
+    title = TITLE.match(text)
+    if not title:
+        return text
+    name = " ".join(tokens(title.group(1)))
+    last = name.split()[-1] if name else ""
+    known = {line.food_key for line in lines} | {line.tag for line in lines} | {line.also for line in lines}
+    if name in known:
+        return text
+    single = not re.search(r"\b(?:with|and|&|in|on|over)\b", title.group(1), re.I)
+    kept = last if single and any(line.name and line.name[-1] == last for line in lines) else ""
+    return f"{kept}. {text[title.end() :]}"
+
+
 def _group(name, lines):
     """The places in the group that a step calls by this name, or an empty set."""
     wanted = _words_of_group(name)
@@ -357,15 +390,16 @@ def explain(steps, ingredients, notes=""):
     serving = {line.place for line in lines if SERVING.search(f"{line.original} {line.section}")}
     out = []
     for step in steps:
-        text = OTHERWISE.sub(" ", step["text"])
+        text = SALT_AND_PEPPER.sub(r"\1black ", OTHERWISE.sub(" ", step["text"]))
         here = _group(step.get("section") or "", lines) if step.get("section") else set()
         opening = FOR_THE.match(text)  # "For the frosting, beat the butter": it is about that group
         if not here and opening:
             here = _group(opening.group(1), lines)
-        uses, unclear = _by_name(text, lines, here, used), ""
+        said = _without_title(text, lines)
+        uses, unclear = _by_name(said, lines, here, used), ""
         if here:
-            uses = _in_group(text, lines, here, uses)
-        family = _by_family(text, lines, uses, here, used)
+            uses = _in_group(said, lines, here, uses)
+        family = _by_family(said, lines, uses, here, used)
         uses |= (family & here) or family
 
         dry_wet = DRY_WET.search(text)
@@ -387,7 +421,7 @@ def explain(steps, ingredients, notes=""):
         elif dry_wet:
             for kind in filter(None, dry_wet.groups()):
                 uses |= _group(kind, lines)
-        elif EVERYTHING.search(text) and not name:
+        elif _means_everything(text, lines, here, used) and not name:
             without = EXCEPT.search(text)
             uses |= ((here or everything) - serving) or here or everything
             if without:
@@ -415,13 +449,23 @@ def explain(steps, ingredients, notes=""):
             )
             uses |= spices & here if here & spices else spices
 
-        pointer, said = NOTES.search(text), ""
+        pointer, notes_said = NOTES.search(text), ""
         if pointer:
-            said = _notes_for(pointer, notes) if notes.strip() else None
+            notes_said = _notes_for(pointer, notes) if notes.strip() else None
         used |= uses
         before = uses or before
-        out.append({"uses": sorted(uses), "unclear": unclear, "notes": said})
+        out.append({"uses": sorted(uses), "unclear": unclear, "notes": notes_said})
     return out
+
+
+def _means_everything(text, lines, here, used):
+    """Whether a step uses all the ingredients: "add all the ingredients to a blender"."""
+    found = EVERYTHING.search(text)
+    if not found or not TOGETHER.match(found.group()):
+        return bool(found)
+    # "Toss everything together" at the end is about what is in the pan already
+    mostly_in = len(used) * 2 >= len(lines)
+    return not mostly_in and not _by_name(text[: found.start()], lines, here, set())
 
 
 def _greens(lines):

@@ -36,6 +36,7 @@ def boot(ctx):
         "user": None,
         "ai": bool(user) and ai.enabled(settings),
         "mail": mail.enabled(settings),
+        "offline": config.OFFLINE,  # links can't be opened, so the interface doesn't offer to
         "can_reset": mail.enabled(settings) and bool(settings["site_url"]),
     }
     if user:

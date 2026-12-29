@@ -15,6 +15,7 @@ import secrets
 import sqlite3
 
 from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
@@ -189,12 +190,15 @@ async def _read_form(request):
     if not request.headers.get("content-length"):  # browsers always send it; without it the size is unknown
         raise Fail(UNREADABLE, 411)
     data, files = {}, {}
-    async with request.form(max_files=10, max_part_size=config.MAX_UPLOAD) as form:
-        for name, value in form.multi_items():
-            if hasattr(value, "read"):
-                files.setdefault(name, []).append((value.filename, await value.read()))
-            else:
-                data[name] = value
+    try:
+        async with request.form(max_files=30, max_part_size=config.MAX_UPLOAD) as form:
+            for name, value in form.multi_items():
+                if hasattr(value, "read"):
+                    files.setdefault(name, []).append((value.filename, await value.read()))
+                else:
+                    data[name] = value
+    except HTTPException as e:  # a form that is broken, or has far too many files
+        raise Fail(UNREADABLE) from e
     return data, files
 
 

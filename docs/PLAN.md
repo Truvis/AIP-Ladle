@@ -45,6 +45,10 @@ The most useful source was Mealie's own user survey (October 2024), where people
 - **AI is a helper, never required.** Its answers go through the same dictionary, and any ingredient that isn't in the original text is pointed out.
 - **Links to private network addresses are refused**, so the importer can't be used to reach other machines on your network.
 
+- **Substitutes stay out of the way.** They show when somebody asks, and never become part of the recipe, its tags or a list. The label changes by the difference between the substitute and the ingredient, which also works when its numbers came from a site.
+- **Nutrition can be checked.** Each food names the entry of the USDA database behind it, and everything can be changed in the app.
+- **A photo and a PDF are the same problem:** words with places on a page. One reader puts both in order, so what is learned from one helps the other.
+- **Nothing goes out by itself.** The server contacts another machine only when a person asks for it, and never with `OFFLINE=true`.
 - **The cooking comes first.** A recipe page starts with the picture, a checklist of ingredients and the method step by step. Tags, ratings and where it came from are below that.
 - **Photos are chosen, not guessed.** An import copies the photos in the main part of the page, leaves out logos, ads, faces and links to other recipes, and lets the person pick.
 
@@ -61,13 +65,27 @@ The most useful source was Mealie's own user survey (October 2024), where people
 
 ## Left out for now
 
-- HEIC photos (iPhones can send JPEG)
+- HEIC photos from a computer (a phone turns them into JPEG itself)
+- Old Word files (.doc), Excel, PowerPoint and Pages files
 - The extension for Firefox and Safari; the bookmark button works there
 - One recipe used as an ingredient in another
 - Recipes from video links
 - Single sign-on (OIDC)
 
 ## Sources
+
+Substitutes and nutrition:
+
+- https://extension.colostate.edu/resource/ingredient-substitutions
+- https://food.unl.edu/ingredient-substitutions
+- https://www.ndsu.edu/agriculture/extension/publications/ingredient-substitutions
+- https://extension.illinois.edu/food/recipe-substitutions
+- https://pubs.nmsu.edu/_e/E131/
+- https://extension.missouri.edu/publications/mp564
+- https://www.americastestkitchen.com/lessons/articles/100134-smart-everyday-substitutions
+- USDA National Nutrient Database for Standard Reference, release 28 (public domain), from https://github.com/alyssaq/usda-sqlite
+
+Other recipe apps:
 
 - https://mealie.io/news/surveys/2024-october/q12/ and /q13/
 - https://cooklang.org/blog/42-tandoor-vs-mealie-vs-kitchenowl/ (written by a competing project)
