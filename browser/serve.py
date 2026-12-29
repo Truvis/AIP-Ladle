@@ -7,12 +7,24 @@ without a screen, and gives Ladle what a page looks like once it has loaded:
     POST /picture  {"url": ..., "page": ...}  -> the bytes of a picture, as the browser gets them
     GET  /health                              -> {"ok": true, "browser": "Chrome/..."}
 
+Some sites ask whether somebody is a person. Then a person can answer: they see the page in Ladle, and click and type in it.
+
+    POST /visit       {"url", "width", "height"}   -> {"id"}: opens a page and keeps it open
+    POST /visit/look  {"id"}                       -> {"picture" (JPEG as base64), "url", "title", "recipe"}
+    POST /visit/do    {"id", "what": "click", "x", "y"}, {"what": "scroll", "y"}, {"what": "text", "text"},
+                      {"what": "key", "key": "Enter"}, {"what": "back"} or {"what": "reload"}
+    POST /visit/take  {"id"}                       -> {"url", "html"}: the page as it is now
+    POST /visit/end   {"id"}
+
+Every question can have "who": a name for the person it is for. Each has cookies of their own, so what one of them did on a
+site, such as signing in, isn't there for the others. They are kept until the container stops.
+
 It runs in a container of its own, because a browser is large and shows pages from anywhere: this one has no access to
 Ladle's data, and isn't reachable from outside. It uses nothing but Python's standard library, and talks to Chromium
 through a pipe, in the browser's own debugging language (https://chromedevtools.github.io/devtools-protocol/).
 
 What it doesn't do: solve puzzles that ask whether somebody is human, or get past a paywall. When a site insists on one
-of those, the answer is code "blocked" and a person has to open the page.
+of those, the answer of /open is code "blocked", and a person has to look at the page.
 """
 
 import base64
@@ -21,6 +33,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import shutil
 import signal
 import socket
@@ -40,6 +53,10 @@ RESTART_AFTER = 200  # pages, because browsers grow
 LOAD_SECONDS = 25  # to get an answer and load the page
 EXTRA_SECONDS = 12  # after that, for scripts to put the recipe in, or for "checking your browser" to finish
 MAX_BYTES = 25_000_000
+VISITS = 3  # pages that people are looking at, at the same time
+VISIT_IDLE = 120  # seconds without a question until such a page is closed
+KEYS = {"Enter": 13, "Backspace": 8, "Tab": 9, "Escape": 27, "ArrowUp": 38, "ArrowDown": 40, "ArrowLeft": 37}
+KEYS |= {"ArrowRight": 39, "Delete": 46, "PageUp": 33, "PageDown": 34, "Home": 36, "End": 35}
 # Fonts, films and sound take time and say nothing about a recipe.
 SKIP = [
     "*.woff",
@@ -178,6 +195,7 @@ class Chrome:
             raise RuntimeError("Chromium isn't installed")
         self.profile = tempfile.mkdtemp(prefix="browser-")
         self.pages = 0
+        self.people: dict[str, str] = {}  # who -> the browser's own name for their set of cookies
         self._next, self._answers, self._events = 0, {}, {}
         self._ready = threading.Condition()
         self._write_lock = threading.Lock()
@@ -300,10 +318,34 @@ class Chrome:
             raise Problem(answer["error"].get("message", "The browser refused."), "unreachable")
         return answer["result"]
 
-    def tab(self):
+    def tab(self, who=""):
         """Open an empty tab. Use it with "with", which closes it."""
         self.pages += 1
-        return Tab(self)
+        return Tab(self, self.cookies_of(who) if who else None)
+
+    def cookies_of(self, who):
+        """The set of cookies of one person. There is a new, empty one the first time."""
+        if who not in self.people:
+            self.people[who] = self.call("Target.createBrowserContext")["browserContextId"]
+        return self.people[who]
+
+    def all_cookies(self):
+        """Everybody's cookies, to give to the next browser: {who: [cookie, ...]}."""
+        kept = {}
+        for who, context in self.people.items():
+            try:
+                kept[who] = self.call("Storage.getCookies", browserContextId=context)["cookies"]
+            except Problem:
+                pass
+        return kept
+
+    def give_cookies(self, kept):
+        """Put back what all_cookies() returned."""
+        for who, cookies in kept.items():
+            known = {"name", "value", "domain", "path", "secure", "httpOnly", "sameSite", "expires"}
+            again = [{name: one[name] for name in known if name in one} for one in cookies]
+            if again:
+                self.call("Storage.setCookies", cookies=again, browserContextId=self.cookies_of(who))
 
     def stop(self, keep_profile=False):
         """End the browser and everything it started."""
@@ -346,9 +388,10 @@ CHALLENGE = re.compile(
 class Tab:
     """One tab of the browser."""
 
-    def __init__(self, chrome):
+    def __init__(self, chrome, context=None):
         self.chrome = chrome
-        self.target = chrome.call("Target.createTarget", url="about:blank")["targetId"]
+        where = {"browserContextId": context} if context else {}
+        self.target = chrome.call("Target.createTarget", url="about:blank", **where)["targetId"]
         self.session = chrome.call("Target.attachToTarget", targetId=self.target, flatten=True)["sessionId"]
         self.events = chrome._events[self.session] = []
 
@@ -418,14 +461,18 @@ class Browser:
         self.lock = threading.Lock()
         self.chrome = None
         self.busy = 0
+        self.visits: dict[str, Visit] = {}
+        threading.Thread(target=self._close_idle, daemon=True).start()
 
     def _get(self):
         """The running browser. Starts one if there is none, it stopped, or it has been running for long."""
         with self.lock:
             old = self.chrome
             if old and (not old.alive or (old.pages >= RESTART_AFTER and not self.busy)):
+                kept = old.all_cookies() if old.alive else {}
                 old.stop()
-                self.chrome = None
+                self.chrome = Chrome(self.proxy.port)
+                self.chrome.give_cookies(kept)
             if not self.chrome:
                 self.chrome = Chrome(self.proxy.port)
             self.busy += 1
@@ -441,12 +488,12 @@ class Browser:
         self._done()
         return chrome.version["product"]
 
-    def page(self, url):
+    def page(self, url, who=""):
         """Open a page, let its scripts run, and return what is there then."""
         with self.places:
             chrome = self._get()
             try:
-                with chrome.tab() as tab:
+                with chrome.tab(who) as tab:
                     tab.call("Network.setBlockedURLs", urls=SKIP)
                     return self._read(tab, url)
             finally:
@@ -496,12 +543,12 @@ class Browser:
             raise Problem("That page is too large to import.", "too_large")
         return {"url": tab.run("location.href") or url, "status": status, "html": html}
 
-    def picture(self, url, page=None):
+    def picture(self, url, page=None, who=""):
         """The bytes of a picture, opened in the same browser and so with the same cookies as its page."""
         with self.places:
             chrome = self._get()
             try:
-                with chrome.tab() as tab:
+                with chrome.tab(who) as tab:
                     tab.open(url, page)
                     limit = time.monotonic() + LOAD_SECONDS
                     while time.monotonic() < limit:
@@ -524,12 +571,142 @@ class Browser:
             finally:
                 self._done()
 
+    # --- pages that a person looks at
+
+    def visit(self, url, who, width, height):
+        """Open a page for a person and keep it open. Returns its id."""
+        with self.lock:
+            for old in [one for one in self.visits.values() if one.who == who]:
+                self._end(old)  # everybody has one at a time
+            if len(self.visits) >= VISITS:
+                raise Problem("Others are using the browser right now. Try again in a minute.", "busy")
+        chrome = self._get()
+        try:
+            visit = Visit(chrome.tab(who), who, width, height)
+            visit.go(url)
+        except BaseException:
+            self._done()
+            raise
+        with self.lock:
+            self.visits[visit.id] = visit
+        return visit.id
+
+    def visited(self, number, who):
+        """A page that somebody has open."""
+        with self.lock:
+            visit = self.visits.get(number)
+            if not visit or visit.who != who or not visit.tab.chrome.alive:
+                raise Problem("That page was closed. Open it again.", "closed")
+            visit.used = time.monotonic()
+            return visit
+
+    def end(self, number, who):
+        """Close a page that somebody had open."""
+        with self.lock:
+            visit = self.visits.get(number)
+            if visit and visit.who == who:
+                self._end(visit)
+
+    def _end(self, visit):
+        """Close one. The lock is held."""
+        self.visits.pop(visit.id, None)
+        self.busy -= 1
+        visit.tab.__exit__()
+
+    def _close_idle(self):
+        """Close the pages of people who went away without saying so."""
+        while True:
+            time.sleep(5)
+            with self.lock:
+                for visit in list(self.visits.values()):
+                    if time.monotonic() - visit.used > VISIT_IDLE or not visit.tab.chrome.alive:
+                        self._end(visit)
+
+
+class Visit:
+    """A page that a person is looking at from Ladle, and clicks and types in."""
+
+    def __init__(self, tab, who, width, height):
+        self.id, self.who, self.used = secrets.token_urlsafe(16), who, time.monotonic()
+        self.tab = tab.__enter__()
+        self.width, self.height = max(300, min(int(width), 1600)), max(300, min(int(height), 1400))
+        tab.call(
+            "Emulation.setDeviceMetricsOverride",
+            width=self.width,
+            height=self.height,
+            deviceScaleFactor=1,
+            mobile=False,
+        )
+
+    def go(self, url):
+        """Go to an address. A refusal is no problem here: the person can see what the site says."""
+        try:
+            self.tab.open(url)
+        except Problem as e:
+            if e.code not in ("blocked", "busy"):
+                self.tab.__exit__()
+                raise
+
+    def look(self):
+        """What the page looks like now, and whether there is a recipe in it."""
+        self.tab.events.clear()  # nobody asks for those here, and they add up
+        seen = self.tab.run(LOOK) or {}
+        shot = self.tab.call("Page.captureScreenshot", format="jpeg", quality=60, timeout=20)
+        return {
+            "picture": shot["data"],
+            "url": self.tab.run("location.href") or "",
+            "title": seen.get("title", ""),
+            "recipe": bool(seen.get("recipe")),
+            "width": self.width,
+            "height": self.height,
+        }
+
+    def do(self, said):
+        """Pass on one thing that the person did."""
+        what, call = said.get("what"), self.tab.call
+        if what == "click":
+            x, y = (
+                max(0, min(float(said.get(name) or 0), most))
+                for name, most in (("x", self.width), ("y", self.height))
+            )
+            call("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
+            for kind in ("mousePressed", "mouseReleased"):
+                call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1)
+        elif what == "scroll":
+            far = max(-2000, min(float(said.get("y") or 0), 2000))
+            call(
+                "Input.dispatchMouseEvent",
+                type="mouseWheel",
+                x=self.width / 2,
+                y=self.height / 2,
+                deltaX=0,
+                deltaY=far,
+            )
+        elif what == "text":
+            call("Input.insertText", text=str(said.get("text") or "")[:500])
+        elif what == "key" and said.get("key") in KEYS:
+            code = {"key": said["key"], "code": said["key"], "windowsVirtualKeyCode": KEYS[said["key"]]}
+            text = {"text": "\r"} if said["key"] == "Enter" else {}
+            call("Input.dispatchKeyEvent", type="keyDown", **code, **text)
+            call("Input.dispatchKeyEvent", type="keyUp", **code)
+        elif what == "back":
+            self.tab.run("history.back()")
+        elif what == "reload":
+            call("Page.reload")
+
+    def take(self):
+        """The page as it is now."""
+        html = self.tab.run("document.documentElement.outerHTML") or ""
+        if len(html) > MAX_BYTES:
+            raise Problem("That page is too large to import.", "too_large")
+        return {"url": self.tab.run("location.href") or "", "html": html}
+
 
 # --- answering Ladle -----------------------------------------------------------------------------
 
 
 class Handler(BaseHTTPRequestHandler):
-    """The three addresses described at the top."""
+    """The addresses described at the top."""
 
     browser: Browser
     protocol_version = "HTTP/1.1"
@@ -543,6 +720,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
+        if self.browser.chrome:
+            self.send_header(
+                "X-Browser", self.browser.chrome.version["product"]
+            )  # Ladle's own requests follow it
         self.end_headers()
         self.wfile.write(body)
 
@@ -556,12 +737,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(503, {"error": str(e)})
 
     def do_POST(self):
-        """/open and /picture"""
+        """/open, /picture and /visit"""
         try:
             length = int(self.headers.get("Content-Length") or 0)
             asked = json.loads(self.rfile.read(min(length, 100_000)) or b"{}")
-            url = asked["url"]
-            if not isinstance(url, str) or urlsplit(url).scheme not in ("http", "https"):
+            who = str(asked.get("who") or "")[:40]
+            is_known = self.path.startswith("/visit/")  # about a page that is open already
+            url = asked["id"] if is_known else asked["url"]
+            if not isinstance(url, str) or (not is_known and urlsplit(url).scheme not in ("http", "https")):
                 raise ValueError
         except (ValueError, KeyError, TypeError):
             return self._send(
@@ -569,11 +752,26 @@ class Handler(BaseHTTPRequestHandler):
             )
         try:
             if self.path == "/open":
-                return self._send(200, self.browser.page(url))
+                return self._send(200, self.browser.page(url, who))
             if self.path == "/picture":
                 return self._send(
-                    200, self.browser.picture(url, asked.get("page")), "application/octet-stream"
+                    200, self.browser.picture(url, asked.get("page"), who), "application/octet-stream"
                 )
+            if self.path == "/visit":
+                size = (asked.get("width") or 1000, asked.get("height") or 700)
+                return self._send(200, {"id": self.browser.visit(url, who, *size)})
+            if self.path == "/visit/end":
+                self.browser.end(url, who)
+                return self._send(200, {"ok": True})
+            if is_known:
+                visit = self.browser.visited(url, who)
+                if self.path == "/visit/look":
+                    return self._send(200, visit.look())
+                if self.path == "/visit/take":
+                    return self._send(200, visit.take())
+                if self.path == "/visit/do":
+                    visit.do(asked)
+                    return self._send(200, {"ok": True})
         except Problem as e:
             return self._send(422, {"error": str(e), "code": e.code})
         except (RuntimeError, OSError) as e:

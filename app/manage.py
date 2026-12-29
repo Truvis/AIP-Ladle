@@ -37,6 +37,7 @@ def boot(ctx):
         "user": None,
         "ai": bool(user) and ai.enabled(settings),
         "mail": mail.enabled(settings),
+        "browser": bool(config.BROWSER_URL),  # pages can be looked at in the browser container
         "offline": config.OFFLINE,  # links can't be opened, so the interface doesn't offer to
         "can_reset": mail.enabled(settings) and bool(settings["site_url"]),
     }

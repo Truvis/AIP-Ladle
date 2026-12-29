@@ -299,7 +299,8 @@ def test_answers_that_cant_be_true(changes, sure):
 def test_the_built_in_table_is_believable():
     """The same check for our own table, except for alcohol, whose calories aren't in the other values.
 
-    In two of the official entries that are used, the sugar was measured apart and is a little more than the carbs.
+    In two of the official entries that are used, the sugar was measured apart and is a little more than the carbs. Citric acid gives
+    energy, but is none of the three.
     """
     odd = [
         name for name, (row, _, _) in nutrition._read_table()[0].items()
@@ -308,9 +309,9 @@ def test_the_built_in_table_is_believable():
     alcohol = re.compile(
         r"extract|wine|champagne|vodka|rum|bourbon|tequila|brandy|gin|sherry|vermouth|sake|mirin|liqueur|aperol|bitters|irish cream|amaretto|menthe|ouzo"
         r"|whiskey|mezcal|calvados|cognac|port$|madeira|chartreuse|limoncello|schnapps|creme de|campari|pimm|jagermeister|kirsch|grappa"
-        r"|cachaca|southern comfort|everclear|absinthe|vanilla bean"
+        r"|cachaca|southern comfort|everclear|absinthe|vanilla bean|advocaat|soju|baijiu|aquavit"
     )
-    assert [name for name in odd if not alcohol.search(name)] == ["deli turkey", "fry sauce"]
+    assert [name for name in odd if not alcohol.search(name)] == ["deli turkey", "fry sauce", "citric acid"]
 
 
 # --- links to the recipe -------------------------------------------------------------------------

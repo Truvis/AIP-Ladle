@@ -9,6 +9,7 @@ import { seenByChoices, seenByValues } from '../actions.js'
 import { fill, h, icon } from '../dom.js'
 import { plural, showDay, dayOf } from '../format.js'
 import { checkbox, confirmAction, field, guard, segmented, select, toast } from '../widgets.js'
+import { openRemote } from '../remote.js'
 import { recipeForm } from './edit.js'
 
 const SOURCES = [
@@ -16,6 +17,13 @@ const SOURCES = [
   ['file', 'Photos and files'],
   ['text', 'Text'],
 ]
+
+/** What to do when the browser container could have helped, but isn't there. */
+const browserHelp = () =>
+  h(
+    'p.help',
+    'Whoever runs this site can start it with “docker compose up -d”. It needs the “browser” part of docker-compose.yml. Settings → About shows whether it answers.',
+  )
 
 /* ------------------------------------------------- the person's own browser */
 
@@ -144,6 +152,7 @@ const GROUPS = [
   ['added', 'Added', (item) => item.state === 'added'],
 ]
 const NEED_A_LOOK = ['yours', 'similar', 'incomplete', 'failed', 'check']
+const RETRY = '/api/import/batch/retry'
 const LOOK_AGAIN = 1500 // milliseconds between looking how far it is
 const MOST_ROWS = 200 // of one group. More would be slow to draw.
 
@@ -192,7 +201,18 @@ async function followBatch(place, params, addMore, lookAt) {
         item.state !== 'similar' && item.note && h('span.help', item.note),
         item.title && item.title !== item.url && item.state !== 'added' && h('span.help', item.url),
       ),
-      group === 'yours' && h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open'),
+      group === 'yours' &&
+        state.site.browser &&
+        h(
+          'button.link',
+          {
+            type: 'button',
+            // Once the site knows the person, the server can read the page like any other.
+            onclick: guard(async () => (await openRemote(item.url)) && act(RETRY, 'POST', { ids: [item.id] })()),
+          },
+          'Open here',
+        ),
+      group === 'yours' && h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in a tab'),
       ['similar', 'incomplete'].includes(item.state) && again('Save anyway', true),
       item.state === 'incomplete' && h('button.link', { type: 'button', onclick: () => lookAt(item) }, 'Look at it'),
       item.state === 'failed' && again('Try again', false),
@@ -225,8 +245,11 @@ async function followBatch(place, params, addMore, lookAt) {
             'div.stack.your-browser',
             h(
               'p',
-              'These sites turn away servers, but open for you. The browser extension can do all of them in one go.',
+              state.site.browser
+                ? 'These sites ask for a person. Press “Open here”, answer what the site asks, and the recipe is added. The browser extension can do all of them in one go.'
+                : 'These sites turn away servers, but open for you. The browser extension can do all of them in one go.',
             ),
+            !state.site.browser && browserHelp(),
             h('details', h('summary', 'Get the extension'), extensionHelp()),
           ),
         h('div', rows.slice(0, MOST_ROWS).map(row(name))),
@@ -497,6 +520,10 @@ export default async function importPage(root, params) {
       error.code,
     )
     const needsPerson = canTryAnother && last.url && !last.html && !['links', 'offline'].includes(error.code)
+    const openHere = guard(async () => {
+      const page = await openRemote(last.url.includes('://') ? last.url : `https://${last.url}`)
+      if (page) read(page)
+    })
     const isSeveral = error.code === 'several' // not a problem at all, there is only something to choose
     const switchTo = (name, iconName, label) =>
       source !== name && h('button.btn', { type: 'button', onclick: () => choose(name) }, icon(iconName), label)
@@ -510,12 +537,23 @@ export default async function importPage(root, params) {
         needsPerson &&
           h(
             'section.stack',
+            state.site.browser &&
+              h(
+                'div.stack',
+                h('h2', 'Open it here'),
+                h(
+                  'p',
+                  'You see the page as the browser of this server shows it. If the site asks whether you are a person, answer that, and the recipe is read.',
+                ),
+                h('div', h('button.btn.main', { type: 'button', onclick: openHere }, 'Open the page here')),
+              ),
+            !state.site.browser && !state.site.offline && browserHelp(),
             h('h2', 'Open it in your own browser'),
             h(
               'p',
               'The site may open for you even though it turned this server away. These two send the page from there.',
             ),
-            h('details', { open: true }, h('summary', 'Browser extension'), extensionHelp()),
+            h('details', { open: !state.site.browser }, h('summary', 'Browser extension'), extensionHelp()),
             h('details', h('summary', 'Bookmark button'), bookmarkHelp()),
           ),
         canTryAnother && h('h2', 'Or another way'),

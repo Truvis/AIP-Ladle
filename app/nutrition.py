@@ -16,7 +16,7 @@ import json
 import re
 from functools import cache
 
-from . import data
+from . import data, tables
 from .ingredients import VOL, WEIGHT, every_food
 
 # Our name -> (the name in schema.org's standard, its unit). In the order of the label.
@@ -230,15 +230,36 @@ def numbers(said):
 # --- estimating ----------------------------------------------------------------------------------
 
 
+chosen = tables.WIDEST  # the official table that this site puts first, one of tables.CHOICES
+
+
 @cache
 def _read_table():
-    """The table in use, which is kept in memory. See read_table()."""
-    return read_table(data.path("nutrition_seed.txt").read_text("utf-8"))
+    """The table in use, which is kept in memory. See read_table(), and put_first() in tables.py."""
+    found = read_table(data.path("nutrition_seed.txt").read_text("utf-8"))
+    tables.put_first(chosen, found[0], found[3])
+    return found
+
+
+def in_use():
+    """What read_table() returned for the table in use, with the official table that comes first put in."""
+    return _read_table()
 
 
 def forget_table():
     """Read the table again the next time, because other files are in use now (see databases.py)."""
     _read_table.cache_clear()
+    tables.forget()
+
+
+def _choose(con):
+    """Follow what the settings of the site say about which official table comes first."""
+    global chosen
+    row = con.execute("SELECT value FROM settings WHERE key='nutrition_table'").fetchone()
+    wanted = row[0] if row and row[0] in tables.CHOICES else tables.WIDEST
+    if wanted != chosen:
+        chosen = wanted
+        forget_table()
 
 
 def sources():
@@ -288,6 +309,11 @@ def read_table(text):
     return foods, kinds, packages, sources
 
 
+def foods_known():
+    """The names of all foods in the table, without the kinds."""
+    return list(_read_table()[0])
+
+
 @cache
 def _says(word):
     """A pattern for a word or its plural on its own: "2%" but not in "52%"."""
@@ -301,7 +327,8 @@ own_kinds: dict[tuple, tuple] = (
 
 
 def load_own(con):
-    """Read the foods that were given other values than the built-in table. Call it after each change to them."""
+    """Read which table comes first, and the foods that were given other values. Call it after each change to them."""
+    _choose(con)
     found = {}
     for row in con.execute(
         "SELECT f.name, x.* FROM food_facts x JOIN foods f ON f.id=x.food_id WHERE x.source<>'none'"

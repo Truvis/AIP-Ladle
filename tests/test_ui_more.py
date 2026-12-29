@@ -733,12 +733,21 @@ def test_the_databases_in_settings(visit, people):  # noqa: F811
         "ways of writing them",
         "Colorado State University",
         "Open Licence 2.0",
-        "of CIQUAL, complete",
+        "in the tables of seven countries",
     ):
         expect(page.locator(".settings")).to_contain_text(words)
     wrong = {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"Buy onions"}
     page.get_by_label("Choose a file").set_input_files(wrong)
-    toast(page, "a file of FoodData Central")
+    toast(page, "isn't a food table")
+    # Another table first. It starts with nothing to press, because the one in use is chosen.
+    use = page.get_by_role("button", name="Use this table")
+    expect(use).to_be_disabled()
+    page.get_by_role("radio", name="United States, newest first").check()
+    use.click()
+    toast(page, "being worked out again")
+    page.reload()  # the page draws itself again as well, and nobody can tell when that is done
+    expect(page.get_by_role("radio", name="United States, newest first")).to_be_checked()
+    made.settled(people["admin"])
     update = {"name": "foundation_2025-12-18.zip", "mimeType": "application/zip", "buffer": made.usda_csv()}
     page.get_by_label("Choose a file").set_input_files(update)
     expect(page.locator("h3", has_text="FoodData Central, Foundation Foods 2025-12-18")).to_be_visible()
@@ -752,6 +761,8 @@ def test_the_databases_in_settings(visit, people):  # noqa: F811
     toast(page, "Back to the databases from before")
     expect(page.get_by_text("In use since")).to_be_hidden()
     made.settled(people["admin"])
+    people["admin"]("PUT", "/api/databases/table", {"table": "all"})
+    made.settled(people["admin"])
 
 
 def test_an_official_entry_for_a_food(visit):  # noqa: F811
@@ -760,7 +771,13 @@ def test_an_official_entry_for_a_food(visit):  # noqa: F811
     page.get_by_label("Find a food").fill("shallot")
     press(page, "Change shallot")
     dialog = page.locator("dialog")
-    dialog.locator("summary").click()
+    # What each table says, side by side
+    dialog.get_by_text("official tables say").click()
+    dialog.get_by_role("button", name="Use Australia").click()
+    expect(dialog.get_by_label("Calories")).to_have_value(re.compile(r"^2\d"))
+    expect(dialog.get_by_role("status")).to_contain_text("Australian table: Shallot")
+    # Or any other entry
+    dialog.get_by_text("Take the values of an official entry").click()
     dialog.get_by_label("Search the official tables").fill("onions sweet raw")
     dialog.locator(".pick", has_text="Onions, sweet, raw").click()
     expect(dialog.get_by_label("Calories")).to_have_value("32")
@@ -770,7 +787,7 @@ def test_an_official_entry_for_a_food(visit):  # noqa: F811
     expect(row).to_contain_text("Chosen here. USDA: Onions, sweet, raw")
     press(page, "Change shallot")
     press(page, "Use the built-in values")
-    expect(row).to_contain_text("CIQUAL agrees")
+    expect(row).to_contain_text("French table agrees")
 
 
 def test_the_camera_on_a_phone(visit):  # noqa: F811

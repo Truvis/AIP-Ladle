@@ -10,12 +10,12 @@ import zipfile
 
 import pytest
 
-from app import data, databases, db, nutrition, reference, substitutes, vocab
+from app import data, databases, db, nutrition, reference, substitutes, tables, vocab
 
-ONIONS = {  # the entry "Onions, raw", which has 40 calories in release 28
+ONIONS = {  # the Foundation entry for onions, with other calories than now
     "foodClass": "FinalFood",
     "description": "Onions, yellow, raw",
-    "ndbNumber": 11282,
+    "ndbNumber": 100253,
     "fdcId": 790646,
     "dataType": "Foundation",
     "publicationDate": "12/18/2025",
@@ -36,7 +36,8 @@ ONIONS = {  # the entry "Onions, raw", which has 40 calories in release 28
     ],
     "foodPortions": [{"amount": 1.0, "gramWeight": 143.0, "modifier": "", "measureUnit": {"name": "whole"}}],
 }
-NEW = {**ONIONS, "description": "Tomatillos, raw, new", "ndbNumber": 100999, "fdcId": 2727000}
+# A food that Foundation Foods didn't have. Its number is that of the older table, so Ladle knows what it is.
+NEW = {**ONIONS, "description": "Shallots, raw, new", "ndbNumber": 11677, "fdcId": 2727000}
 BROKEN = {**ONIONS, "description": "Nothing known", "ndbNumber": 100998, "foodNutrients": []}
 
 
@@ -62,7 +63,7 @@ def usda_csv(folder="FoodData_Central_foundation_food_csv_2025-12-18/"):
         "food_nutrient.csv": '"id","fdc_id","nutrient_id","amount"\n"1","790646","2048","33"\n"2","790646","1004","0.05"\n'
         '"3","790646","1005","8.61"\n"4","790646","1003","0.83"\n"5","790646","1090","9"\n"6","5","2048","400"\n',
         "food_category.csv": '"id","code","description"\n"11","1100","Vegetables and Vegetable Products"\n',
-        "foundation_food.csv": '"fdc_id","NDB_number","footnote"\n"790646","11282",""\n',
+        "foundation_food.csv": '"fdc_id","NDB_number","footnote"\n"790646","100253",""\n',
         "measure_unit.csv": '"id","name"\n"1000","cup"\n',
         "food_portion.csv": '"id","fdc_id","seq_num","amount","measure_unit_id","portion_description","modifier","gram_weight"\n'
         '"1","790646","1","1.0","1000","","chopped","160"\n',
@@ -122,6 +123,7 @@ def boss(people):
     reference.table.cache_clear()
     substitutes.backing.cache_clear()
     with db.session() as con:
+        con.execute("DELETE FROM settings WHERE key='nutrition_table'")
         con.execute("UPDATE settings SET value=? WHERE key='vocab_version'", (str(vocab.VERSION),))
         substitutes.load(con)
         nutrition.load_own(con)
@@ -149,10 +151,15 @@ def send(boss, name, content, status=200):
 def test_what_there_is(boss, people):
     said = boss.get("/api/databases")
     assert said["foods"]["foods"] > 1800 and said["foods"]["names"] > 8000
-    assert said["nutrition"]["own"] > 1100 and said["nutrition"]["two"] > 380
-    assert said["reference"]["usda"] > 8700 and said["reference"]["ciqual"] > 3300
+    assert said["nutrition"]["own"] > 1300
+    assert said["reference"] > 28_000
     assert said["substitutes"]["count"] > 1800 and said["substitutes"]["recipes"] > 1200
-    assert {source["key"] for source in said["sources"]} >= {"usda", "ciqual", "csu", "recipes"}
+    assert {source["key"] for source in said["sources"]} >= {
+        *tables.CHOICES,
+        *tables.HELPERS,
+        "csu",
+        "recipes",
+    } - {"all"}
     assert said["loaded"] is said["waiting"] is None
     people["ana"]("GET", "/api/databases", status=403)
     people["guest"]("GET", "/api/databases", status=401)
@@ -181,39 +188,103 @@ def test_every_substitute_says_where_it_is_from():
     assert all(one["charts"] or one["recipes"] >= 2 for one in backed.values())
 
 
+def choose(boss, table):
+    """Put an official table first, and wait until the recipes are done."""
+    boss("PUT", "/api/databases/table", {"table": table})
+    settled(boss)
+
+
+@pytest.mark.parametrize("table", tables.CHOICES)
+def test_putting_another_table_first(boss, people, table):
+    """The recipes follow, foods that the table hasn't got keep their values, and so does what somebody filled in."""
+    entry = reference.table()
+    recipe = {
+        "title": "Leeks",
+        "servings": 1,
+        "ingredients": ["100 g leeks", "100 g lemon myrtle"],
+        "steps": ["Eat."],
+    }
+    rid = people["ana"]("POST", "/api/recipes", recipe)["id"]
+    names = {food["name"]: food["id"] for food in boss.get("/api/nutrition")["foods"]}
+    widest = {name: nutrition.built_in(name)[0] for name in ("lemon myrtle", "leek", "peas")}
+    boss(
+        "PUT",
+        f"/api/names/food/{names['peas']}/facts",
+        {"values": {"calories": 77, "carbs": 15, "protein": 4}},
+    )
+    choose(boss, table)
+    said = {one["key"]: one for one in boss.get("/api/databases")["tables"]}
+    assert [key for key, one in said.items() if one["chosen"]] == [table]
+    assert said[table]["note"] and (table == "all" or 150 < said[table]["covers"] <= said[table]["entries"])
+    codes = {"all": "c20039", "usda": "u11246", "foundation": "u11246", "cofid": "k13-624", "afcd": "a005164"}
+    code = {**codes, "cnf": "n2396", "ciqual": "c20039"}[table]
+    leek = nutrition.built_in("leek")[0]
+    assert leek["calories"] == pytest.approx(entry[code].numbers[0], abs=0.5)
+    assert nutrition.source_of("leek").startswith(code)
+    assert nutrition.built_in("lemon myrtle")[0] == widest["lemon myrtle"]
+    facts = people["ana"].get(f"/api/recipes/{rid}")["facts"]["facts"]
+    assert facts["calories"] == pytest.approx(leek["calories"] + widest["lemon myrtle"]["calories"], abs=1.5)
+    assert nutrition.own["peas"][0]["calories"] == 77
+    # Every value still makes sense, whichever table it is from
+    for food, (values, _, _) in nutrition.in_use()[0].items():
+        assert all(value is not None and value >= 0 for value in values.values()), food
+        assert values["fat"] + values["carbs"] + values["protein"] < 108, food
+    boss("PUT", f"/api/names/food/{names['peas']}/facts", {"values": None})
+    people["ana"]("DELETE", f"/api/recipes/{rid}")
+    choose(boss, "all")
+    assert nutrition.built_in("leek")[0] == widest["leek"]
+
+
+def test_choosing_a_table_is_for_admins_and_needs_a_real_one(boss, people):
+    people["ana"]("PUT", "/api/databases/table", {"table": "usda"}, status=403)
+    for wrong in ("fndds", "", "x", None):  # the survey foods only fill gaps
+        boss("PUT", "/api/databases/table", {"table": wrong}, status=400)
+
+
+def test_side_by_side(boss):
+    """A food shows what every table says about it."""
+    names = {food["name"]: food["id"] for food in boss.get("/api/nutrition")["foods"]}
+    found = boss.get(f"/api/names/food/{names['onion']}/facts")["tables"]
+    assert len(found) >= 6 and len({one["table"] for one in found}) == len(found)
+    assert all(one["values"]["calories"] is not None for one in found)
+    assert boss.get(f"/api/names/food/{names['garam masala']}/facts")["tables"]
+
+
 @pytest.mark.parametrize("shape", ["json", "zip", "csv"])
 def test_a_newer_american_table(boss, people, shape):
-    """Look at what it changes, use it, see it in a recipe, and go back."""
+    """Look at what it changes, use it, see it in a recipe, and go back. On a site that puts the newest tests first."""
+    choose(boss, "foundation")
     text = json.dumps({"FoundationFoods": [ONIONS, NEW, BROKEN, {}]})
     name = "FoodData_Central_foundation_food_json_2025-12-18.json"
     content = {"json": text.encode(), "zip": zipped({name: text}), "csv": usda_csv()}[shape]
-    before = reference.table()["u11282"].numbers
+    before = reference.table()["f100253"].numbers
     said = send(boss, "food.zip" if shape == "csv" else name, content)
     assert said["title"].startswith("FoodData Central, Foundation Foods") and "2025" in said["title"]
     changed = {row["food"]: row for row in said["changes"]["nutrition"]["list"]}
-    onion = next(row for food, row in changed.items() if food.startswith("onion"))
-    assert onion["before"]["calories"] == 40 and onion["after"]["calories"] == 33
+    was = round(before[0])
+    assert round(changed["onion"]["before"]["calories"]) == was != 33 == changed["onion"]["after"]["calories"]
+    assert ("shallot" in changed) == (shape != "csv")
     assert said["changes"]["reference"]["changed"] == 1
     assert said["changes"]["reference"]["new"] == (0 if shape == "csv" else 1)
     assert boss.get("/api/databases")["waiting"]["title"] == said["title"]
-    assert reference.table()["u11282"].numbers == before  # nothing has changed yet
+    assert reference.table()["f100253"].numbers == before  # nothing has changed yet
 
     recipe = {"title": "Onions", "servings": 1, "ingredients": ["100 g onions"], "steps": ["Eat."]}
     rid = people["ana"]("POST", "/api/recipes", recipe)["id"]
     calories = lambda: people["ana"].get(f"/api/recipes/{rid}")["facts"]["facts"]["calories"]
-    assert calories() == 40
+    assert calories() == was
     boss("PUT", "/api/databases/update")
     settled(boss)
     assert calories() == 33
     now = boss.get("/api/databases")
     assert now["loaded"]["title"] == said["title"] and now["waiting"] is None
-    assert "Foundation" in next(one["edition"] for one in now["sources"] if one["key"] == "usda")
-    assert reference.table()["u11282"].name == "Onions, yellow, raw"
-    assert reference.table()["u11282"].numbers[2] == before[2]  # what the newer one doesn't say stays
+    assert "2025" in next(one["edition"] for one in now["sources"] if one["key"] == "foundation")
+    assert reference.table()["f100253"].name == "Onions, yellow, raw"
+    assert reference.table()["f100253"].numbers[2] == before[2]  # what the newer one doesn't say stays
 
     boss("POST", "/api/databases/back")
     settled(boss)
-    assert calories() == 40 and boss.get("/api/databases")["loaded"] is None
+    assert calories() == was and boss.get("/api/databases")["loaded"] is None
     boss("POST", "/api/databases/back", status=400)
     people["ana"]("DELETE", f"/api/recipes/{rid}")
 
@@ -232,16 +303,17 @@ def test_a_newer_french_table(boss):
 
 
 def test_two_updates_and_one_step_back(boss):
+    before = reference.table()["f100253"].numbers[0]
     send(boss, "ciqual_2027_05_01.xlsx", ciqual_excel())
     boss("PUT", "/api/databases/update")
     settled(boss)
     send(boss, "foundation_2027-06-01.zip", usda_csv())
     boss("PUT", "/api/databases/update")
     settled(boss)
-    assert [reference.table()[code].numbers[0] for code in ("c20034", "u11282")] == [36, 33]
+    assert [reference.table()[code].numbers[0] for code in ("c20034", "f100253")] == [36, 33]
     boss("POST", "/api/databases/back")
     settled(boss)
-    assert [reference.table()[code].numbers[0] for code in ("c20034", "u11282")] == [36, 40]
+    assert [reference.table()[code].numbers[0] for code in ("c20034", "f100253")] == [36, before]
 
 
 def test_databases_of_another_ladle(boss):
@@ -258,11 +330,14 @@ def test_databases_of_another_ladle(boss):
     foods = {food["name"]: food["id"] for food in boss.get("/api/nutrition")["foods"]}
     mine = {"calories": 45, "fat": 0, "carbs": 10, "protein": 1}
     boss("PUT", f"/api/names/food/{foods['shallot']}/facts", {"values": mine})
-    text = files["vocab_seed.txt"].decode() + "\n## Produce @6\nmoonfruit: moonfruit (lunar fruit)\n"
+    text = (
+        files["vocab_seed.txt"].decode()
+        + f"\n## Produce @{vocab.VERSION + 1}\nmoonfruit: moonfruit (lunar fruit)\n"
+    )
     line = "50 0 0 0 1 12 2 9 1 | 150 | 90 | ~u9003 Apples, raw, with skin : moonfruit\n\n## Kinds"
     newer = {
         **files,
-        data.ABOUT: json.dumps({"vocab": 6, "ladle": "9.9"}),
+        data.ABOUT: json.dumps({"vocab": vocab.VERSION + 1, "ladle": "9.9"}),
         "vocab_seed.txt": text,
         "nutrition_seed.txt": files["nutrition_seed.txt"].decode().replace("\n## Kinds", line, 1),
     }
@@ -293,15 +368,15 @@ def test_the_download_of_ladle_itself(boss):
 @pytest.mark.parametrize(
     "name,content,words",
     [
-        ("notes.txt", b"Buy onions", "isn't a file of"),
-        ("empty.json", b"", "isn't a file of"),
+        ("notes.txt", b"Buy onions", "isn't a food table"),
+        ("empty.json", b"", "isn't a food table"),
         ("cut.json", b'{"FoundationFoods": [{"descr', "damaged"),
         ("brands.json", b'{"BrandedFoods": []}', "brands"),
-        ("other.json", b'{"recipes": []}', "isn't a file of"),
+        ("other.json", b'{"recipes": []}', "isn't a food table"),
         ("none.json", b'{"FoundationFoods": []}', "No foods"),
         ("photos.zip", zipped({"a.jpg": b"x", "b.jpg": b"y"}), "no table of foods"),
-        ("half.zip", usda_csv()[:900], "isn't a file of"),
-        ("ciqual.csv", b"alim_code\talim_nom_eng\n1\tOnion", "isn't a file of"),
+        ("half.zip", usda_csv()[:900], "isn't a food table"),
+        ("ciqual.csv", b"alim_code\talim_nom_eng\n1\tOnion", "isn't a food table"),
         ("old.zip", zipped({"vocab_seed.txt": "a: b", "nutrition_seed.txt": ""}), "too old"),
     ],
 )
@@ -344,9 +419,9 @@ def test_choosing_an_entry_for_a_food(boss, people):
 def test_a_chosen_entry_follows_an_update(boss):
     foods = {food["name"]: food["id"] for food in boss.get("/api/nutrition")["foods"]}
     path = f"/api/names/food/{foods['shallot']}/facts"
-    entry = boss.get("/api/reference?q=onions raw")["foods"]
-    onion = next(one for one in entry if one["code"] == "u11282")
-    boss("PUT", path, {"values": onion["values"], "code": "u11282"})
+    entry = boss.get("/api/reference?q=onions yellow raw")["foods"]
+    onion = next(one for one in entry if one["code"] == "f100253")
+    boss("PUT", path, {"values": onion["values"], "code": "f100253"})
     send(boss, "foundation.zip", usda_csv())
     boss("PUT", "/api/databases/update")
     settled(boss)

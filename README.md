@@ -10,6 +10,14 @@ You need Docker with Compose. The first build downloads the base image and packa
 docker compose up -d --build
 ```
 
+Or use the images that GitHub builds, without building anything yourself:
+
+```sh
+docker compose -f docker-compose.release.yml up -d
+```
+
+Both start two containers: Ladle, and the browser for sites that refuse. Starting only the Ladle image with `docker run` leaves the browser out, and those sites then can't be opened.
+
 Open `http://<your-server>:8080` and create the first account straight away. It becomes the admin.
 
 To change a setting, copy `.env.example` to `.env`, edit it, and run the command again.
@@ -53,7 +61,7 @@ Only the first build needs a connection. To run Ladle on a machine that has none
 ```sh
 # on a computer with internet
 docker compose build ladle
-docker save ladle:1.7.0 | gzip > ladle-image.tar.gz
+docker save ladle:1.8.0 | gzip > ladle-image.tar.gz
 # on the server, in the folder with docker-compose.yml and an .env with OFFLINE=true
 docker load < ladle-image.tar.gz
 docker compose up -d --no-build ladle
@@ -83,13 +91,16 @@ Ladle straightens a photo, takes out shadows, and tells columns apart, so that i
 
 ### Sites that refuse
 
-A link is tried in three ways:
+A link is tried in four ways:
 
 1. A request that looks like the one Chrome or Safari sends.
 2. The browser container. It is a real Chromium that runs the page's scripts and waits for "checking your browser" to finish. It takes about 1 GB of disk and a few hundred MB of memory. To do without it, put `BROWSER_URL=off` in `.env` and start with `docker compose up -d --build ladle`.
-3. **Your own browser.** Some sites insist on a person. Those links wait in the list, and the Ladle extension for Chrome, Edge or Brave opens them in your browser, where you are a normal visitor, and sends the pages to Ladle. If a site shows a puzzle, the extension brings that tab forward for you. Download it under **Add recipe** or **Settings**; the steps are shown there. The bookmark button does the same for one page, in any browser.
+3. **The same browser, with you at it.** Some sites ask whether somebody is a person. **Open the page here** shows you the page inside Ladle. Click and type in it, and the recipe is read as soon as it shows. The browser keeps your cookies apart from those of others, so the site usually lets the next link through by itself. They are gone when the container restarts.
+4. **Your own browser.** Some sites also turn away the address of a server. Those links wait in the list, and the Ladle extension for Chrome, Edge or Brave opens them in your browser, where you are a normal visitor, and sends the pages to Ladle. If a site shows a puzzle, the extension brings that tab forward for you. Download it under **Add recipe** or **Settings**; the steps are shown there. The bookmark button does the same for one page, in any browser.
 
-Ladle doesn't solve puzzles for you or get past paywalls.
+Ladle doesn't solve puzzles for you, hide that a page is opened by a program, or get past paywalls.
+
+**"This site refuses plain requests, and the browser container that could open it isn't running"** means that only the first way was possible. Look at **Settings → About → Browser for difficult sites**, and at `docker compose ps`. The container is called `ladle-browser`.
 
 Chromium runs without its own sandbox here, because Docker doesn't allow that one by default. The container around it has no access to your data, no extra rights, a read-only disk, and refuses addresses on your own network.
 
@@ -111,7 +122,7 @@ Before saving, Ladle looks whether the recipe is already here, by its link and b
 
 - **Every ingredient gets a tag**, and so does the way of cooking (baked, grilled, simmered and so on), which is read from the steps. An ingredient the dictionary doesn't know is learned and tagged too, and listed under **Settings, Standard names, To check**. Staples such as salt and oil are tagged and can be searched for, but aren't shown among the main tags.
 - **A recipe page shows the recipe**, without guesses or remarks. Below a step are the amounts of what it uses, and the part of the notes it points to, but only where the recipe itself makes that certain: "mix the sauce ingredients" shows them if the list has a heading "Sauce". AI can put such headings on, see Tools.
-- **Nutrition** comes from the site when it has any. Otherwise it is added up from the ingredients, by what is in the recipe and how much, with a table of what 100 g of each food contains and what a cup or one of it weighs. The values are those of the National Nutrient Database of the US Department of Agriculture (release 28) and of CIQUAL, the table of the French agency for food safety (2025). Both are in the image as a whole, 12,273 entries. Most foods have an entry of their own; the others use the closest one or a mix of several, and say so. It is a guide, not something to rely on for a medical diet. Recipes can be filtered and sorted by protein, fiber, calories and the rest.
+- **Nutrition** comes from the site when it has any. Otherwise it is added up from the ingredients, by what is in the recipe and how much, with a table of what 100 g of each food contains and what a cup or one of it weighs. The values are from the official food tables of seven countries, which are in the image. Most foods have an entry of their own; the others use the closest one or a mix of several, and say so. It is a guide, not something to rely on for a medical diet. Recipes can be filtered and sorted by protein, fiber, calories and the rest.
 - **Changing nutrition.** Under **Settings, Nutrition** an admin can look up every food, see where its values are from, and change them for all recipes. For one recipe, **Edit nutrition** in its menu chooses between the site's numbers, those from the ingredients, and your own. If AI is on, it looks up foods that the table doesn't have. Answers that can't be true, such as more than 100 g of fat in 100 g, are thrown away.
 - **What each ingredient adds** stands next to the label, in the section Nutrition under the recipe.
 
@@ -129,9 +140,23 @@ The list has about 2,150 substitutes for 810 foods. Under **Settings, Substitute
 
 **Settings, Databases** shows what is in the dictionary, the food tables and the list of substitutes, with every source, its edition and its terms.
 
+**Which nutrition table comes first** is a choice there, with a note on each:
+
+| Table | Foods in it | What to know |
+|---|---|---|
+| Widest coverage (default) | 28,664 | The U.S. table where it has the food, the others for what it hasn't, and what the others agree on where the U.S. value is far off |
+| United States | 8,789 | The largest. No longer updated |
+| United States, newest first | 364 | The newest laboratory tests, and the table above for everything else |
+| United Kingdom | 2,851 | British meat, cheese, baking, Indian ingredients. Older way of measuring fiber |
+| Australia | 1,588 | Recent, mostly laboratory tests |
+| Canada | 5,993 | More than half has the same numbers as the U.S. table |
+| France | 3,484 | Cheese, bread, cured meat, fish. Updated in 2025 |
+
+A food that a table hasn't got keeps the value of the default, so every ingredient still counts. German, Japanese and U.S. survey entries only fill gaps. In a test with 2,808 published recipes, another table changed the calories of a typical recipe by about 1%, and those of up to 4 in 100 recipes by more than 10%. For a single food it can matter more: under **Settings, Nutrition, Change** you see what every table says about it, and can take the values of one.
+
 An update comes from a file, so it works without internet too:
 
-- **Food tables.** Download Foundation Foods, SR Legacy or FNDDS from USDA FoodData Central (JSON or CSV), or CIQUAL (Excel) on any computer, and choose the file. Ladle works out every food again from the same entries, and shows what would change before you say yes.
+- **Food tables.** Download a newer release on any computer, and choose the file. It can be Foundation Foods, SR Legacy or FNDDS from USDA FoodData Central (JSON or CSV), CIQUAL, the British CoFID or the Australian “Nutrient profiles” (Excel), or the Canadian Nutrient File (zip). Ladle works out every food again from the same entries, and shows what would change before you say yes.
 - **Everything.** `ladle-databases.zip`, saved on the same page of another Ladle, or the download of a newer Ladle.
 
 What you changed yourself stays. **Go back** returns to what was there before.

@@ -37,6 +37,13 @@ document.getElementById('app').innerHTML = '<h1>Script soup</h1><h2>Ingredients<
 '<h2>Method</h2><ol><li>Cook the onions.</li><li>Add the milk.</li></ol>' }, 700)</script></body></html>"""
 
 
+ASKS = """<html><head><title>Are you a person?</title></head><body style="margin:0"><div id="challenge-form">
+<input id="name" style="position:absolute;left:0;top:0;width:200px;height:40px">
+<button style="position:absolute;left:0;top:100px;width:200px;height:60px" onclick="if (event.isTrusted &&
+document.getElementById('name').value === 'Ana') { document.cookie = 'person=1'; location.reload() }">Yes</button></div>
+</body></html>"""
+
+
 class Guarded(BaseHTTPRequestHandler):
     """A site that only gives its pages to a browser that runs scripts and keeps cookies."""
 
@@ -65,6 +72,10 @@ class Guarded(BaseHTTPRequestHandler):
         if self.path == "/captcha":
             return self.answer(
                 403, "<title>Just a moment...</title><div id='challenge-form'>Are you a person?</div>"
+            )
+        if self.path.startswith("/person"):  # asks for a person, and keeps to its answer
+            return self.answer(
+                *((200, RECIPE) if "person=1" in (self.headers.get("Cookie") or "") else (403, ASKS))
             )
         if self.path == "/picky":  # goes by the name of the browser
             is_phone = "iPhone" in self.headers["User-Agent"]
@@ -153,6 +164,18 @@ def test_requests_look_like_a_browser(guarded):
     assert asked["Sec-Fetch-Dest"] == "image" and asked["Referer"].endswith("/soup")
 
 
+def test_the_version_follows_the_browser_next_door(monkeypatch):
+    monkeypatch.setattr(download, "BROWSERS", tuple(map(dict, download.BROWSERS)))
+    monkeypatch.setattr(download, "CHROME_VERSION", download.CHROME_VERSION)
+    for name in ("", None, "Firefox/150.0", "Chrome/x"):
+        download.follow_version(name)
+    before = dict(download.BROWSERS[0])
+    download.follow_version("HeadlessChrome/199.0.7.8")
+    now = download.BROWSERS[0]
+    assert "Chrome/199.0.0.0" in now["User-Agent"] and now["sec-ch-ua"].count('v="199"') == 2
+    assert {name for name in now if now[name] != before[name]} == {"User-Agent", "sec-ch-ua"}
+
+
 # --- with a browser ------------------------------------------------------------------------------
 
 
@@ -217,14 +240,65 @@ def test_it_comes_back_after_a_crash(helper):
     assert "Chrome/" in requests.get(helper + "/health", timeout=60).json()["browser"]
 
 
+@needs_chrome
+def test_a_person_answers(people, ana, guarded, with_browser):
+    """A site that asks for a person: somebody looks at the page in Ladle, and answers it."""
+    link = guarded + "/person"
+    assert ana("POST", "/api/import", {"url": link}, status=422)["code"] == "blocked"
+
+    def say(what="look", who=ana, status=200, **said):
+        return who("POST", "/api/import/visit", {"id": number, "what": what, **said}, status=status)
+
+    number = ana("POST", "/api/import/visit", {"url": link, "width": 600, "height": 500})["id"]
+    for _ in range(50):  # it can still be loading
+        seen = say()
+        if seen["title"]:
+            break
+        time.sleep(0.1)
+    assert seen["title"] == "Are you a person?" and not seen["recipe"] and seen["width"] == 600
+    assert base64.b64decode(seen["picture"])[:2] == b"\xff\xd8"  # a JPEG
+    # Nobody else can see or touch it
+    assert say(who=people["ben"], status=422)["code"] == "closed"
+    say("click", x=50, y=20)
+    say("text", text="Anax")
+    say("key", key="Backspace")
+    say("click", x=50, y=130)
+    for _ in range(50):
+        seen = say()
+        if seen["recipe"]:
+            break
+        time.sleep(0.1)
+    page = say("take")
+    got = ana("POST", "/api/import", {"url": page["url"], "html": page["html"]})
+    assert got["title"] == "Hidden soup" and got["source_url"] == link
+    say("end")
+    assert say(status=422)["code"] == "closed"
+    # The site knows her now, without a person looking. It doesn't know anybody else.
+    assert ana("POST", "/api/import", {"url": link})["title"] == "Hidden soup"
+    assert people["ben"]("POST", "/api/import", {"url": link}, status=422)["code"] == "blocked"
+    # Things that make no sense don't break it, and links to the home network stay shut
+    number = ana("POST", "/api/import/visit", {"url": link})["id"]
+    for said in ({"what": "key", "key": "F12"}, {"what": "dance"}, {"what": "scroll", "y": 1e9}):
+        say(**said)
+    say("end")
+    monkey = config.ALLOW_PRIVATE_URLS
+    config.ALLOW_PRIVATE_URLS = False
+    try:
+        assert ana("POST", "/api/import/visit", {"url": link}, status=422)["code"] == "private"
+    finally:
+        config.ALLOW_PRIVATE_URLS = monkey
+
+
+def test_no_page_to_look_at_without_a_browser(ana, guarded):
+    assert ana("POST", "/api/import/visit", {"url": guarded}, status=422)["code"] == "no_browser"
+
+
 def test_without_a_browser_or_with_one_that_is_down(ana, guarded, monkeypatch):
     refused = ana("POST", "/api/import", {"url": guarded + "/soup"}, status=422)
     assert refused["code"] == "blocked" and browser.health() is None
     monkeypatch.setattr(config, "BROWSER_URL", "http://127.0.0.1:1")
     refused = ana("POST", "/api/import", {"url": guarded + "/soup"}, status=422)
-    assert (
-        refused["code"] == "blocked" and "real browser" in refused["error"]
-    )  # about the site, not about our helper
+    assert refused["code"] == "blocked" and "browser container" in refused["error"]  # says what would help
     assert browser.health() is None
 
 

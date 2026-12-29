@@ -105,7 +105,7 @@ def _copy_pictures(ctx, addresses, page, most):
             if e.code not in WORTH_A_BROWSER or not browser.available():
                 return None
         try:
-            return browser.picture(address, page)
+            return browser.picture(address, page, _who(ctx))
         except download.ImportProblem:
             return None
 
@@ -138,12 +138,19 @@ def _copy_pictures(ctx, addresses, page, most):
 
 # Problems with a plain request that a real browser may not have
 WORTH_A_BROWSER = ("blocked", "busy", "unreachable")
+NO_BROWSER = "This site refuses plain requests, and the browser container that could open it isn't running."
 
 
-def _read_link(url, read):
+def _who(ctx):
+    """The name by which the browser container keeps somebody's cookies apart from those of others."""
+    return f"user-{ctx.uid}"
+
+
+def _read_link(url, read, who):
     """Get a page and read the recipe in it, first the quick way and then with the browser, if there is one.
 
     read: a function that takes (page, address) and returns a recipe, or raises ImportProblem
+    who:  what _who() says
 
     The browser is also asked when a page came but had no recipe in it, because some pages are empty until their
     scripts have run. If that doesn't help either, the more telling of the two problems is reported.
@@ -156,10 +163,14 @@ def _read_link(url, read):
     except download.ImportProblem as e:
         problem = e
     if problem.code not in (*WORTH_A_BROWSER, "no_recipe") or not browser.available():
+        if problem.code == "blocked" and not browser.available():
+            raise download.ImportProblem(NO_BROWSER, "blocked") from problem
         raise problem
     try:
-        return read(*browser.open_page(url))
+        return read(*browser.open_page(url, who))
     except download.ImportProblem as e:
+        if e.code == "no_browser" and problem.code == "blocked":
+            raise download.ImportProblem(NO_BROWSER, "blocked") from e
         # A browser that isn't running says nothing about the site.
         raise (problem if e.code == "no_browser" or problem.code == "no_recipe" else e) from e
 
@@ -178,7 +189,7 @@ def _read_or_follow(ctx, url, read):
 
     recipe, problem = None, None
     try:
-        recipe = _read_link(url, keep)
+        recipe = _read_link(url, keep, _who(ctx))
         if importer.complete(recipe):
             return recipe
     except download.ImportProblem as e:
@@ -197,7 +208,7 @@ def _read_or_follow(ctx, url, read):
         target = picked["url"] if picked else None
     if target:
         try:
-            there = _read_link(target, read)
+            there = _read_link(target, read, _who(ctx))
         except (download.ImportProblem, Fail):
             there = None
         if there and (importer.complete(there) or not recipe):
@@ -372,6 +383,36 @@ def read_document(data, name, use_ai=None, force=False, opened=None):
 SCANNED = "Text read from a photo often has small mistakes. Check the amounts."
 PRINTED = "This is a web page that was printed. Adding its link instead gives a cleaner result."
 NOTHING = "No recipe could be made out in that. Check that it includes the ingredients and the method."
+
+
+@route("/api/import/visit", "POST", "user", slow=True)
+def visit(ctx):
+    """Look at a page in the browser container, and click and type in it, for a site that asks for a person.
+
+    {"url", "width", "height"} opens one and returns its "id". Then {"id"} with "what":
+
+    look                                a "picture" of it now (JPEG as base64), its "url" and "title", and whether it has a "recipe"
+    click, scroll, text, key, back, reload    pass on what the person did: "x" and "y", "text", or "key"
+    take                                its "url" and "html", to send to /api/import
+    end                                 close it. It also closes after two minutes without a question.
+    """
+    if not browser.available():
+        raise Fail(NO_BROWSER, 422, code="no_browser")
+    what, number = ctx.text("what", 20) or "look", ctx.text("id", 100)
+    try:
+        if not number:
+            size = {
+                name: ctx.data.get(name)
+                for name in ("width", "height")
+                if isinstance(ctx.data.get(name), int)
+            }
+            return browser.visit("", _who(ctx), url=ctx.text("url", 2000, "Paste a link first."), **size)
+        if what in ("look", "take", "end"):
+            return browser.visit(what, _who(ctx), id=number)
+        said = {name: ctx.data[name] for name in ("x", "y", "text", "key") if name in ctx.data}
+        return browser.visit("do", _who(ctx), id=number, what=what, **said)
+    except download.ImportProblem as e:
+        raise Fail(str(e), 422, code=e.code) from e
 
 
 @route("/api/import/photo", "POST", "user", slow=True)

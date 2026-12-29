@@ -3,7 +3,7 @@
 An update is one file that an admin chooses. Ladle never fetches one by itself, so this works without internet too: the
 file can be downloaded anywhere and brought along. There are two kinds:
 
-    a release of an official table   Foundation Foods, SR Legacy or FNDDS of the USDA, or CIQUAL (see reference.py). The
+    a release of an official table   of the United States, France, the United Kingdom, Australia or Canada (releases.py). The
                                      numbers of every food that is taken from it are worked out again.
     a set of Ladle's own files       ladle-databases.zip from another Ladle, or the download of a newer Ladle itself. All
                                      databases are replaced: foods and their names, nutrition, substitutes and sources.
@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 
 from starlette.responses import Response
 
-from . import VERSION, data, nutrition, reference, substitutes, tools, vocab
+from . import VERSION, data, nutrition, reference, releases, substitutes, tables, tools, vocab
 from .web import Fail, route
 
 RELEASES = [  # where the files are that can be loaded: (name, address, which ones). For a person to open, not for Ladle.
@@ -32,6 +32,21 @@ RELEASES = [  # where the files are that can be loaded: (name, address, which on
         "Foundation Foods, SR Legacy or FNDDS",
     ),
     ("CIQUAL of ANSES", "https://ciqual.anses.fr", "the Excel file (.xlsx)"),
+    (
+        "CoFID of the UK government",
+        "https://www.gov.uk/government/publications/composition-of-foods-integrated-dataset-cofid",
+        "the Excel file (.xlsx)",
+    ),
+    (
+        "AFCD of Food Standards Australia New Zealand",
+        "https://www.foodstandards.gov.au/science-data/food-nutrient-databases/afcd/data-files",
+        "the Excel file “Nutrient profiles”",
+    ),
+    (
+        "Canadian Nutrient File of Health Canada",
+        "https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/nutrient-data.html",
+        "the zip with the CSV files",
+    ),
 ]
 SHOWN = 200  # foods in the list of what an update would change
 FULL = 40 * 1024 * 1024  # bytes that one file of a set can have when it is unpacked
@@ -45,16 +60,16 @@ PLAIN = {name for name in data.FILES if name.endswith(".txt")}
 def overview(ctx):
     """What the databases hold, where they are from, and whether newer files are in use.
 
-    "foods", "nutrition", "substitutes" and "reference" have counts. "sources" is the list in sources.txt, and "releases" says where newer official tables are published. "loaded" is the
-    title and day of the update in use, or null for the files that came with this version. "waiting" is an update that was
+    "foods", "nutrition" and "substitutes" have counts, and "reference" is the number of official entries. "tables" are the
+    official tables: see overview() in tables.py. "sources" is the list in sources.txt, and "releases" says where newer
+    official tables are published. "loaded" is the title and day of the update in use, or null for the files that came with this version. "waiting" is an update that was
     uploaded but not used yet. "newer_app": an update that is there, but older than what this version brought itself.
     """
     one = lambda sql: ctx.one(sql)["n"]
     sources = list(nutrition.sources().values())
-    own = [source for source in sources if source[:1] in "ucf"]
+    own = [source for source in sources if tables.is_own(source)]
     backed = substitutes.backing()
     rows = ctx.all("SELECT id, food_id, words, instead, seed, state FROM substitutes WHERE state<>'removed'")
-    entries = reference.table()
     loaded, waiting = data.loaded(), data.about("waiting")
     return {
         "foods": {
@@ -76,10 +91,8 @@ def overview(ctx):
             "recipes": sum(bool(one["recipes"]) for one in backed.values()),
             "yours": sum(not row["seed"] or row["state"] == "changed" for row in rows),
         },
-        "reference": {
-            "usda": sum(code[0] in "uf" for code in entries),
-            "ciqual": sum(code[0] == "c" for code in entries),
-        },
+        "reference": len(reference.table()),
+        "tables": tables.overview(nutrition.chosen, nutrition.foods_known()),
         "sources": data.sources(),
         "releases": [{"name": name, "url": url, "which": which} for name, url, which in RELEASES],
         "loaded": loaded and {"title": loaded["title"], "made": loaded["made"][:10]},
@@ -107,6 +120,18 @@ def download(ctx):
     return Response(made.getvalue(), media_type="application/zip", headers=head)
 
 
+@route("/api/databases/table", "PUT", "admin")
+def choose_table(ctx):
+    """Put another official table first: {"table": one of the keys in "tables"}. Answers with the job that goes over the recipes."""
+    table = ctx.text("table", 20)
+    if table not in tables.CHOICES:
+        raise Fail("There is no such table to choose.")
+    job = tools.begin(ctx, "rebuild")  # first, because it refuses while another one is running
+    ctx.con.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('nutrition_table', ?)", (table,))
+    nutrition.load_own(ctx.con)
+    return {"job": job}
+
+
 # --- a newer version -----------------------------------------------------------------------------
 
 
@@ -125,7 +150,7 @@ def upload(ctx):
         about = _own_files(place, waiting) or _official(place, name, waiting)
         about |= {"made": datetime.now(UTC).isoformat(timespec="seconds"), "ladle": VERSION}
         (waiting / data.ABOUT).write_text(json.dumps(about), "utf-8")
-    except reference.Unreadable as e:
+    except releases.Unreadable as e:
         shutil.rmtree(waiting, ignore_errors=True)
         raise Fail(str(e)) from e
     except (zipfile.BadZipFile, EOFError, OSError, ValueError, KeyError, IndexError, SyntaxError) as e:
@@ -139,16 +164,17 @@ def upload(ctx):
 
 def _official(place, name, folder):
     """Work a release of an official table into the databases. Returns what is known about the result."""
-    found = reference.read_release(place, name)
+    found = releases.read_release(place, name)
     before = reference.table()
     after = reference.merge(before, found["entries"])
-    text, changed = reference.recalculate(data.path("nutrition_seed.txt").read_text("utf-8"), after)
+    text, _ = reference.recalculate(data.path("nutrition_seed.txt").read_text("utf-8"), after)
     for file in data.FILES:
         shutil.copyfile(data.path(file), folder / file)
     (folder / "nutrition_seed.txt").write_text(text, "utf-8")
     reference.save(after, folder / "reference.txt.gz")
     known = data.loaded() or {}
-    title = {"usda": "FoodData Central, ", "ciqual": ""}[found["source"]] + found["edition"]
+    is_usda = found["source"] in releases.USDA_KEYS.values()
+    title = f"{'FoodData Central, ' if is_usda else ''}{found['edition']}"
     old = [code for code in found["entries"] if code in before]
     return {
         "title": title,
@@ -161,7 +187,7 @@ def _official(place, name, folder):
                 "changed": sum(before[code].numbers != after[code].numbers for code in old),
                 "skipped": found["skipped"],
             },
-            "nutrition": _differences(changed),
+            "nutrition": _differences(text, None, after),
         },
     }
 
@@ -170,11 +196,26 @@ def _edition(source, title):
     """The edition to show for a source from now on: the old one, and the release that went into it."""
     now = next((one["edition"] for one in data.sources() if one["key"] == source), "")
     now = now.split(", with ")[0]
-    return title if source == "ciqual" else f"{now}, with {title}"
+    return f"{now}, with {title}" if source == "usda" else title
 
 
-def _differences(changed):
-    """What changes for foods: how many, and those that change most first."""
+def _differences(text, entries, known):
+    """What other files would change for foods, with the table that this site puts first: how many, the largest ones first.
+
+    text, entries, known: nutrition_seed.txt, tables.read() and reference.read_table() of the new files
+    """
+    now, new = nutrition.in_use(), nutrition.read_table(text)
+    tables.put_first(nutrition.chosen, new[0], new[3], entries, known)
+    rows = [(food, now[0].get(food), row) for food, row in new[0].items()]
+    for food, kinds in new[1].items():
+        old = {", ".join(words): row for words, row in now[1].get(food, ())}
+        rows += [(f"{food}: {', '.join(words)}", old.get(", ".join(words)), row) for words, row in kinds]
+    written = lambda row: [round(value, 1) for value in row[0].values()]
+    changed = [
+        (name, written(before), written(after))
+        for name, before, after in rows
+        if before and written(before) != written(after)
+    ]
 
     def much(row):
         """How large a change is, from the calories and then the rest."""
@@ -187,12 +228,12 @@ def _differences(changed):
 
     listed = [
         {
-            "food": names.replace(" ~ ", ": "),
+            "food": name,
             "before": dict(zip(nutrition.IN_TABLE, before, strict=True)),
             "after": dict(zip(nutrition.IN_TABLE, after, strict=True)),
-            "much": much((names, before, after)) > 0.4,
+            "much": much((name, before, after)) > 0.4,
         }
-        for names, before, after in sorted(changed, key=much, reverse=True)
+        for name, before, after in sorted(changed, key=much, reverse=True)
     ]
     return {"count": len(listed), "much": sum(row["much"] for row in listed), "list": listed[:SHOWN]}
 
@@ -213,10 +254,10 @@ def _own_files(place, folder):
         if not {"vocab_seed.txt", "nutrition_seed.txt"} <= set(inside):
             return None
         if any(info.file_size > FULL for info in inside.values()):
-            raise reference.Unreadable("Those files are too large to be Ladle's.")
+            raise releases.Unreadable("Those files are too large to be Ladle's.")
         missing = [name for name in data.FILES if name not in inside]
         if missing:
-            raise reference.Unreadable(f"That Ladle is too old: it doesn't have {missing[0]} yet.")
+            raise releases.Unreadable(f"That Ladle is too old: it doesn't have {missing[0]} yet.")
         read = lambda name: archive.read(inside[name]).decode("utf-8") if name in inside else ""
         about = json.loads(read(data.ABOUT) or "{}")
         if not about.get("vocab"):
@@ -226,7 +267,7 @@ def _own_files(place, folder):
         for name in data.FILES:
             (folder / name).write_bytes(archive.read(inside[name]))
     if about["vocab"] < vocab.newest():
-        raise reference.Unreadable("Those databases are older than the ones you have.")
+        raise releases.Unreadable("Those databases are older than the ones you have.")
     changes = _check(folder)
     title = f"Databases of Ladle {about.get('ladle') or ''}".strip()
     return {
@@ -248,15 +289,6 @@ def _check(folder):
         names[file] = {vocab.known_since(name)[0] for row in rows for name, _ in vocab.split_foods(row)}
     if len(names["new"]) < 0.5 * len(names["now"]):
         raise ValueError("most foods are missing")
-    before, after = (
-        nutrition.read_table(one)
-        for one in (data.path("nutrition_seed.txt").read_text("utf-8"), text["nutrition_seed.txt"])
-    )
-    changed = [
-        (food, list(before[0][food][0].values()), list(row[0].values()))
-        for food, row in after[0].items()
-        if food in before[0] and row[0] != before[0][food][0]
-    ]
     table, now = reference.read_table(folder / "reference.txt.gz"), reference.table()
     subs = [set(substitutes.read_seed(one)) for one in (None, text["substitutes_seed.txt"])]
     substitutes.read_backing(text["substitutes_sources.txt"])
@@ -264,7 +296,9 @@ def _check(folder):
     fresh = sorted(names["new"] - names["now"])
     return {
         "foods": {"new": len(fresh), "names": fresh[:SHOWN]},
-        "nutrition": _differences(changed),
+        "nutrition": _differences(
+            text["nutrition_seed.txt"], tables.read(text["nutrition_tables.txt"]), table
+        ),
         "reference": {
             "new": len(table.keys() - now.keys()),
             "changed": sum(table[code].numbers != now[code].numbers for code in table.keys() & now.keys()),

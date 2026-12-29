@@ -6,7 +6,7 @@ optional: without BROWSER_URL, everything here says that there is none, and Ladl
 
 import requests
 
-from . import config
+from . import config, download
 from .download import MAX_IMAGE, MAX_PAGE, ImportProblem, check_host
 
 WAIT = (5, 90)  # seconds to connect, and to get an answer. The browser itself gives up well before that.
@@ -17,15 +17,17 @@ def available():
     return bool(config.BROWSER_URL)
 
 
-def _ask(what, limit, **question):
+def _ask(address, limit, **question):
     """Send a question to the browser's server. Returns its answer, or raises ImportProblem."""
-    check_host(question["url"])  # the browser checks as well, at the moment it connects
+    if "url" in question:
+        check_host(question["url"])  # the browser checks as well, at the moment it connects
     try:
         with requests.Session() as session:
             session.trust_env = False  # it is next door, so never through a proxy
-            answer = session.post(f"{config.BROWSER_URL}/{what}", json=question, timeout=WAIT)
+            answer = session.post(f"{config.BROWSER_URL}/{address}", json=question, timeout=WAIT)
     except requests.RequestException as e:
         raise ImportProblem("The browser that opens such pages isn't running.", "no_browser") from e
+    download.follow_version(answer.headers.get("X-Browser", ""))
     if answer.ok:
         if len(answer.content) > limit * 2:  # JSON takes more room than the page itself
             raise ImportProblem("That page is too large to import.", "too_large")
@@ -39,15 +41,26 @@ def _ask(what, limit, **question):
     )
 
 
-def open_page(url):
-    """A page as it is once its scripts have run. Returns (html, final address)."""
-    page = _ask("open", MAX_PAGE, url=url).json()
+def open_page(url, who=""):
+    """A page as it is once its scripts have run. Returns (html, final address).
+
+    who: the person it is for, because each has cookies of their own there
+    """
+    page = _ask("open", MAX_PAGE, url=url, who=who).json()
     return page["html"], page["url"]
 
 
-def picture(url, page=""):
+def picture(url, page="", who=""):
     """The bytes of a picture, opened with the cookies the browser got on its page."""
-    return _ask("picture", MAX_IMAGE, url=url, page=page).content
+    return _ask("picture", MAX_IMAGE, url=url, page=page, who=who).content
+
+
+def visit(step, who, **said):
+    """A page that a person looks at and clicks in. See /visit in browser/serve.py, whose answer this returns.
+
+    step: "" to open one, or look, do, take or end
+    """
+    return _ask(f"visit/{step}".rstrip("/"), MAX_PAGE, who=who, **said).json()
 
 
 def health():

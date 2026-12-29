@@ -1,5 +1,13 @@
 # What changed in each version, newest first. The interface shows this under Settings, About.
 
+## 1.8.0, 2026-12-29
+- Settings, Databases has a choice of nutrition tables, with a note on each: widest coverage, United States, its newest tests, United Kingdom, Australia, Canada or France.
+- 235 more foods, most of them herbs, spices, Asian vegetables, seaweed, cheeses and fish. 181 foods that borrowed the values of something similar, or had a doubtful entry, got a better one.
+- A food shows what every table says about it, side by side, and takes the values of the one you pick.
+- A site that asks whether you are a person can be answered inside Ladle: press Open the page here. It usually lets the next link through by itself.
+- When a site refuses and the browser container isn't running, the message says so, and how to start it.
+- The browser container is published on GitHub too, and docker-compose.release.yml starts both without building anything.
+
 ## 1.7.0, 2026-12-29
 - People can be in several households. Each household has its own people, calendar, lists, pantry, and recipes that only it can see. The menu switches between them, and the recipe list can be filtered by household.
 - Every member can start a household and add people to it, under Settings, Households. Somebody who signs up by themselves gets one of their own.

@@ -36,3 +36,14 @@ jobs:
           tags: |
             ghcr.io/truvis/aip-ladle:latest
             ghcr.io/truvis/aip-ladle:${{ github.sha }}
+
+      # The browser for recipe sites that refuse a plain request. docker-compose.release.yml starts both.
+      - name: Build and publish the browser image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./browser
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: |
+            ghcr.io/truvis/aip-ladle-browser:latest
+            ghcr.io/truvis/aip-ladle-browser:${{ github.sha }}

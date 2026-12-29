@@ -89,6 +89,7 @@ Substitutes and nutrition:
 - https://www.americastestkitchen.com/lessons/articles/100134-smart-everyday-substitutions
 - USDA National Nutrient Database for Standard Reference, release 28 (public domain), from https://github.com/alyssaq/usda-sqlite
 - CIQUAL food composition table 2025, ANSES (Open Licence 2.0)
+- FoodData Central (Foundation Foods, October 2026, and FNDDS 2021-2023), CoFID 2021, AFCD Release 3, the Canadian Nutrient File 2026, and entries of the German BLS 4.0 and the Japanese table of 2023, from copies of the published files on GitHub
 - The full list, with editions and terms, is in `app/sources.txt` and under Settings, Databases
 
 Other recipe apps:

@@ -1,0 +1,71 @@
+# The same as docker-compose.yml, with the images that GitHub builds instead of building them here:
+#   docker compose -f docker-compose.release.yml up -d
+services:
+  ladle:
+    image: ghcr.io/truvis/aip-ladle:latest
+    container_name: ladle
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8000"
+    volumes:
+      - ladle-data:/data
+    environment:
+      TZ: ${TZ:-America/New_York}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      KEEP_BACKUPS: ${KEEP_BACKUPS:-7}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+      MAX_IMPORT_MB: ${MAX_IMPORT_MB:-2000}
+      # The browser below. Put BROWSER_URL=off in .env to do without it.
+      BROWSER_URL: ${BROWSER_URL:-http://browser:3000}
+      ALLOW_PRIVATE_URLS: ${ALLOW_PRIVATE_URLS:-false}
+      # true: never contact anything outside your own network. See "Without internet" in the README.
+      OFFLINE: ${OFFLINE:-false}
+      # Optional. Anything set here is locked in the Settings page.
+      SITE_NAME: ${SITE_NAME:-}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_URL: ${AI_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_KEY: ${AI_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURITY: ${SMTP_SECURITY:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      SITE_URL: ${SITE_URL:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # A real browser without a screen, for recipe sites that refuse a plain request. It has no access to Ladle's
+  # data and isn't reachable from outside. To do without it, see "Sites that refuse" in the README.
+  browser:
+    image: ghcr.io/truvis/aip-ladle-browser:latest
+    container_name: ladle-browser
+    restart: unless-stopped
+    environment:
+      ALLOW_PRIVATE_URLS: ${ALLOW_PRIVATE_URLS:-false}
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 2g
+    pids_limit: 500
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Optional local AI:  docker compose --profile ai up -d
+  # Then download a model once:  docker compose exec ollama ollama pull gemma3:4b
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ladle-ollama
+    profiles: [ai]
+    restart: unless-stopped
+    volumes:
+      - ollama-data:/root/.ollama
+
+volumes:
+  ladle-data:
+  ollama-data:

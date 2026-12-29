@@ -31,6 +31,7 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
    ├─ app/facts.py       looking into nutrition, and changing it
    ├─ app/substitutes.py what can be used instead of an ingredient
    ├─ app/databases.py   what the databases hold, their sources, and updates from a file
+   │   └─ app/releases.py    reading the official tables as they are published
    ├─ app/about.py       the version and what is installed; what changed is in app/changes.md
    └─ app/manage.py      accounts, settings, standard names, backups
              │
@@ -40,6 +41,7 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
              ├─ app/steps.py         which ingredients a step means
              ├─ app/nutrition.py     nutrition of a site, or estimated
              ├─ app/reference.py     the official food tables, and working our own table out from them
+             ├─ app/tables.py        choosing which official table comes first
              ├─ app/data.py          which data files are used: the built-in ones or an update
              ├─ app/images.py        shrinking and storing pictures
              ├─ app/auth.py          passwords, sessions, limiting guesses
@@ -61,7 +63,7 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
 
 ## An import
 
-1. `app/download.py` gets the page, with the headers a real browser sends. When a site refuses, or the page has no recipe until its scripts run, `app/browser.py` asks the browser container. When that is refused too, the link waits with the code "blocked" for the extension. Before connecting it checks that the address is public, and it checks again at the moment of connecting and after every redirect.
+1. `app/download.py` gets the page, with the headers a real browser sends. When a site refuses, or the page has no recipe until its scripts run, `app/browser.py` asks the browser container. When a site asks for a person, `visit()` in `app/importing.py` lets somebody look at the page and click in it (`js/remote.js`, `/visit` in `browser/serve.py`). Each person has cookies of their own there. When that is refused too, the link waits with the code "blocked" for the extension. Before connecting it checks that the address is public, and it checks again at the moment of connecting and after every redirect.
 2. `app/importer.py` tries its readers in order: published data (JSON-LD), microdata, recipe-scrapers, known recipe cards, headings and lists. Each one only fills in what is still missing. AI comes last, if it is on. The page itself is always read too (`app/page.py`), because the data that sites publish never has the notes, and sometimes lacks groups or amounts. A list from the page replaces a published one only if it says the same and more (`_improve()`). If there is no recipe, `app/links.py` looks for the link that leads to it.
 3. It also collects the photos in the main part of the page. `_copy_pictures()` in `app/importing.py` downloads them, and drops small ones and second copies of the same photo.
 4. `preview()` adds standard tags: ingredients from the dictionary, and course and cuisine from the site's own labels or, without those, from `app/dish_seed.txt`. Diet tags only ever come from the site. It also looks for the same recipe with `find()` in `app/duplicates.py`. The person checks everything in the form, and only then is it saved.
@@ -96,7 +98,7 @@ New lines in the seed file reach existing sites at the next start. What an admin
 
 ## The databases
 
-Each food in `app/nutrition_seed.txt` names the entries of the official tables it is worked out from, and how: one entry, the closest one, or a mix. `app/reference.txt.gz` holds those tables as a whole. `recalculate()` in `app/reference.py` turns the two into the numbers, so a new release of a table only needs to be read (`read_release()`) and calculated again. An update is written to `databases/waiting` in the data folder, compared, and only used after somebody agrees; the one before is kept to go back to. `app/data.py` decides which files count, and everything that reads a data file asks it.
+Each food in `app/nutrition_seed.txt` names the entries of the official tables it is worked out from, and how: one entry, the closest one, or a mix. `app/reference.txt.gz` holds those tables as a whole. `recalculate()` in `app/reference.py` turns the two into the numbers, so a new release of a table only needs to be read (`app/releases.py`) and calculated again. `app/nutrition_tables.txt` says which entry each table has for a food. With another table chosen, `put_first()` in `app/tables.py` puts its numbers over ours when the table is read into memory; no file changes. An update is written to `databases/waiting` in the data folder, compared, and only used after somebody agrees; the one before is kept to go back to. `app/data.py` decides which files count, and everything that reads a data file asks it.
 
 ## Going out
 
@@ -127,6 +129,7 @@ Raise `VERSION` in `app/__init__.py` and the tags in `docker-compose.yml`, and w
 | `widgets.js` | Dialogs, menus, messages, switches, text boxes with suggestions |
 | `actions.js` | Things you do with recipes from several pages: shop, plan, share, tag |
 | `units.js` | Fractions, scaling, US and metric, times in steps |
+| `remote.js` | A page in the browser container, shown so that a person can click in it |
 | `label.js`, `nutrition.js` | The Nutrition Facts label, and changing its numbers |
 | `substitutes.js` | Substitutes on a recipe page, and what each ingredient adds |
 | `share.js` | Downloading and mailing |
@@ -178,7 +181,8 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_files.py` | PDFs, documents and photos: whole, broken, scanned, tilted, locked, misnamed |
 | `tests/test_substitutes.py` | The list of substitutes, their amounts and nutrition, and that they show nowhere else |
 | `tests/test_reference.py` | The official food tables, reading a release, and that our table follows from them |
-| `tests/test_databases.py` | The sources, updates from a file, and going back |
+| `tests/test_databases.py` | The sources, which table comes first, updates from a file, and going back |
+| `tests/test_remote_ui.py` | Opening a page of a difficult site inside Ladle, and answering it there |
 | `tests/test_households.py` | Who sees what, switching, managing, searching by household |
 | `tests/test_steps.py` | The ingredients below each step |
 | `tests/test_offline.py` | That nothing is contacted unless somebody asks for it |

@@ -392,7 +392,7 @@ def test_several_links_at_once(visit, web, people, add):
         "Added (1)",
     ):
         expect(batch).to_contain_text(group)
-    expect(batch).to_contain_text("only opens its pages in a real browser")
+    expect(batch).to_contain_text("the browser container that could open it isn't running")
     press(page, "Save anyway")
     expect(batch.get_by_role("heading")).to_contain_text("Finished: 2 of 5 added", timeout=20000)
     batch.locator("summary", has_text="Added (2)").click()

@@ -5,10 +5,14 @@
 # The first nine are for 100 grams: kcal, g, g, mg, mg, g, g, g, g. "cup" is what a US cup weighs and "each" what one
 # piece weighs, both in grams, or "-" when nobody counts it that way. Meat, fish, pasta and grains are raw or dry.
 #
-# "source" is the entry in reference.txt.gz that the nine numbers are from: u and a number is the National Nutrient
-# Database of the U.S. Department of Agriculture, c and a number is CIQUAL, the table of the French food safety agency.
+# "source" is the entry in reference.txt.gz that the nine numbers are from. Its first letter says which table that is in:
+#   u  United States, SR Legacy         k  United Kingdom, CoFID        g  Germany, BLS
+#   f  United States, Foundation Foods  a  Australia, AFCD              j  Japan, MEXT
+#   s  United States, survey foods      n  Canada, CNF                  c  France, CIQUAL
+# A number that the entry doesn't have is filled in from the second one, or by hand from what is most like the food.
+#
 #   u11282 Onions, raw / c20034 Onion, raw     the first is used, and the others say the same
-#   ~u2044 Basil, fresh                         neither has this food, and this is the one closest to it
+#   ~u2044 Basil, fresh                         no table has this food, and this is the one closest to it
 #   ~u43378 Bacon, cooked x 0.38                the same, times a number: raw bacon loses most of its fat in the pan
 #   mix 60% u2047 Salt + 40% u2030 Pepper       worked out from what is in it. Bones and shells count as nothing.
 # A line that ends in "~ words" is for a kind of that food, when one of the words is in the recipe's line: the yolk of an
@@ -27,17 +31,19 @@
 101 1.7 0.5 0 9 24.4 14 0 5.6 | 38 | 1 | u2049 Thyme, fresh / c11070 Thyme, fresh : thyme
 35 0 0 0 11 8 7 0.3 4 | 40 | 0.5 | c11069 Sage, fresh : sage
 43 1.1 0.1 0 61 7 2.1 1.2 3.5 | 16 | 0.5 | u2045 Dill weed, fresh / c11093 Dill, fresh : dill
-58 0.8 0.2 0 30 12.7 7.4 5.3 3.5 | 45 | 0.5 | ~c11027 Mint, fresh : oregano, tarragon, marjoram
+95 5.9 2.7 0 26 14.7 14.1 0.4 3.3 | 45 | 0.5 | a010452 Oregano, fresh, raw : oregano
+49 1.1 0.2 0 9 6.3 1 5.3 3.4 | 45 | 0.5 | k13-857 Tarragon, fresh : tarragon
+95 5.9 2.7 0 26 14.7 14.1 0.4 3.3 | 45 | 0.5 | a010451 Marjoram, fresh, raw : marjoram
 30 0.7 0.1 0 3 4.3 2.5 1.9 3.3 | 48 | 1 | u11156 Chives, raw : chives
 99 0.5 0.1 0 6 25.3 0 0 1.8 | 67 | 15 | u11972 Lemon grass (citronella), raw : lemongrass
-23 0.6 0 0 4 2.6 1.6 0.3 3.1 | 25 | 0.3 | ~u2044 Basil, fresh : curry leaves
+97 1.3 0 0 4 13.3 1.6 0.3 7.9 | 25 | 0.3 | k13-821 Curry leaves, fresh : curry leaves
 149 0.5 0.1 0 17 33.1 2.1 1 6.4 | 136 | 3 | u11215 Garlic, raw : garlic
 40 0.1 0 0 4 9.3 1.7 4.2 1.1 | 160 | 110 | u11282 Onions, raw / c20034 Onion, raw : onion
 40 0.1 0 0 4 9.3 1.7 4.2 1.1 | 160 | 110 | u11282 Onions, raw / c20238 Red onion, raw : red onion
 72 0.1 0 0 12 16.8 3.2 7.9 2.5 | 160 | 30 | u11677 Shallots, raw / c20097 Shallot, raw : shallot
 32 0.2 0 0 16 7.3 2.6 2.3 1.8 | 100 | 15 | u11291 Onions, spring or scallions (includes tops and bulb), raw : green onion
-61 0.3 0 0 20 14.2 1.8 3.9 1.5 | 89 | 89 | u11246 Leeks, (bulb and lower leaf-portion), raw : leek
-80 0.8 0.2 0 13 17.8 2 1.7 1.8 | 96 | 30 | u11216 Ginger root, raw : ginger
+30 0.3 0 0 20 6.3 1.8 3.9 1.5 | 89 | 89 | c20039 Leek, raw : leek
+33 1.1 0.1 0 6 6.1 2.7 1 1.1 | 96 | 30 | c11074 Ginger, raw : ginger
 80 0.8 0.2 0 13 17.8 2 1.7 1.8 | 96 | 30 | ~u11216 Ginger root, raw : fresh turmeric, galangal
 18 0.2 0 0 5 3.9 1.2 2.6 0.9 | 180 | 120 | u11529 Tomatoes, red, ripe, raw, year round average / c20276 Tomato, round, raw : tomatoes
 18 0.2 0 0 5 3.9 1.2 2.6 0.9 | 150 | 15 | u11529 Tomatoes, red, ripe, raw, year round average : cherry tomatoes
@@ -57,11 +63,11 @@
 29 0.4 0.1 0 3 6.5 2.8 4.1 0.9 | 90 | 14 | u11979 Peppers, jalapeno, raw : jalapeño
 32 0.4 0.1 0 10 6.7 3.7 3.8 1.7 | 105 | 6 | u11977 Peppers, serrano, raw : serrano pepper
 40 0.4 0 0 9 8.8 1.5 5.3 1.9 | 150 | 10 | ~u11819 Peppers, hot chili, red, raw : habanero
-20 0.2 0.1 0 3 4.6 1.7 2.4 0.9 | 118 | 64 | ~u11333 Peppers, sweet, green, raw : poblano pepper
+28 0.2 0.1 0 0 5.1 2.1 2.7 1.4 | 118 | 64 | f100398 Peppers, poblano, seeded, raw : poblano pepper
 40 0.4 0 0 9 8.8 1.5 5.3 1.9 | 150 | 2 | ~u11819 Peppers, hot chili, red, raw : thai chilies
 40 0.4 0 0 9 8.8 1.5 5.3 1.9 | 150 | 20 | ~u11819 Peppers, hot chili, red, raw : fresno chilies
 20 0.2 0.1 0 3 4.6 1.7 2.4 0.9 | 118 | 85 | ~u11333 Peppers, sweet, green, raw : anaheim peppers
-20 0.2 0.1 0 3 4.6 1.7 2.4 0.9 | 100 | 6 | ~u11333 Peppers, sweet, green, raw : shishito peppers
+24 0.3 0.1 0 1 5.7 3.6 2.1 1.9 | 100 | 6 | j06093 Shishito peppers, raw : shishito peppers
 15 0.1 0 0 2 3.6 0.5 1.7 0.7 | 104 | 300 | u11205 Cucumber, with peel, raw / c20019 Cucumber, flesh and skin, raw : cucumber
 17 0.3 0.1 0 8 3.1 1 2.5 1.2 | 124 | 196 | u11477 Squash, summer, zucchini, includes skin, raw / c20020 Courgette or zucchini, flesh and skin, raw : zucchini
 19 0.3 0.1 0 2 3.9 1 2.9 1 | 124 | 196 | u11467 Squash, summer, crookneck and straightneck, raw / u11477 Squash, summer, zucchini, includes skin, raw : yellow squash
@@ -74,7 +80,7 @@
 25 0.2 0 0 2 5.9 3 3.5 1 | 82 | 450 | u11209 Eggplant, raw / c20053 Eggplant, raw : eggplant
 34 0.4 0 0 33 6.6 2.6 1.7 2.8 | 91 | 350 | u11090 Broccoli, raw / c20057 Broccoli, raw : broccoli
 22 0.5 0.1 0 33 2.9 2.7 0.4 3.2 | 40 | 437 | u11096 Broccoli raab, raw : broccoli rabe
-34 0.4 0 0 33 6.6 2.6 1.7 2.8 | 91 | 20 | ~u11090 Broccoli, raw : broccolini
+29 0.4 0 0 16 4.5 2.5 1.3 3.2 | 91 | 20 | a001909 Broccolini, fresh, raw : broccolini
 25 0.3 0.1 0 30 5 2 1.9 1.9 | 107 | 600 | u11135 Cauliflower, raw / c20016 Cauliflower, raw : cauliflower
 25 0.3 0.1 0 30 5 2 1.9 1.9 | 107 | - | u11135 Cauliflower, raw : cauliflower rice
 25 0.1 0 0 18 5.8 2.5 3.2 1.3 | 89 | 900 | u11109 Cabbage, raw / c20069 Green cabbage, raw : cabbage
@@ -88,7 +94,7 @@
 19 0.2 0 0 213 3.7 1.6 1.1 1.8 | 36 | 48 | u11147 Chard, swiss, raw : swiss chard
 32 0.6 0.1 0 17 5.4 4 0.5 3 | 36 | 40 | u11161 Collards, raw : collard greens
 15 0.1 0 0 28 2.9 1.3 0.8 1.4 | 40 | 400 | u11253 Lettuce, green leaf, raw / c20031 Lettuce, raw : lettuce
-18 0.2 0 0 42 2.9 1.5 0.6 1.8 | 40 | 400 | mix 40% u11253 Lettuce, green leaf, raw + 30% u11257 Lettuce, red leaf, raw + 30% u11457 Spinach, raw : mixed greens
+21 0.2 0 0 41 3.4 1.4 1 1.3 | 40 | 400 | s75114000 Mixed salad greens, raw : mixed greens
 17 0.3 0 0 8 3.3 2.1 1.2 1.2 | 40 | 626 | u11251 Lettuce, cos or romaine, raw / c20171 Cos or romaine lettuce, raw : romaine lettuce
 14 0.1 0 0 10 3 1.2 2 0.9 | 57 | 539 | u11252 Lettuce, iceberg (includes crisphead types), raw / c20200 Iceberg lettuce, raw : iceberg lettuce
 13 0.2 0 0 5 2.2 1.1 0.9 1.4 | 55 | 163 | u11250 Lettuce, butterhead (includes boston and bibb types), raw : butter lettuce
@@ -134,7 +140,7 @@
 57 0.3 0 0 1 14.5 2.4 10 0.7 | 148 | 1.4 | u9050 Blueberries, raw / c13028 Blueberry, raw : blueberries
 52 0.7 0 0 1 11.9 6.5 4.4 1.2 | 125 | 2 | u9302 Raspberries, raw / c13015 Raspberry, raw : raspberries
 43 0.5 0 0 1 9.6 5.3 4.9 1.4 | 125 | 4 | u9042 Blackberries, raw : blackberries
-46 0.4 0 0 1 10.9 4 6 1 | 140 | 4 | mix 25% u9316 Strawberries, raw + 25% u9050 Blueberries, raw + 25% u9302 Raspberries, raw + 25% u9042 Blackberries, raw : mixed berries
+44 0.2 0 0 0 9.9 2 6.2 0.7 | 140 | 4 | s63200100 Berries, NFS : mixed berries
 46 0.1 0 0 2 12 3.6 4.3 0.5 | 100 | 1 | u9078 Cranberries, raw : cranberries
 308 1.1 0.1 0 5 82.8 5.3 72.6 0.2 | 160 | 1 | u9079 Cranberries, dried, sweetened : dried cranberries
 159 0.1 0 0 5 40.4 1.1 31.8 0.9 | 277 | - | u9081 Cranberry sauce, canned, sweetened : cranberry sauce
@@ -158,7 +164,7 @@
 27 0.4 0 0 20 4.7 3.2 1.3 2.9 | 56 | 40 | u11270 Mustard greens, raw : mustard greens
 32 0.3 0.1 0 40 7.1 3.2 0.8 1.5 | 55 | 40 | u11568 Turnip greens, raw : turnip greens
 38 0.1 0 0 4 8.8 4.9 1.8 0.7 | 130 | 600 | u11603 Yambean (jicama), raw : jicama
-61 0.5 0 0 3 14.7 3 9 1.1 | 165 | 300 | ~u9148 Kiwifruit, green, raw : dragon fruit
+52 0.3 0 0 0 11.8 1.9 9 1.4 | 165 | 300 | j07111 Dragon fruit, raw : dragon fruit
 97 0.7 0.1 0 28 23.4 10.4 11.2 2.2 | 236 | 18 | u9231 Passion-fruit, (granadilla), purple, raw : passion fruit
 66 0.4 0.1 0 1 16.5 1.3 15.2 0.8 | 190 | 10 | u9164 Litchis, raw : lychees
 68 0.9 0.3 0 2 14.3 5.4 8.9 2.5 | 165 | 55 | u9139 Guavas, common, raw : guava
@@ -175,11 +181,12 @@
 53 0.1 0 0 2 12.9 0.2 10 0.4 | 250 | - | u9273 Pineapple juice, canned or bottled, unsweetened, without added ascorbic acid / c2073 Pineapple juice, pure juice : pineapple juice
 54 0.3 0.1 0 9 13.1 0.1 12.7 0.1 | 249 | - | u9442 Pomegranate juice, bottled / c2017 Pomegranate juice, pure juice : pomegranate juice
 40 0.1 0 0 66 9.3 0.8 3.9 0.9 | 236 | - | u11655 Carrot juice, canned : carrot juice
-118 0.2 0 0 9 27.9 4.1 0.5 1.5 | 150 | 400 | u11601 Yam, raw / c53672 Yam, raw : chinese yam, yam
+118 0.2 0 0 9 27.9 4.1 0.5 1.5 | 150 | 400 | u11601 Yam, raw / c53672 Yam, raw : yam
+64 0.3 0 0 3 13.9 1 0.5 2.2 | 150 | 400 | j02023 Chinese yam (nagaimo), raw : chinese yam
 14 0 0 0 2 3.4 0.5 0 0.6 | 116 | 700 | u11218 Gourd, white-flowered (calabash), raw : bottle gourd
-23 0.6 0 0 4 2.6 1.6 0.3 3.1 | 20 | 1 | ~u2044 Basil, fresh : shiso
+32 0.1 0 0 1 7.5 7.3 0.2 3.9 | 20 | 1 | j06095 Shiso leaves, raw : shiso
 48 0.6 0.2 0 5 8.8 2.5 0.6 3.3 | 19 | 1 | c11002 Chervil, raw : chervil
-276 7.4 2.7 0 55 63.9 37 1.7 9.1 | 38 | 1 | ~u2042 Spices, thyme, dried : savory
+272 5.9 3.3 0 24 68.7 45.7 1.7 6.7 | 38 | 1 | u2039 Spices, savory, ground : savory
 23 0.7 0.1 0 4 3.4 1.8 1.5 1.9 | 67 | 8 | c20111 Sorrel, raw : sorrel
 44 0.7 0.2 0 30 8.4 6.8 0 3.3 | 25 | 0.5 | ~u2065 Spearmint, fresh : lemon balm
 21 0.7 0.2 0 80 3.1 0 0 1.8 | 89 | 2 | u11613 Borage, raw : borage
@@ -188,19 +195,20 @@
 15 0.1 0 0 5 3.3 0 0 1 | 25 | 1 | ~u11416 Pumpkin flowers, raw : edible flowers
 15 0.1 0 0 5 3.3 0 0 1 | 33 | 3 | u11416 Pumpkin flowers, raw : squash blossoms
 15 0.1 0 0 2 3.6 0.5 1.7 0.7 | 104 | 70 | u11205 Cucumber, with peel, raw : pickling cucumbers
-30 0.7 0.1 0 3 4.3 2.5 1.9 3.3 | 48 | 1 | ~u11156 Chives, raw : garlic chives
-32 0.2 0 0 16 7.3 2.6 2.3 1.8 | 100 | 10 | ~u11291 Onions, spring or scallions (includes tops and bulb), raw : garlic scapes, green garlic
+18 0.3 0.1 0 1 4 2.7 1.3 1.7 | 48 | 1 | j06207 Garlic chives, raw : garlic chives
+32 0.2 0 0 16 7.3 2.6 2.3 1.8 | 100 | 10 | ~u11291 Onions, spring or scallions (includes tops and bulb), raw : green garlic
+44 0.3 0 0 9 10.6 3.8 2.3 1.9 | 100 | 10 | j06224 Garlic scapes, raw : garlic scapes
 149 0.5 0.1 0 17 33.1 2.1 1 6.4 | 136 | 4 | ~u11215 Garlic, raw : black garlic
 149 0.5 0.1 0 17 33.1 2.1 1 6.4 | 136 | 30 | ~u11215 Garlic, raw : elephant garlic
-61 0.3 0 0 20 14.2 1.8 3.9 1.5 | 40 | 10 | ~u11246 Leeks, (bulb and lower leaf-portion), raw : ramps
-35 0.1 0 0 10 8.4 1.7 3.8 0.9 | 160 | 15 | ~u11289 Onions, frozen, whole, unprepared : pearl onions
+26 0.2 0 0 12 5.1 2.2 2.9 1.9 | 40 | 10 | gG492100 Wild garlic (ramsons), raw : ramps
+34 0.1 0 0 9 7.4 1.4 6 1.2 | 160 | 15 | gG484100 Pearl onion, raw : pearl onions
 452 45.1 3.3 0 2 11.8 1 1.9 1.5 | 56 | - | mix 45% u11282 Onions, raw + 45% u4582 Oil, canola + 10% u20481 Wheat flour, white, all-purpose, unenriched : fried onions
 54 0.1 0 0 391 12.5 1.4 8.4 0.9 | 150 | - | mix 80% u11282 Onions, raw + 5% u19335 Sugars, granulated + 1% u2047 Salt, table + 14% u2053 Vinegar, distilled : pickled onions
 23 0.2 0 0 13 5.1 1.1 4 1.2 | 180 | 123 | u11527 Tomatoes, green, raw / c20119 Tomato, green, raw : green tomatoes
 70 0.1 0 0 18 15.9 1.7 1.3 1.9 | 150 | 130 | ~u11355 Potatoes, red, flesh and skin, raw : purple potatoes
 354 0.4 0.2 0 77 81.2 6.6 3.4 8.3 | 60 | - | u11378 Potatoes, mashed, dehydrated, flakes without milk, dry form / c4022 Potato flakes, dehydrated, plain : instant mashed potatoes
 106 5 2.6 13 298 13.3 1.9 1.8 2 | 210 | - | u31036 Potatoes, mashed, ready-to-eat / c4047 Mashed potatoes (average) : mashed potatoes
-86 0.1 0 0 55 20.1 3 4.2 1.6 | 133 | 150 | ~u11507 Sweet potato, raw, unprepared : purple sweet potatoes
+116 0.2 0 0 6 28.2 2.7 4.2 1.4 | 133 | 150 | a010943 Sweet potato, purple flesh, peeled, raw : purple sweet potatoes
 112 0.2 0 0 11 26.5 4.1 0.4 1.5 | 104 | 130 | u11518 Taro, raw / c53200 Taro, tuber, raw : taro
 160 0.3 0.1 0 14 38.1 1.8 1.7 1.4 | 206 | 408 | u11134 Cassava, raw / c54031 Cassava or manioc, root, raw : cassava
 35 0.1 0 0 78 8.2 2.9 4.8 0.6 | 122 | 10 | u11960 Carrots, baby, raw : baby carrots
@@ -209,13 +217,13 @@
 40 0.4 0 0 9 8.8 1.5 5.3 1.9 | 150 | 5 | ~u11819 Peppers, hot chili, red, raw : calabrian chilies
 40 0.4 0 0 9 8.8 1.5 5.3 1.9 | 150 | 8 | ~u11819 Peppers, hot chili, red, raw : ghost peppers
 18 0.2 0 0 1 3.8 1.2 2.4 1.2 | 130 | 100 | u11475 Squash, summer, scallop, raw : pattypan squash
-34 0.1 0 0 4 8.6 1.5 2.2 0.9 | 116 | 1100 | ~u11643 Squash, winter, all varieties, raw : kabocha squash
+78 0.3 0 0 1 20.6 3.5 2.2 1.9 | 116 | 1100 | j06048 Kabocha squash, raw : kabocha squash
 19 0.1 0 0 2 4.5 1.7 1.7 0.8 | 132 | 203 | u11149 Chayote, fruit, raw / c13128 Chayote, raw : chayote
 40 0.5 0.1 0 7 8.7 3.9 4 2 | 116 | 1500 | u11489 Squash, winter, hubbard, raw : hubbard squash
 17 0.2 0 0 5 3.7 2.8 0 1 | 93 | 124 | u11024 Balsam-pear (bitter gourd), pods, raw : bitter melon
 13 0.2 0 0 111 3 2.9 0 0.4 | 132 | 3000 | u11593 Waxgourd, (chinese preserving melon), raw : winter melon
 20 0.2 0 0 3 4.3 1.1 2 1.2 | 95 | 178 | u11220 Gourd, dishcloth (towelgourd), raw : luffa
-25 0.2 0 0 2 5.9 3 3.5 1 | 82 | 150 | ~u11209 Eggplant, raw : japanese eggplant
+18 0.1 0 1 0 5.1 2.2 2.9 1.1 | 82 | 150 | j06191 Japanese eggplant, raw : japanese eggplant
 30 0.8 0.1 0 7 4.7 2.6 0.9 1.2 | 88 | 200 | u11994 Broccoli, chinese, raw : chinese broccoli
 35 0.3 0 0 37 7.1 2.6 2.2 2.5 | 85 | - | mix 80% u11090 Broccoli, raw + 12% u11124 Carrots, raw + 8% u11112 Cabbage, red, raw : broccoli slaw
 30 0.3 0 0 23 5.4 3.2 2.2 3 | 100 | 500 | c20280 Romanesco cauliflower or romanesco broccoli, raw : romanesco
@@ -228,44 +236,44 @@
 16 0.2 0 0 25 2.3 0.9 0.5 1.3 | 28 | 309 | u11257 Lettuce, red leaf, raw / c20295 Lettuce, oak-leaf, raw : red leaf lettuce
 15 0.1 0 0 28 2.9 1.3 0.8 1.4 | 36 | 360 | u11253 Lettuce, green leaf, raw : green leaf lettuce
 15 0 0 0 0 2.8 2.3 0 2 | 30 | - | c20099 Lamb's lettuce, raw : mache
-27 0.4 0 0 20 4.7 3.2 1.3 2.9 | 30 | - | ~u11270 Mustard greens, raw : mizuna
+23 0.1 0 0 36 4.8 3 1.3 2.2 | 30 | - | j06072 Mizuna, raw : mizuna
 26 0.3 0.1 0 45 6.1 4 0.7 1.7 | 40 | 200 | c20012 Curly endive, raw : frisee
 23 0.3 0.1 0 45 4.7 4 0.7 1.7 | 29 | - | u11152 Chicory greens, raw : chicory
 18 0.3 0 0 11 3.6 1.7 0 0.8 | 100 | 300 | u11145 Celtuce, raw : stem lettuce
 17 0.1 0 0 2 4 3.1 1.6 0.9 | 90 | 53 | u11151 Chicory, witloof, raw / c20162 Red endive, raw : belgian endive
 20 0.4 0 0 45 3.4 0 0 2 | 43 | - | u11427 Purslane, raw : purslane
-42 0.1 0 0 4 7.5 6.9 0.2 2.7 | 89 | - | u35205 Stinging Nettles, blanched (Northern Plains Indians) : nettles
+46 0.6 0.1 0 0 4.4 3.1 0.8 7.4 | 89 | - | gG261100 Stinging nettle, raw : nettles
 13 0.2 0 0 1180 2.8 1.8 0 1 | 60 | - | c20283 Glasswort (Salicornia sp.), fresh, raw : samphire
 34 0.4 0 0 1 5.5 0 0 4.5 | 88 | - | u11995 Fiddlehead ferns, raw : fiddleheads
 17 0.1 0 0 170 4.1 1.6 1.5 0.7 | 178 | - | u11122 Cardoon, raw / c20054 Cardoon, raw : cardoon
 82 0.2 0 0 20 18.6 3.3 0 3.3 | 133 | - | u11437 Salsify, (vegetable oyster), raw / c20197 Salsify, black, raw : salsify
 72 0.1 0 0 5 17.3 3.3 2.9 1.5 | 118 | 156 | u11104 Burdock root, raw : burdock root
 74 0.1 0 0 40 17.2 4.9 0 2.6 | 120 | 115 | u11254 Lotus root, raw : lotus root
-75 0.3 0.1 0 10 18 4.9 4.8 1.2 | 133 | 100 | ~u11298 Parsnips, raw : parsley root
+76 0.5 0.1 0 12 15.9 2.1 6 2.9 | 133 | 100 | gG670100 Parsley root, raw : parsley root
 73 0.5 0.1 0 13 15.3 7.5 0 5.2 | 240 | 100 | c11016 Horseradish, raw : fresh horseradish
 292 10.9 2 0 3390 46.1 6.1 13.2 2.2 | 260 | - | u27064 Wasabi : wasabi
 31 0.6 0.1 0 21 5.1 2.8 0.6 3.1 | 66 | 13 | u11240 Mushrooms, morel, raw / c20105 Morel, raw : morel mushrooms
 38 0.5 0 0 9 6.9 3.8 1.2 1.5 | 54 | 5 | u11239 Mushrooms, Chanterelle, raw : chanterelle mushrooms
-33 0.4 0.1 0 18 6.1 2.3 1.1 3.3 | 86 | 50 | ~u11987 Mushrooms, oyster, raw : king oyster mushrooms
+38 0.3 0.1 0 1 8.5 3 1.1 2.4 | 86 | 50 | f100263 Mushroom, king oyster : king oyster mushrooms
 31 0.2 0 0 1 7 2.7 2.1 1.9 | 70 | - | u11993 Mushrooms, maitake, raw : maitake mushrooms
-37 0.3 0 0 3 7.8 2.7 0.2 2.7 | 70 | 3 | ~u11950 Mushrooms, enoki, raw : shimeji mushrooms
+26 0.5 0 0 2 4.8 3 0.2 2.7 | 70 | 3 | j08016 Bunashimeji mushrooms, raw : shimeji mushrooms
 29 0.5 0.1 0 21 4.1 2.1 1.3 3.2 | 70 | 25 | c20160 Cep or boletus mushroom, raw : porcini mushrooms
 284 0.7 0 0 35 73 70.1 0 9.2 | 28 | 5 | u11988 Fungi, Cloud ears, dried : wood ear mushrooms
 32 0.7 0.1 0 384 4.6 2.5 0 3.8 | 182 | 6 | u11989 Mushrooms, straw, canned, drained solids : straw mushrooms
-22 0.3 0.1 0 5 3.3 1 2 3.1 | 70 | 100 | ~u11260 Mushrooms, white, raw : lion's mane mushrooms
+35 0.3 0.1 0 0 7.6 4.4 2 2.5 | 70 | 100 | f100259 Mushroom, lion's mane : lion's mane mushrooms
 296 1 0.2 0 13 75.4 11.5 2.2 9.6 | 100 | - | ~u11268 Mushrooms, shiitake, dried : mushroom powder
 25 0.3 0 0 425 5.1 2.4 2.3 1.9 | 156 | - | u11264 Mushrooms, canned, drained solids : canned mushrooms
-29 0.5 0.1 0 21 4.1 2.1 1.3 3.2 | 130 | 20 | ~c20160 Cep or boletus mushroom, raw : truffles
-67 1.2 0.2 0 205 14.3 2 4.4 2.3 | 130 | 10 | ~u11172 Corn, sweet, yellow, canned, whole kernel, drained solids : baby corn
+29 0.5 0.1 0 66 4.1 8.5 0.7 5.8 | 130 | 20 | c20106 Black truffle, raw : truffles
+29 0.2 0.2 0 0 6 2.7 3.3 2.3 | 130 | 10 | j06181 Baby corn, raw : baby corn
 72 0.4 0.1 0 261 18.1 1.2 3.2 1.7 | 256 | - | u11174 Corn, sweet, yellow, canned, cream style, regular pack : creamed corn
-23 0.7 0.1 0 6 2.1 1.9 0.2 4 | 30 | - | ~u11001 Alfalfa seeds, sprouted, raw : pea shoots
+28 0.4 0.1 0 7 4 3.3 0.2 3.8 | 30 | - | j06019 Pea shoots, raw : pea shoots
 88 0.7 0.1 0 25 17.6 7.5 9.2 7.9 | 126 | - | u11973 Beans, fava, in pod, raw : fava beans
 83 0.3 0.1 0 332 15.1 6.3 0 5.5 | 260 | - | u16021 Beans, cranberry (roman), mature seeds, canned : cranberry beans
 31 0.1 0 0 6 7.1 3.4 3.3 1.8 | 110 | 6 | u11722 Beans, snap, yellow, raw : wax beans
 47 0.4 0.1 0 4 8.3 0 0 2.8 | 91 | 12 | u11199 Yardlong bean, raw : long beans
 32 0.1 0 0 2 7.4 3 1.3 1.9 | 110 | 10 | c20269 Flat bean, raw : romano beans
 29 0.3 0 0 2 9.3 2.8 2.5 1.1 | 212 | 80 | ~u9150 Lemons, raw, without peel : meyer lemon
-26 0.3 0 0 3878 8.4 2.5 2.2 1 | 200 | 60 | mix 90% u9150 Lemons, raw, without peel + 10% u2047 Salt, table : preserved lemon
+24 0.1 0 0 4449 4.5 3.2 1.3 0.7 | 200 | 60 | a005175 Lemon, preserved : preserved lemon
 30 0.2 0 0 2 10.5 2.8 1.7 0.7 | 200 | 25 | ~u9159 Limes, raw : key limes
 47 0.1 0 0 0 11.8 2.4 9.3 0.9 | 180 | 140 | ~u9200 Oranges, raw, all commercial varieties : blood oranges, seville oranges
 37 0 0 0 5 9.6 0.7 8.9 0.6 | 249 | - | u9219 Tangerines, (mandarin oranges), canned, juice pack : mandarin oranges
@@ -274,7 +282,7 @@
 46 0.1 0 0 4 10.9 0.7 9.8 0.6 | 248 | - | c2377 Blood orange juice, pure juice : blood orange juice
 43 0.2 0 0 1 10.1 0.2 9.9 0.5 | 247 | - | u9221 Tangerine juice, raw : tangerine juice
 45 0.2 0 0 1 10.4 0.2 8.4 0.7 | 248 | 60 | ~u9206 Orange juice, raw : sour orange juice
-29 0.3 0 0 2 9.3 2.8 2.5 1.1 | 212 | 60 | ~u9150 Lemons, raw, without peel : yuzu
+30 0.1 0 0 1 7 0.4 2.5 0.5 | 212 | 60 | j07143 Yuzu juice, raw : yuzu
 29 0.3 0 0 2 9.3 2.8 2.5 1.1 | 212 | 300 | ~u9150 Lemons, raw, without peel : citron
 38 0 0 0 1 9.6 1 0 0.8 | 190 | 609 | u9295 Pummelo, raw / c13614 Pummelo, flesh without skin, without seeds, raw : pomelo
 29 0.3 0 0 2 9.3 2.8 2.5 1.1 | 212 | 120 | ~u9150 Lemons, raw, without peel : bergamot
@@ -285,42 +293,45 @@
 50 0.1 0 0 4 12.9 1.6 9.7 0.3 | 248 | 76 | u9254 Pears, canned, juice pack, solids and liquids : canned pears
 60 0 0 0 4 15.8 0.6 15.2 0.1 | 250 | - | u9408 Pear nectar, canned, with added ascorbic acid / c2054 Pear nectar : pear nectar
 57 0.1 0 0 4 15.3 1.9 6.3 0.4 | 120 | 92 | u9296 Quinces, raw / c13010 Quince, raw : quince
-246 0 0 0 56 66.3 0.7 60 0.3 | 320 | - | ~u19303 Marmalade, orange : quince paste, guava paste
+246 0 0 0 56 66.3 0.7 60 0.3 | 320 | - | ~u19303 Marmalade, orange : quince paste
+292 0.3 0 0 2 72.6 1.1 71.6 0.1 | 320 | - | s91407100 Guava paste : guava paste
 50 0.3 0.1 0 3 12.2 1.6 8.5 1 | 155 | 7 | u9063 Cherries, sour, red, raw : sour cherries
 333 0.7 0.1 0 13 80.5 2.5 67.2 1.2 | 160 | - | u9044 Cherries, tart, dried, sweetened : dried cherries
 165 0.2 0 0 4 42 3.2 38.8 0.2 | 160 | 5 | u9328 Maraschino cherries, canned, drained : maraschino cherries
-322 0.1 0 0 98 82.7 1.6 80.7 0.3 | 200 | 5 | ~u9426 Candied fruit : candied cherries
-54 0 0 0 3 13.8 1.5 12.3 0.9 | 250 | - | ~u9072 Cherries, sweet, canned, juice pack, solids and liquids : cherry juice
+339 0.2 0 0 2 86.7 0.9 80.7 0.5 | 200 | 5 | n4397 Candied foods, cherries : candied cherries
+59 0.5 0 0 4 13.7 1.5 12.2 0.3 | 250 | - | n7821 Cherry juice, tart : cherry juice
 44 0.6 0 0 1 10.2 4.3 0 0.9 | 150 | - | u9107 Gooseberries, raw / c13020 Gooseberry, raw : gooseberries
 56 0.2 0 0 1 13.8 4.3 7.4 1.4 | 112 | - | u9084 Currants, red and white, raw / c13019 Red currant, raw : red currants
 63 0.4 0 0 2 15.4 7.1 9.7 1.4 | 112 | - | u9083 Currants, european black, raw / c13007 Black currant, raw : black currants
 50 0.3 0 0 1 12.2 5.3 6.9 1.1 | 132 | - | u9057 Boysenberries, frozen, unsweetened / u9167 Loganberries, frozen : boysenberries
 73 0.5 0 0 6 18.4 7 0 0.7 | 145 | - | u9088 Elderberries, raw : elderberries
 43 0.4 0 0 10 9.8 1.7 8.1 1.4 | 140 | - | u9190 Mulberries, raw : mulberries
-57 0.3 0 0 1 14.5 2.4 10 0.7 | 148 | - | ~u9050 Blueberries, raw : huckleberries
-46 0.1 0 0 2 12 3.6 4.3 0.5 | 110 | - | ~u9078 Cranberries, raw : lingonberries
+37 0.1 0 0 10 8.7 0 8.7 0.4 | 148 | - | n6444 Huckleberries, raw : huckleberries
+43 0.5 0.1 0 2 9.1 2.9 6.1 0.7 | 110 | - | gF401100 Lingonberry, raw : lingonberries
 349 0.4 0 0 298 77.1 13 45.6 14.3 | 90 | - | u9110 Goji berries, dried : goji berries
-43 0.5 0 0 1 9.6 5.3 4.9 1.4 | 200 | - | ~u9042 Blackberries, raw : acai
+62 5.3 1.3 0 11 5 4.7 0.3 0.9 | 200 | - | j07181 Acai, frozen, unsweetened : acai
 53 0.7 0 0 0 11.2 0 0 1.9 | 140 | 5 | u9138 Groundcherries, (cape-gooseberries or poha), raw : cape gooseberries
 317 2.5 0.2 0 3 80 7.5 67.5 2.5 | 160 | - | u9163 Blueberries, dried, sweetened : dried blueberries
 336 3.1 0.2 0 10 80.6 21 51.3 7 | 20 | - | ~u9316 Strawberries, raw x 10.5 : freeze-dried strawberries
-52 0.7 0 0 1 11.9 6.5 4.4 1.2 | 140 | - | ~u9302 Raspberries, raw : sea buckthorn, cloudberries
+51 3.2 0.3 0 4 6 3.6 2.3 1.4 | 140 | - | gF405100 Sea buckthorn berry, raw : sea buckthorn
+51 0.8 0 0 1 8.6 4.2 4.4 2.4 | 140 | - | u35027 Cloudberries, raw (Alaska Native) : cloudberries
 44 0.3 0 0 0 10.6 1.7 7.9 1.1 | 143 | 142 | u9191 Nectarines, raw / c13399 Nectarine, flesh and skin, pitted, raw (average) : nectarines
 44 0 0 0 4 11.6 1.3 10.3 0.6 | 250 | 98 | u9238 Peaches, canned, juice pack, solids and liquids : canned peaches
 239 0.8 0.1 0 7 61.3 8.2 41.7 3.6 | 160 | 13 | u9246 Peaches, dried, sulfured, uncooked : dried peaches
 54 0 0 0 7 13.9 0.6 13.3 0.3 | 249 | - | u9251 Peach nectar, canned, without added ascorbic acid / c2371 Peach nectar : peach nectar
-39 0.2 0 0 5814 9.7 1.2 8.4 0.6 | 200 | 10 | mix 85% u9279 Plums, raw + 15% u2047 Salt, table : umeboshi
+29 0.7 0 0 7200 8.6 3.3 5.3 0.9 | 200 | 10 | j07022 Umeboshi, salted : umeboshi
 241 0.5 0 0 10 62.6 7.3 53.4 3.4 | 130 | 7 | u9032 Apricots, dried, sulfured, uncooked / c13001 Apricot, pitted, dried : dried apricots
 56 0.1 0 0 3 14.4 0.6 13.2 0.4 | 251 | - | u9403 Apricot nectar, canned, with added ascorbic acid / c2043 Apricot nectar : apricot nectar
 48 0 0 0 4 12.3 1.6 10.7 0.6 | 244 | - | u9024 Apricots, canned, juice pack, with skin, solids and liquids : canned apricots
-60 0.4 0.1 0 1 15 1.6 13.7 0.8 | 165 | 300 | ~u9176 Mangos, raw : green mango
+52 0.2 0.1 0 25 13.6 2.9 5.6 0.5 | 165 | 300 | k13-273 Mango, unripe, green flesh, raw : green mango
 319 1.2 0.3 0 162 78.6 2.4 66.3 2.5 | 120 | - | u9178 Mango, dried, sweetened : dried mango
 52 0.1 0 0 2 11.5 0.2 11.3 0.2 | 250 | - | c2370 Mango nectar : mango juice
 60 0.4 0.1 0 1 15 1.6 13.7 0.8 | 240 | - | ~u9176 Mangos, raw : mango puree
-178 0.1 0 0 32 46.2 0 0 0.3 | 280 | - | ~u9082 Cranberry-orange relish, canned : mango chutney
+189 0.1 0 0 1300 47.8 0 45.4 0.7 | 280 | - | k17-343 Chutney, mango, sweet : mango chutney
 60 0.1 0 0 1 15.6 1.3 14.3 0.5 | 181 | 47 | u9354 Pineapple, canned, juice pack, drained / c13716 Pineapple, in pineapple juice, canned, drained : canned pineapple
 179 0.1 0 0 3 44.3 0.7 43.6 1.3 | 280 | - | u9274 Pineapple juice, frozen concentrate, unsweetened, undiluted : pineapple juice concentrate
-322 0.1 0 0 98 82.7 1.6 80.7 0.3 | 150 | 40 | ~u9426 Candied fruit : dried pineapple, candied pineapple
+319 0.7 0 0 0 82 8 74 3.3 | 150 | 40 | k14-396 Pineapple, dried : dried pineapple
+316 0.4 0 0 6 80 0.4 79.6 0.8 | 150 | 40 | n4405 Candied foods, pineapple : candied pineapple
 36 0.1 0 0 18 9.1 0.8 8.1 0.5 | 170 | 1000 | u9184 Melons, honeydew, raw : honeydew
 28 0.1 0 0 9 6.6 0.9 5.7 1.1 | 170 | 1000 | u9183 Melons, casaba, raw : galia melon
 249 0.9 0.1 0 10 63.9 9.8 47.9 3.3 | 149 | 8 | u9094 Figs, dried, uncooked / c13013 Fig, dried : dried figs
@@ -336,27 +347,27 @@
 73 0.6 0 0 7 17.9 1.8 0 0.4 | 196 | 25 | u9177 Mangosteen, canned, syrup pack : mangosteen
 47 0.2 0 0 1 12.1 1.7 6.1 0.4 | 149 | 16 | u9174 Loquats, raw / c13564 Loquat, flesh and skin, pitted, raw : loquats
 61 0.4 0.1 0 3 15.2 6.4 8.2 0.7 | 243 | 42 | u9334 Feijoa, raw : feijoa
-18 0.2 0 0 5 3.9 1.2 2.6 0.9 | 180 | 80 | ~u11529 Tomatoes, red, ripe, raw, year round average : tamarillo
+36 0.1 0 0 1 8.1 4.7 3.4 2 | 180 | 80 | a009080 Tamarillo, peeled, raw : tamarillo
 60 0.2 0 0 6 14.4 0.2 14.2 0.7 | 247 | - | u9233 Passion-fruit juice, yellow, raw / u9232 Passion-fruit juice, purple, raw : passion fruit juice
 63 0.1 0 0 6 16.2 1 12.9 0.1 | 251 | - | u9435 Guava nectar, canned, with added ascorbic acid : guava juice
-43 0.3 0.1 0 8 10.8 1.7 7.8 0.5 | 145 | 500 | ~u9226 Papayas, raw : green papaya
+30 0.1 0 0 15 7 1.5 5.5 0.9 | 145 | 500 | k13-311 Papaya, unripe, green flesh, raw : green papaya
 57 0.1 0 0 6 14.9 1 13.9 0.4 | 237 | - | u9099 Fruit cocktail, (peach and pineapple and pear and grape and cherry), canned, light syrup, solids and liquids : mixed fruit
 267 0.6 0.2 0 27 67.7 6.4 52.1 2.1 | 140 | - | c13996 Fruit, dried (average) : dried mixed fruit
 322 0.1 0 0 98 82.7 1.6 80.7 0.3 | 200 | - | u9426 Candied fruit / c31027 Candied fruit : candied fruit
 307 0.1 0 0 27 76.7 1.1 65.2 0.6 | 160 | - | c31021 Candied orange peel : candied orange peel
-322 0.1 0 0 98 82.7 1.6 80.7 0.3 | 180 | 5 | ~u9426 Candied fruit : candied ginger
+340 0.2 0 0 31 87.1 1.6 80.7 0.3 | 180 | 5 | n4400 Candied foods, ginger root, crystallized : candied ginger
 80 0.8 0.2 0 13 17.8 2 1.7 1.8 | 240 | - | ~u11216 Ginger root, raw : ginger juice
 268 0 0 0 27 66.9 0 46.5 0 | 320 | - | ~u42040 Syrups, grenadine : ginger syrup
 147 6.8 0.8 0 15 11.1 4.2 0 12.9 | 70 | - | u11450 Soybeans, green, raw : mung sprouts
-23 0.7 0.1 0 6 2.1 1.9 0.2 4 | 38 | - | ~u11001 Alfalfa seeds, sprouted, raw : radish sprouts
+21 0.5 0.1 0 5 3.3 1.9 0.2 2.1 | 38 | - | j06128 Radish sprouts, raw : radish sprouts
 201 1.5 0.3 0 3650 56.2 42.9 0 12.2 | 20 | - | c20999 Atlantic wakame (Alaria esculenta), dried or dehydrated : wakame
 222 2.6 0.7 0 2450 59 34.1 0 7.9 | 40 | 5 | c20990 Kombu or Japanese kelp (Saccharina japonica), dried or dehydrated : kombu
 221 1.4 0.3 0 1870 50 29.2 0 16.9 | 20 | - | c20988 Dulse (Palmaria palmata), dried or dehydrated : dulse
-222 2.6 0.7 0 2450 59 34.1 0 7.9 | 20 | - | ~c20990 Kombu or Japanese kelp (Saccharina japonica), dried or dehydrated : hijiki
+180 3.2 0.7 0 1800 58.4 51.8 0 9.2 | 20 | - | j09050 Hijiki, dried : hijiki
 49 0.2 0 0 67 12.3 1.3 0.6 1.5 | 40 | - | u11444 Seaweed, irishmoss, raw : irish moss
 15 0 0 0 8 3.8 0 3.8 0 | 240 | - | u14216 Beverages, aloe vera juice drink, fortified with Vitamin C : aloe vera
 34 0.2 0 0 39 7.8 1.9 3.6 1 | 140 | - | mix 50% u11282 Onions, raw + 25% u11124 Carrots, raw + 25% u11143 Celery, raw : mirepoix
-122 0.4 0.1 0 4 31.9 2.3 15 1.3 | 148 | 180 | ~u9277 Plantains, raw : green plantain
+152 0.1 0.1 0 2 36.7 2.2 2.3 1.2 | 148 | 180 | n7824 Plantain, green, raw : green plantain
 122 0.4 0.1 0 4 31.9 2.3 15 1.3 | 148 | 180 | u9277 Plantains, raw / c53100 Plantain banana, raw : ripe plantain
 519 33.6 29 0 6 58.4 7.7 35.3 2.3 | 72 | 3 | u19400 Snacks, banana chips : banana chips
 0 0 0 0 0 0 0 0 0 | - | 0 | ~u2004 Spices, bay leaf x 0 : banana leaves, corn husks
@@ -406,7 +417,7 @@
 211 14.8 4.9 69 57 0 0 0 18.2 | 140 | 200 | u10003 Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw : pork steak
 206 15.9 5.2 42 391 0.5 0 0 14.1 | 224 | 28 | ~u43378 Pork, cured, bacon, cooked, broiled, pan-fried or roasted, reduced sodium x 0.38 : bacon
 349 28.8 12.4 75 1650 2.5 0 0.4 20.2 | 224 | 28 | c28858 Pancetta : pancetta
-541 41.8 13.7 110 1030 1.4 0 0 37 | 100 | - | ~u43378 Pork, cured, bacon, cooked, broiled, pan-fried or roasted, reduced sodium : bacon bits
+498 39 13.7 110 2560 0.6 0 0 33.6 | 100 | - | n1979 Pork, cured, bacon bits, cooked : bacon bits
 226 16.9 4.5 86 1069 1.9 0 0 15.9 | 150 | 16 | u7254 Turkey bacon, unprepared : turkey bacon
 122 4.2 1.4 45 1269 0 0 0 19.6 | 140 | 28 | u10149 Pork, cured, ham, steak, boneless, extra lean, unheated / u10134 Pork, cured, ham, boneless, extra lean (approximately 5% fat), roasted : ham
 248 15.4 5.4 0 2180 0.3 0 0.3 27.2 | 100 | 14 | c28844 Dry-cured ham, from Parma : prosciutto
@@ -465,7 +476,7 @@
 168 8.2 3.2 69 57 0 0 0 21.9 | 140 | 115 | ~u13894 Beef, round, top round, steak, separable lean and fat, trimmed to 1/8" fat, choice, raw : cube steak
 306 26.1 10.8 70 55 0 0 0 16.5 | 140 | 2700 | u13824 Beef, rib, whole (ribs 6-12), separable lean and fat, trimmed to 1/8" fat, all grades, raw : prime rib
 136 5 1.8 0 71 0.4 0 0 22.3 | 140 | 300 | c6140 Beef, cheek, raw : beef cheeks
-550 49.6 20.8 133 1531 5.4 0 0 21.5 | 90 | 20 | u19407 Snacks, beef sticks, smoked : beef jerky
+410 25.6 10.8 48 2081 11 1.8 9 33.2 | 90 | 20 | u19002 Snacks, beef jerky, chopped and formed : beef jerky
 153 1.9 0.9 79 2790 2.8 0 2.7 31.1 | 100 | 5 | u13350 Beef, cured, dried : dried beef
 147 5.8 2.7 68 1078 0.4 0 0.1 21.8 | 140 | 28 | u13355 Beef, cured, pastrami : pastrami
 172 4.3 2 65 2060 0.5 0 0 32.8 | 100 | 10 | c28503 Bresaola : bresaola
@@ -475,7 +486,7 @@
 96 3.1 0.8 250 67 0 0 0 17.2 | 140 | - | c40304 Sweetbread, calf, raw : sweetbreads
 118 5.7 2.2 135 89 0.2 0 0.2 16.5 | 140 | 300 | c40058 Heart, lamb, raw : heart
 286 22.2 7.6 66 666 8.1 2.3 3.5 14.4 | 140 | 28 | u7972 Meatballs, frozen, Italian style : meatballs
-674 70.9 29.4 99 26 0 0 0 8.2 | 110 | - | ~u13019 Beef, retail cuts, separable fat, raw : beef suet
+854 94 52.3 68 7 0 0 0 1.5 | 110 | - | u13335 Beef, variety meats and by-products, suet, raw / n2665 Beef, suet, raw : beef suet
 107 2.1 0.8 56 86 0 0 0 22.1 | 140 | 115 | u17426 Veal, leg, top round, cap off, cutlet, boneless, raw / c6521 Veal, escalope, raw : veal cutlets
 147 10.1 3.8 64 34 0 0 0 14.3 | - | 225 | mix 78% c6510 Veal, chop, raw + 22% bone or shell : veal chops
 77 2.4 0.7 0 54 0 0 0 13.8 | - | 350 | mix 65% c6583 Veal, knuckle or shank, raw + 35% bone or shell : veal shanks
@@ -500,7 +511,8 @@
 309 29.5 4.6 0 1465 5.3 2.6 0 11.7 | 60 | 16 | ~u16104 Bacon, meatless : vegan bacon
 195 8.3 2.8 70 2695 0.3 0 0 27.8 | 140 | 28 | u10141 Pork, cured, ham, center slice, country-style, separable lean only, raw : country ham
 235 12.3 5.2 0 1990 0.8 0 0.4 30.4 | 100 | 14 | c28845 Dry-cured ham, Serrano : serrano ham
-145 5.5 1.8 53 1203 1.5 0 0 20.9 | 140 | 28 | ~u10134 Pork, cured, ham, boneless, extra lean (approximately 5% fat), roasted : black forest ham, tasso ham
+145 5.5 1.8 53 1203 1.5 0 0 20.9 | 140 | 28 | ~u10134 Pork, cured, ham, boneless, extra lean (approximately 5% fat), roasted : tasso ham
+124 3.9 1.4 53 1061 3.2 0 1 18 | 140 | 28 | n7151 Deli-meat, black forest ham : black forest ham
 36 1.4 0.5 13 301 0.4 0 0 5.2 | - | 500 | mix 25% u10134 Pork, cured, ham, boneless, extra lean (approximately 5% fat), roasted + 75% bone or shell : ham bone
 243 12.6 4.9 0 2270 4.5 0 0.5 28 | 100 | 14 | c28811 Cured ham, from Bayonne, smoked : bayonne ham
 346 31.3 11.3 76 731 0.7 0 0 14.2 | 225 | 85 | ~u7036 Sausage, Italian, pork, raw : mexican chorizo
@@ -571,9 +583,10 @@
 82 1 0.2 48 230 2.2 0 0 14.9 | 150 | 900 | u15166 Mollusks, octopus, common, raw : octopus
 84 1.1 0.2 125 188 2.1 0 0 15.7 | 150 | 20 | mix 35% u15270 Crustaceans, shrimp, raw (not previously frozen) + 25% u15175 Mollusks, squid, mixed species, raw + 20% u15172 Mollusks, scallop, mixed species, raw + 20% u15164 Mollusks, mussel, blue, raw : mixed seafood
 143 6.4 1.5 374 91 1.5 0 0 22.3 | 240 | - | u15072 Fish, roe, mixed species, raw : fish roe
-354 17.6 5.2 0 1188 0 0 0 49.1 | 12 | - | ~c26101 Bonito, raw x 2.2 : bonito flakes
+327 3.2 3.2 190 480 0.4 0 0 75.7 | 12 | - | j10092 Bonito flakes, dried : bonito flakes
 298 1.8 0.4 564 416 0 0 0 70.4 | 100 | - | ~u15270 Crustaceans, shrimp, raw (not previously frozen) x 3.5 : shrimp powder
-184 10.5 1.8 72 1220 0.4 0.3 0.1 22.2 | 136 | 28 | ~c26037 Salmon, smoked : gravlax, hot-smoked salmon
+184 10.5 1.8 72 1220 0.4 0.3 0.1 22.2 | 136 | 28 | ~c26037 Salmon, smoked : gravlax
+186 8.8 1.9 72 848 1.2 0 1.2 25.4 | 136 | 28 | k16-413 Salmon, smoked (hot-smoked) : hot-smoked salmon
 290 2.4 0.5 152 7027 0 0 0 62.8 | 140 | - | u15018 Fish, cod, Atlantic, dried and salted : salt cod
 195 15.3 3.2 49 56 0 0 0 13.4 | 140 | 170 | u15074 Fish, sablefish, raw : black cod
 277 16.2 3.7 28 402 21.7 1.5 1.6 11 | - | 28 | u15027 Fish, fish sticks, frozen, prepared : fish sticks
@@ -582,8 +595,8 @@
 70 1.9 0.4 45 296 0 0 0 12.4 | 140 | 163 | u15028 Fish, flatfish (flounder and sole species), raw : flounder
 95 3 0.8 48 150 0 0 0 16.1 | 140 | 204 | u15129 Fish, turbot, european, raw / c26174 Turbot, raw : turbot
 97 2.3 0.5 80 69 0 0 0 17.7 | 140 | 159 | u15004 Fish, bass, striped, raw / c26072 European bass, raw : striped bass
-186 13.8 2.4 46 80 0 0 0 14.4 | 140 | 170 | ~u15038 Fish, halibut, Greenland, raw : chilean sea bass
-97 2 0.5 41 68 0 0 0 18.4 | 140 | 170 | ~u15091 Fish, sea bass, mixed species, raw : barramundi
+209 16.6 2.7 46 109 0.1 0 0 14.9 | 140 | 170 | f100405 Sea bass, Chilean, frozen, wild caught : chilean sea bass
+125 5.3 1.2 86 56 0 0 0 19.2 | 140 | 170 | a000386 Barramundi, aquacultured, fillet, raw : barramundi
 76 0.7 0 60 72 0 0 0 16.4 | 140 | 115 | u15073 Fish, roughy, orange, raw : orange roughy
 93 1.2 0.2 86 51 0 0 0 19.1 | 140 | 159 | u15064 Fish, pike, walleye, raw / u15062 Fish, pike, northern, raw : walleye
 105 2.7 0.6 52 42 0 0 0 18.9 | 140 | 300 | u15090 Fish, scup, raw : sea bream
@@ -602,7 +615,7 @@
 197 13.8 3.1 75 51 0 0 0 16.9 | 140 | 184 | u15094 Fish, shad, american, raw : shad
 97 2.4 0.5 70 60 0 0 0 17.6 | 140 | 20 | u15099 Fish, smelt, rainbow, raw : smelt
 108 0.9 0.2 33 1019 0 0 0 23.4 | 136 | 85 | u15131 Fish, whitefish, mixed species, smoked / c26090 Haddock, smoked : smoked white fish
-99 0.9 0.2 30 143 6.8 0 0 15.2 | 140 | 10 | ~u15109 Fish, surimi : fish balls
+74 0.5 0.2 30 750 5 0 0 11.8 | 140 | 10 | k16-279 Fish balls, steamed : fish balls
 0 0 0 0 0 0 0 0 0 | - | 0 | ~u6194 Soup, chicken broth, ready-to-serve x 0 : fish heads
 205 13.9 3.3 70 90 0 0 0 18.6 | 140 | 112 | u15046 Fish, mackerel, Atlantic, raw / c26051 Mackerel, raw : mackerel
 289 22.9 5.3 97 616 0.9 0 0 19.8 | 140 | 80 | c26087 Mackerel, smoked : smoked mackerel
@@ -613,9 +626,9 @@
 173 4.4 1 80 739 0 0 0 31.2 | 136 | 28 | u15106 Fish, sturgeon, mixed species, smoked : sturgeon
 184 11.7 2.4 126 51 0 0 0 18.4 | 140 | 204 | u15025 Fish, eel, mixed species, raw : eel
 210 9.7 2.2 85 3668 0 0 0 28.9 | 240 | - | ~u15002 Fish, anchovy, european, canned in oil, drained solids : anchovy paste
-290 2.4 0.5 152 7027 0 0 0 62.8 | 40 | 1 | ~u15018 Fish, cod, Atlantic, dried and salted : dried anchovies
+298 6.2 0.5 550 1700 0.3 0 0 64.5 | 40 | 1 | j10045 Anchovies, boiled and dried : dried anchovies
 186 11.3 2 97 3070 1.2 0.7 0 20.3 | 140 | 4 | c26700 Anchovy, marinated, semi-preserved, drained (average) : white anchovies
-290 2.4 0.5 152 7027 0 0 0 62.8 | 90 | 0.5 | ~u15018 Fish, cod, Atlantic, dried and salted : dried shrimp
+245 2.4 0.4 505 4330 0 0 0 55.8 | 90 | 0.5 | k16-249 Shrimps, dried : dried shrimp
 85 0.5 0.1 161 119 0 0 0 20.1 | 145 | 8 | ~u15270 Crustaceans, shrimp, raw (not previously frozen) : rock shrimp
 77 0.9 0.2 114 58 0 0 0 16 | 145 | 20 | ~u15145 Crustaceans, crayfish, mixed species, wild, raw : langoustines
 242 12.3 2.1 138 344 11.5 0.4 0.8 21.4 | 140 | 20 | ~u15150 Crustaceans, shrimp, mixed species, cooked, breaded and fried : breaded shrimp
@@ -624,18 +637,18 @@
 46 0.3 0 23 460 0 0 0 10.1 | - | 350 | mix 55% u15136 Crustaceans, crab, alaska king, raw + 45% bone or shell : king crab legs
 87 1.1 0.2 78 293 0 0 0 18.1 | 135 | 85 | ~u15139 Crustaceans, crab, blue, raw : soft-shell crabs
 22 0.2 0 15 74 0.2 0 0 4.4 | - | 900 | mix 25% u15143 Crustaceans, crab, dungeness, raw + 75% bone or shell : whole crab
-69 0.5 0.1 24 392 3.2 0 0 12.1 | 150 | 5 | ~u15172 Mollusks, scallop, mixed species, raw : bay scallops
+78 0.4 0.1 24 252 2.3 0 0 16.4 | 150 | 5 | f100409 Scallops, bay, Patagonian, frozen, wild caught : bay scallops
 142 1.6 0.3 50 112 5.9 0 0 24.2 | 160 | 9 | u15160 Mollusks, clam, mixed species, canned, drained solids : canned clams
 17 0.2 0 6 120 0.7 0 0 2.9 | - | 45 | mix 20% u15157 Mollusks, clam, mixed species, raw + 80% bone or shell : littleneck clams, cockles
 92 1.4 0.4 233 44 3.1 0 0 15.6 | 240 | - | ~u15175 Mollusks, squid, mixed species, raw : squid ink
 79 0.7 0.1 112 372 0.8 0 0 16.2 | 140 | 200 | u15163 Mollusks, cuttlefish, mixed species, raw / c10016 Cuttlefish, raw : cuttlefish
 105 0.8 0.1 85 301 6 0 0 17.1 | 140 | 85 | u15155 Mollusks, abalone, mixed species, raw / c10041 Abalone or ormer or sea ear, raw : abalone
-143 6.4 1.5 374 91 1.5 0 0 22.3 | 240 | 15 | ~u15072 Fish, roe, mixed species, raw : sea urchin
+109 4.8 1.5 290 220 3.3 0 0 16 | 240 | 15 | j10365 Sea urchin roe, raw : sea urchin
 36 1.4 0.3 5 9690 0 0 0 5.5 | 58 | - | u43497 Jellyfish, dried, salted : jellyfish
 68 2.5 0.6 55 112 3.9 0 0 7.1 | 160 | 9 | u15170 Mollusks, oyster, eastern, canned : smoked oysters
-290 2.4 0.5 152 7027 0 0 0 62.8 | 80 | 10 | ~u15018 Fish, cod, Atlantic, dried and salted : dried scallops
+301 1.4 0.5 150 2500 7.6 0 0 65.7 | 80 | 10 | j10314 Scallop adductor, dried : dried scallops
 254 17.1 3.2 0 0 0 0 0 25 | 256 | - | c26005 Caviar, semi-preserved : caviar
-254 17.1 3.2 0 0 0 0 0 25 | 200 | - | ~c26005 Caviar, semi-preserved : bottarga
+423 28.9 3.2 860 1400 0.3 0 0 40.4 | 200 | - | j10250 Bottarga (karasumi) : bottarga
 240 10.5 2 541 936 6.2 1 0 30.8 | 256 | - | c26275 Salmon roe, semi-preserved : salmon roe
 143 6.4 1.5 374 91 1.5 0 0 22.3 | 256 | - | ~u15072 Fish, roe, mixed species, raw : tobiko
 
@@ -667,7 +680,7 @@
 387 26.9 17.1 104 1433 3.6 0 0.7 31.8 | 90 | 28 | u1038 Cheese, romano / c12122 Pecorino cheese, from ewe's milk : pecorino romano
 300 22.4 13.2 79 627 2.2 0 1 22.2 | 112 | 28 | u1026 Cheese, mozzarella, whole milk / c19590 Mozzarella cheese, from cow's milk : mozzarella
 259 23.4 15.4 89 213 0.9 0 0.6 10.8 | 130 | 115 | c12072 Burrata, from cow's milk : burrata
-300 22.4 13.2 79 627 2.2 0 1 22.2 | 130 | 28 | ~u1026 Cheese, mozzarella, whole milk : fresh mozzarella
+257 20.3 13.8 58 395 0 0 0 18.6 | 130 | 28 | k12-360 Cheese, Mozzarella, fresh : fresh mozzarella
 264 21.3 14.9 89 917 4.1 0 4.1 14.2 | 150 | - | u1019 Cheese, feta / c12060 Feta-type cheese, 100% from cow's milk : feta
 264 21.1 14.6 46 459 0 0 0 18.5 | 140 | - | u1159 Cheese, goat, soft type : goat cheese
 174 13 8.3 51 84 3 0 0.3 11.3 | 246 | - | u1036 Cheese, ricotta, whole milk : ricotta
@@ -675,13 +688,15 @@
 353 28.7 18.7 75 1146 2.3 0 0.5 21.4 | 135 | - | u1004 Cheese, blue / c12520 Blue cheese, from cow's milk : blue cheese
 318 26.9 16.4 81 710 0 0 0 19.5 | 135 | - | c12524 Gorgonzola cheese, from cow's milk : gorgonzola
 362 28.9 16.6 91 643 2.7 0 0.7 22.6 | 113 | 28 | mix 60% u1009 Cheese, cheddar + 40% u1026 Cheese, mozzarella, whole milk : cheese
-344 28.2 18.9 0 680 0.9 0 0.2 22.1 | 130 | - | ~c12850 Firm cheese, from goat's milk : halloumi
-299 23.8 12.9 69 751 3 0 2.3 18.1 | 122 | - | ~u1228 Cheese, fresh, queso fresco : paneer
+313 23.5 16.6 63 1200 1.6 0 1.6 23.9 | 130 | - | k12-496 Cheese, Halloumi / a002466 Cheese, haloumi (halloumi) : halloumi
+328 24.5 15.4 69 19 0.9 0 0.9 26 | 122 | - | k12-495 Cheese, Paneer : paneer
 299 23.8 12.9 69 751 3 0 2.3 18.1 | 122 | - | u1228 Cheese, fresh, queso fresco : queso fresco
 413 32.3 18.9 110 714 0.4 0 0.4 29.8 | 108 | 28 | u1023 Cheese, gruyere / c12114 Gruyere cheese, from cow's milk : gruyere
 393 31 18.2 93 187 1.4 0 0 27 | 108 | 28 | u1040 Cheese, swiss : swiss cheese
 373 30.3 19.1 89 600 0.7 0 0.5 24.5 | 113 | 28 | u1025 Cheese, monterey : monterey jack
-373 30.3 19.1 89 600 0.7 0 0.5 24.5 | 113 | 28 | ~u1025 Cheese, monterey : pepper jack, havarti, oaxaca cheese
+373 30.3 19.1 89 600 0.7 0 0.5 24.5 | 113 | 28 | ~u1025 Cheese, monterey : pepper jack
+396 33.2 21.5 89 713 2.6 0 0.1 22.1 | 113 | 28 | n7757 Cheese, havarti : havarti
+298 22.1 12.7 66 734 2.4 0 0.5 22.1 | 113 | 28 | f100299 Cheese, oaxaca, solid : oaxaca cheese
 351 26.6 17.1 69 876 2.1 0 0.6 25.6 | 113 | 28 | u1035 Cheese, provolone / c12716 Provolone cheese, from cow's milk : provolone
 371 31.8 18.1 100 1671 3.7 0 2.3 18.1 | 113 | 21 | u1253 Cheese, pasteurized process, American, without added vitamin D : american cheese
 394 32.1 20.2 95 604 2.6 0 0.5 23.8 | 113 | 28 | u1011 Cheese, colby : colby jack
@@ -693,12 +708,12 @@
 366 30 17.5 100 1400 4 0 0 20 | 120 | - | u1267 Cheese, mexican, queso cotija : cotija
 423 36 24.3 94 677 1 0 0.1 24.2 | 108 | 28 | ~c12119 Ossau-Iraty cheese, from ewe's milk : manchego
 359 25.2 15.8 71 1064 2.7 0 0.8 29.8 | 90 | 28 | mix 50% u1033 Cheese, parmesan, hard + 25% u1035 Cheese, provolone + 25% u1026 Cheese, mozzarella, whole milk : italian blend cheese
-404 33.3 18.9 99 653 3.1 0 0.5 22.9 | 113 | 28 | ~u1009 Cheese, cheddar : cheese curds
+375 30.6 20 99 701 2.5 0 0.5 22.6 | 113 | 28 | n7745 Cheese, curds : cheese curds
 254 15.9 10.1 64 619 2.8 0 1.1 24.3 | 112 | 28 | u1028 Cheese, mozzarella, part skim milk : string cheese
 15 1.1 0 0 71 0.6 0 0 0.6 | 244 | - | u14091 Beverages, almond milk, unsweetened, shelf stable : almond milk
 41 1.1 0.2 0 26 7.8 0 5 0.2 | 244 | - | c18899 Oat drink, plain, no added sugar, not fortified, prepacked : oat milk
 33 1.6 0.2 0 37 1.7 0.5 0.4 2.9 | 243 | - | u16222 Soymilk (all flavors), unsweetened, with added calcium, vitamins A and D / u16228 Soymilk, original and vanilla, light, unsweetened, with added calcium, vitamins A and D : soy milk
-59 0.4 0.1 5 36 3.6 0 3.2 10.2 | 245 | - | ~u1256 Yogurt, Greek, plain, nonfat : skyr
+64 0.8 0.5 5 33 3.4 0.2 3.1 10.3 | 245 | - | gM710100 Skyr : skyr
 310 24.3 13.7 70 704 2.5 0 1.8 20.4 | 122 | - | u1229 Cheese, white, queso blanco : queso blanco
 352 1.6 0.8 16 156 6.2 3.1 0 78.1 | 96 | - | u14066 Beverages, Protein powder whey based : whey protein powder
 185 13.8 3.7 884 146 1.4 0 0.9 12.8 | 243 | 70 | u1138 Egg, duck, whole, fresh, raw / c22060 Duck egg, raw : duck eggs
@@ -713,7 +728,7 @@
 529 32.9 19.1 0 124 59.3 0 7.8 2.5 | 94 | - | u1069 Cream substitute, powdered : non-dairy creamer
 31 2.1 2.1 0 19 2.9 0 2.5 0.2 | 240 | - | u14171 Beverages, coconut milk, sweetened, fortified with calcium, vitamins A, B12, D2 : coconut milk beverage
 656 73.1 46.2 194 582 2.3 0.3 0.1 1.3 | 227 | - | mix 90% u1001 Butter, salted + 6% u11215 Garlic, raw + 4% u11297 Parsley, fresh : herb butter
-340 36.1 23 113 27 2.7 0 2.9 2.8 | 230 | - | ~u1053 Cream, fluid, heavy whipping : clotted cream
+586 63.5 39.7 170 18 2.2 0 2.2 1.6 | 230 | - | k12-592 Cream, fresh, clotted : clotted cream
 198 19.4 10.1 59 31 4.6 0 3.4 2.4 | 230 | - | ~u1056 Cream, sour, cultured : mexican crema
 159 15.1 1.3 0 7 1.2 0.2 0.7 6.1 | 235 | - | mix 85% u16127 Tofu, soft, prepared with calcium sulfate and magnesium chloride (nigari) + 12% u4582 Oil, canola + 3% u9152 Lemon juice, raw : vegan sour cream
 124 5.1 2.9 0 0 14.7 0 14.4 5 | 260 | - | c19684 Egg custard, refrigerated : custard
@@ -724,7 +739,8 @@
 230 23.8 21.1 0 15 5.5 2.2 3.3 2.3 | 245 | - | ~u12117 Nuts, coconut milk, raw (liquid expressed from grated meat and water) : coconut yogurt
 171 17.9 11.7 52 16 0.8 0 0.8 1.4 | 240 | - | ~c19410 Cream 30% fat, thick, refrigerated x 0.6 : labneh
 127 3.6 2.3 13 63 21.6 0 19.9 3 | 174 | - | u42187 Frozen yogurts, flavors other than chocolate / c39517 Frozen yogurt : frozen yogurt
-350 34.4 20.2 101 314 5.5 0 3.8 6.2 | 232 | - | ~u1017 Cheese, cream : vegan cream cheese, flavored cream cheese
+350 34.4 20.2 101 314 5.5 0 3.8 6.2 | 232 | - | ~u1017 Cheese, cream : vegan cream cheese
+275 20.6 12.1 65 574 14.1 0 13 8.2 | 232 | - | s14301100 Cream cheese, regular, flavored : flavored cream cheese
 399 28.5 17 97 538 1.2 0 0 33.9 | 100 | 28 | c12123 Grana Padano cheese, from cow's milk : grana padano
 356 25.6 15.9 90 760 0 0 0 32.1 | 100 | 28 | c12761 Asiago cheese, from cow's milk : asiago
 383 31 22 104 1890 1 0 0 25.5 | 100 | 28 | ~c12122 Pecorino cheese, from ewe's milk : pecorino toscano
@@ -732,12 +748,13 @@
 452 35.6 24.6 105 423 2.2 0 2.2 30.5 | 113 | 28 | u1156 Cheese, goat, hard type : aged goat cheese
 366 30 17.5 100 1400 4 0 0 20 | 120 | - | ~u1267 Cheese, mexican, queso cotija : ricotta salata
 80 2.8 1.8 12 42 6.4 0 6 7 | 245 | - | c19501 Quark, plain or with fruits (average) / c19641 Drained soft fresh cheese, around 6% fat : quark
-353 28.7 18.7 75 1146 2.3 0 0.5 21.4 | 135 | - | ~u1004 Cheese, blue : stilton, danish blue
+410 35 23 95 788 0.1 0 0.1 23.7 | 135 | - | k12-367 Cheese, Stilton, blue : stilton
+342 28.9 19.1 75 1220 0 0 0 20.5 | 135 | - | k12-354 Cheese, Danish blue : danish blue
 369 30.6 19.3 90 1809 2 0 0 21.5 | 135 | - | u1039 Cheese, roquefort / c12500 Roquefort cheese, from ewe's milk : roquefort
 357 27.8 17.6 89 812 1.4 0 1.4 25 | 113 | 28 | u1018 Cheese, edam / c12729 Edam cheese, from cow's milk : edam
 368 30 19.1 96 628 1.1 0 1.1 23.4 | 113 | 28 | u1030 Cheese, muenster : muenster
 373 28.8 19.7 96 245 0 0 0 27.9 | 108 | 28 | c12115 Emmental cheese, from cow's milk : emmental
-393 31 18.2 93 187 1.4 0 0 27 | 108 | 28 | ~u1040 Cheese, swiss : jarlsberg
+352 26.9 14 93 590 0 0 0 26.7 | 108 | 28 | gM309600 Jarlsberg cheese : jarlsberg
 300 24.3 15.3 72 842 0.5 0 0.5 19.8 | 144 | - | u1007 Cheese, camembert / c12001 Camembert cheese, from cow's milk : camembert
 413 33.8 21.7 115 403 0 0 0 27.8 | 108 | 28 | c12110 Comté cheese, from cow's milk : comte
 342 27.5 18.5 100 676 0 0 0 23.4 | 113 | 28 | c12749 Raclette cheese, from cow's milk : raclette
@@ -768,14 +785,14 @@
 264 1.3 0.4 0 422 52.4 1.6 8.4 10.6 | - | 95 | u18001 Bagels, plain, enriched, with calcium propionate (includes onion, poppy, sesame) : bagels
 287 1.4 0.5 0 500 61 2.7 2.3 8.3 | 45 | 250 | c7001 Bread, French bread, baguette / u18029 Bread, french or vienna (includes sourdough) : baguette
 272 2.4 0.5 0 602 51.9 2.2 4.6 10.8 | 45 | 50 | u18029 Bread, french or vienna (includes sourdough) : sourdough bread
-271 3.5 0 0 550 50.1 3.2 3.2 8.8 | 45 | 100 | ~u18033 Bread, italian : ciabatta
+278 3.9 0.6 0 350 50.7 3.3 3 10.2 | 45 | 100 | k11-969 Bread, ciabatta : ciabatta
 363 13 5.1 64 423 54 1.9 13.9 8.4 | 45 | 50 | c7746 Brioche (average) : brioche
 271 3.5 0 0 550 50.1 3.2 3.2 8.8 | 45 | 30 | u18033 Bread, italian / c7100 French bread, country-style : crusty bread
 259 3.3 0.6 0 603 48.3 5.8 3.9 8.5 | 45 | 30 | u18060 Bread, rye / c7125 Rye and wheat bread : rye bread
 252 3.5 0.7 0 455 42.7 6 4.3 12.4 | 45 | 30 | u18075 Bread, whole-wheat, commercially prepared : whole wheat bread
 406 21 11.7 67 467 45.8 2.6 11.3 8.2 | - | 57 | u18239 Croissants, butter : croissants
 273 6.3 1.5 0 524 46 3.8 1.6 8.6 | - | 28 | u18347 Rolls, dinner, wheat : dinner rolls
-277 4.3 1 0 574 50.2 3.2 0.3 8.6 | - | 95 | ~u18349 Rolls, french : hoagie rolls
+279 3.9 0.8 0 494 50.1 1.8 7.3 9.8 | - | 95 | s51157000 Roll, white, hoagie, submarine : hoagie rolls
 350 16.6 5.3 0 544 41.7 2.5 3.7 8.4 | 45 | 30 | u18963 Garlic bread, frozen : texas toast
 266 7.1 1.6 40 658 43.5 0 0 6.7 | 60 | 65 | u18024 Bread, cornbread, prepared from recipe, made with low fat (2%) milk : cornbread
 275 1.2 0.2 0 536 55.7 2.2 1.3 9.1 | - | 60 | ~u18041 Bread, pita, white, enriched : flatbread
@@ -787,7 +804,7 @@
 476 21.8 7.1 0 324 63.5 6.7 1.5 6.4 | - | 13 | u18360 Taco shells, baked : taco shells
 291 1.5 0.3 9 572 57.9 1.8 0 9.8 | - | 8 | u18368 Wonton wrappers (includes egg roll wrappers) : wonton wrappers
 291 1.5 0.3 9 572 57.9 1.8 0 9.8 | - | 32 | u18368 Wonton wrappers (includes egg roll wrappers) : egg roll wrappers
-366 1.4 0.4 0 0 80.1 2.4 0.1 6 | - | 8 | ~u20061 Rice flour, white, unenriched : rice paper
+323 1.1 0.3 0 314 72.3 0.5 0.3 5.9 | - | 8 | s54319500 Rice paper : rice paper
 319 9.1 3.6 0 962 51.6 2.3 8.1 7.8 | - | 28 | ~u18013 Biscuits, plain or buttermilk, refrigerated dough, lower fat, baked : crescent rolls
 307 10.6 2.8 1 977 46.3 0.7 7.4 6.7 | - | 28 | u18014 Biscuits, plain or buttermilk, refrigerated dough, higher fat : refrigerated biscuits
 285 6.6 1.3 0 726 49 1.6 2.9 7.6 | - | 340 | c23402 Thin-crust pizza dough, prepacked, raw : pizza crust
@@ -802,18 +819,18 @@
 249 6.6 0.9 0 432 47 9.9 5.9 4.6 | 45 | 30 | c7130 Bread, French bread, gluten free, prepacked / c7107 Bread, with seeds, gluten free, prepacked : gluten-free bread
 262 1.7 0.1 0 527 55.9 6.1 2.9 9.8 | - | 64 | u18042 Bread, pita, whole-wheat : whole wheat pita
 297 7.5 2 1 409 46.4 4.9 2.7 11.2 | - | 68 | u28306 Bread, chapati or roti, plain, commercially prepared : roti
-297 7.5 2 0 409 46.4 4.9 2.7 11.2 | - | 110 | ~u28306 Bread, chapati or roti, plain, commercially prepared : injera
+93 0.7 0.2 0 226 19.4 2.8 1 2.5 | - | 110 | s51807000 Injera, Ethiopian bread : injera
 240 3.5 0.2 0 630 46.4 2.2 1.4 7 | - | 454 | ~c37001 Pizza dough, prepacked, raw : bread dough
 412 9.5 1.4 0 713 68.4 3 1.3 12 | - | 10 | u18080 Bread sticks, plain : breadsticks
 394 5.4 1.3 0 509 77.5 4.3 6.9 10 | 60 | 5 | c7300 Rusk / u18220 Crackers, melba toast, plain : crostini
 395 1.4 0.2 0 0 83.7 3 0.3 10 | - | 28 | u18217 Crackers, matzo, plain : matzo
-363 13 5.1 64 423 54 1.9 13.9 8.4 | 50 | 75 | ~c7746 Brioche (average) : panettone
+325 8.4 4 61 325 53.8 2.3 17.8 9.8 | 50 | 75 | s51188100 Pannetone : panettone
 266 4.7 0.8 0 521 51.1 7.5 8.5 8.7 | - | 50 | u18348 Rolls, dinner, whole-wheat / u28313 Rolls, hamburger or hot dog, whole wheat : whole wheat buns
 291 14.1 2.9 69 511 32.9 1.9 4.8 7.9 | - | 35 | u18367 Waffles, plain, prepared from recipe / c23850 Waffle, from bakery, plain, from bakery : waffles
 269 1.9 0 24 429 57.3 1 8.6 5.7 | - | 40 | u28305 Pancakes, plain, reduced fat : pancakes
 434 24.9 11.1 10 477 47.1 1.7 18.1 5.3 | - | 50 | u18248 Doughnuts, cake-type, plain (includes unsugared, old-fashioned) : doughnuts
 375 16.1 2.8 30 336 53 1.1 31.5 4.5 | - | 113 | u18274 Muffins, blueberry, commercially prepared (Includes mini-muffins) : muffins
-338 11 1.7 1 942 53.9 1.3 3.5 6.2 | - | 70 | ~u18009 Biscuits, plain or buttermilk, frozen, baked : scones
+350 12.3 6.4 35 592 53 2.2 12.1 7.2 | - | 70 | k11-827 Scones, plain, retail : scones
 338 3.1 0.7 0 545 69.4 1.7 0.2 8.2 | - | 62 | u43109 Pretzels, soft : pretzel buns
 266 3.3 0.7 0 490 49.4 2.7 5.7 8.8 | - | 50 | ~u18069 Bread, white, commercially prepared (includes soft bread crumbs) : steamed buns
 310 9.8 4.9 0 512 45.9 9.8 2.4 9.8 | - | 41 | u28295 Tortillas, ready-to-bake or -fry, whole wheat : whole wheat tortillas
@@ -845,11 +862,11 @@
 364 0.6 0.2 0 182 80.2 1.6 0.1 6 | 100 | - | u20133 Rice noodles, dry : rice noodles
 364 0.6 0.2 0 182 80.2 1.6 0.1 6 | 100 | - | u20133 Rice noodles, dry / c9900 Rice vermicelli, dry, raw : rice vermicelli
 441 17.7 8.2 0 1727 60.3 3 2 10.1 | 60 | 85 | u6982 Soup, ramen noodle, beef flavor, dry : ramen noodles
-356 0.8 0.1 0 1840 74.1 4.3 0 11.3 | 100 | - | ~u20116 Noodles, japanese, somen, dry : udon noodles
+333 1.1 0.1 0 1700 71.9 2.4 0 8.5 | 100 | - | j01041 Udon noodles, dry : udon noodles
 336 0.7 0.1 0 792 74.6 0 0 14.4 | 100 | - | u20114 Noodles, japanese, soba, dry : soba noodles
-364 0.6 0.2 0 182 80.2 1.6 0.1 6 | 100 | - | ~u20133 Rice noodles, dry : glass noodles
+344 0.4 0.2 0 14 87.5 4.1 0.1 0.2 | 100 | - | j02039 Mung bean glass noodles, dry : glass noodles
 365 0.7 0.2 0 5 80 1.3 0.1 7.1 | 190 | - | u20044 Rice, white, long-grain, regular, raw, enriched / c9100 Rice, white, raw : rice
-360 0.6 0.2 0 1 79.3 0 0 6.6 | 190 | - | ~u20450 Rice, white, medium-grain, raw, unenriched : arborio rice
+357 1 0.2 0 1 78.9 1.4 0.2 6.4 | 190 | - | k11-878 Rice, white, Italian Arborio risotto, raw : arborio rice
 365 0.7 0.2 0 5 80 1.3 0.1 7.1 | 190 | - | ~u20044 Rice, white, long-grain, regular, raw, enriched : jasmine rice, rice mix
 351 0.6 0.2 0 14 79.5 1.1 0 7.1 | 190 | - | c9119 Rice, basmati, raw / u20044 Rice, white, long-grain, regular, raw, enriched : basmati rice
 367 3.2 0.6 0 5 76.2 3.6 0.7 7.5 | 190 | - | u20036 Rice, brown, long-grain, raw : brown rice
@@ -860,7 +877,7 @@
 376 0.6 0.1 0 10 77.4 5 0 12.8 | 173 | - | u20028 Couscous, dry : couscous
 342 1.3 0.2 0 17 75.9 12.5 0.4 12.3 | 140 | - | u20012 Bulgur, dry / c9690 Wheat, bulgur, raw : bulgur
 352 1.2 0.2 0 9 77.7 15.6 0.8 9.9 | 180 | - | u20005 Barley, pearled, raw / c9321 Pearled barley, raw : barley
-338 2.4 0.4 0 8 70.2 10.7 6.8 14.6 | 180 | - | ~u20140 Spelt, uncooked : farro
+344 3.1 0.4 0 1 72.1 7.3 6.8 12.6 | 180 | - | f100352 Farro, pearled, dry, raw : farro
 379 6.5 1.1 0 6 67.7 10.1 1 13.2 | 85 | - | u8120 Cereals, oats, regular and quick, not fortified, dry / c9310 Oat, raw : oats
 379 6.5 1.1 0 6 67.7 10.1 1 13.2 | 170 | - | u8120 Cereals, oats, regular and quick, not fortified, dry : steel cut oats
 379 6.5 1.1 0 6 67.7 10.1 1 13.2 | 85 | - | u8120 Cereals, oats, regular and quick, not fortified, dry : quick oats
@@ -893,14 +910,16 @@
 371 1.5 0.3 0 6 74.7 3.2 2.7 13 | 85 | 8 | u20120 Pasta, dry, enriched : manicotti
 371 1.5 0.3 0 6 74.7 3.2 2.7 13 | - | 15 | u20120 Pasta, dry, enriched : no-boil lasagna noodles
 379 4.8 1.2 7 680 70.1 3.2 9.6 13.9 | 110 | - | u22959 Macaroni and cheese dinner with dry sauce mix, boxed, uncooked : macaroni and cheese mix
-307 7.2 3.6 42 406 47 1.9 0.9 13.5 | - | 38 | ~u22901 Tortellini, pasta with cheese filling, fresh-refrigerated, as purchased : pierogi
+195 6.1 1.3 42 474 29.6 0.9 1.8 5.3 | - | 38 | n7697 Dumpling, potato- or cheese-filled (pierogi), frozen : pierogi
 288 2.3 0.3 73 26 54.7 0 0 11.3 | 130 | - | ~u20093 Pasta, fresh-refrigerated, plain, as purchased : spaetzle, hokkien noodles
-9 0 0 0 3 2.4 0.2 0.1 0.2 | 200 | - | ~u11663 Seaweed, agar, dried x 0.03 : shirataki noodles, kelp noodles
+9 0 0 0 3 2.4 0.2 0.1 0.2 | 200 | - | ~u11663 Seaweed, agar, dried x 0.03 : kelp noodles
+7 0 0 0 10 3 2.9 0.1 0.2 | 200 | - | j02005 Shirataki noodles : shirataki noodles
 356 0.8 0.1 0 1840 74.1 4.3 0 11.3 | 100 | - | u20116 Noodles, japanese, somen, dry : somen noodles
 475 15.4 2.2 0 1174 72.8 3.7 5.7 8.1 | 45 | - | u20113 Noodles, chinese, chow mein : crispy noodles
 223 0.4 0.1 0 12 48.5 2.3 0.1 4.6 | 150 | 10 | ~u20055 Rice, white, glutinous, unenriched, cooked x 2.3 : rice cakes
 17 0.3 0.1 0 8 3.1 1 2.5 1.2 | 100 | - | u11477 Squash, summer, zucchini, includes skin, raw : spiralized zucchini
-367 3.2 0.6 0 5 76.2 3.6 0.7 7.5 | 190 | - | ~u20036 Rice, brown, long-grain, raw : black rice, brown basmati rice
+361 3.4 0.6 0 0 77.2 4.2 0.7 7.6 | 190 | - | f100349 Rice, black, unenriched, raw : black rice
+362 3.1 0.6 0 1 73.9 3.3 0.8 8.9 | 190 | - | k11-866 Rice, brown, basmati, raw : brown basmati rice
 352 3 0 0 11 75.1 4.5 0 8 | 190 | - | c9109 Rice, red, raw : red rice
 370 0.6 0.1 0 7 81.7 2.8 0 6.8 | 185 | - | u20054 Rice, white, glutinous, unenriched, uncooked : sticky rice
 380 0.9 0.2 0 10 82.3 1.9 0.1 7.8 | 95 | - | u20048 Rice, white, long-grain, precooked or instant, enriched, dry : instant rice
@@ -924,7 +943,7 @@
 246 7 1.3 0 4 66.2 15.4 1.4 17.3 | 94 | - | u20033 Oat bran, raw : oat bran
 389 6.9 1.2 0 2 66.3 10.6 0 16.9 | 156 | - | u20038 Oats : oat groats
 362 6.9 1.3 0 220 69.5 10 1.5 11.9 | 80 | 28 | u8122 Cereals, oats, instant, fortified, plain, dry : instant oatmeal
-395 5.3 1.2 0 732 72 4.5 6.2 13.3 | 55 | - | ~u18079 Bread crumbs, dry, grated, plain : panko
+349 4.1 1.2 0 570 67.4 6.5 6.2 14.9 | 55 | - | j01079 Bread crumbs, dry : panko
 383 5.5 1.4 1 1336 68.5 4.9 5.7 14.1 | 120 | - | u18376 Bread crumbs, dry, grated, seasoned : italian breadcrumbs
 266 3.3 0.7 0 490 49.4 2.7 5.7 8.8 | 45 | - | u18069 Bread, white, commercially prepared (includes soft bread crumbs) : fresh breadcrumbs
 395 5.3 1.2 0 732 72 4.5 6.2 13.3 | 108 | - | ~u18079 Bread crumbs, dry, grated, plain : whole wheat breadcrumbs, gluten-free breadcrumbs
@@ -951,7 +970,7 @@
 88 1.9 0.2 0 278 13.5 4.4 0 4.9 | 250 | - | u16058 Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, solids and liquids : chickpeas
 258 19.9 2 0 472 14.2 5.2 1.7 8.1 | 246 | - | c25621 Hummus, prepacked : hummus
 114 0.3 0.1 0 340 21.2 4.8 0.3 7.3 | 250 | - | u16051 Beans, white, mature seeds, canned : white beans
-114 0.3 0.1 0 340 21.2 4.8 0.3 7.3 | 250 | - | ~u16051 Beans, white, mature seeds, canned : cannellini beans
+112 1.2 0.1 0 164 18.8 6.8 0.3 7.4 | 250 | - | f100316 Beans, cannellini, canned, sodium added, drained and rinsed : cannellini beans
 114 0.4 0.1 0 370 21 4.9 1.4 7.4 | 250 | - | u16026 Beans, great northern, mature seeds, canned : great northern beans
 113 0.4 0.1 0 336 20.4 5.1 0.3 7.5 | 250 | - | u16039 Beans, navy, mature seeds, canned : navy beans
 79 0.2 0 0 336 14.9 4.8 0 4.9 | 250 | - | u16073 Lima beans, large, mature seeds, canned : butter beans
@@ -973,7 +992,7 @@
 115 0.1 0 0 18 28 0.6 0 0.4 | 255 | - | u19314 Pie fillings, canned, cherry : pie filling
 50 1.6 0.2 2 437 7.4 1.8 4.9 1.4 | 250 | - | u6931 Sauce, pasta, spaghetti/marinara, ready-to-serve : marinara sauce
 54 1.1 0.5 0 348 8.7 2 3.8 2.2 | 250 | - | u6152 Sauce, pizza, canned, ready-to-serve / c25525 Tomato sauce for pizza : pizza sauce
-186 13.8 3.4 6 373 11.6 0.3 4 4 | 250 | - | ~u6167 Sauce, homemade, white, thick : alfredo sauce
+150 15 8.5 44 552 1.8 0 0.9 2.1 | 250 | - | s14650160 Alfredo sauce : alfredo sauce
 17 0.3 0 0 253 3.5 0.4 2.6 0.8 | 243 | - | u11540 Tomato juice, canned, with salt added / c2053 Tomato juice, pure juice (average) : tomato juice
 66 0.4 0.1 0 377 15.2 1.1 8.2 1.5 | 250 | - | u6159 Soup, tomato, canned, condensed : tomato soup
 72 4.5 1.1 11 516 7 0.6 1.4 1.3 | 250 | - | u6010 Soup, cream of celery, canned, condensed : cream of celery soup
@@ -983,7 +1002,7 @@
 54 0.1 0 0 2 13.5 0 11.9 0 | 248 | 80 | u14242 Cranberry juice cocktail, bottled / c2381 Cranberry juice : cranberry juice
 53 2.4 1.2 3 560 4.8 0.4 0.2 3.8 | 238 | - | u6116 Gravy, beef, canned, ready-to-serve : canned gravy
 130 0.5 0.1 0 811 35.1 1.1 29.1 0.4 | 245 | - | u11945 Pickle relish, sweet : relish
-112 8.3 2.3 8 23 3.7 0.1 3.1 6 | 240 | - | mix 65% u1293 Yogurt, Greek, plain, whole milk + 30% u11205 Cucumber, with peel, raw + 5% u4053 Oil, olive, salad or cooking : tzatziki
+77 5.5 3.6 9 369 3.6 0.3 2.9 3.4 | 240 | - | k12-547 Tzatziki : tzatziki
 38 0.9 0 0 600 6.4 1.9 3.5 1.1 | 259 | - | u27047 Sauce, salsa, verde, ready-to-serve : salsa verde
 22 0.3 0.1 0 169 3.9 0.5 2.8 0.9 | 243 | - | u11578 Vegetable juice cocktail, canned : vegetable juice cocktail
 197 21.3 18.9 0 13 2.8 0.8 2.5 2 | 226 | - | u12118 Nuts, coconut milk, canned (liquid expressed from grated meat and water) / c18041 Coconut milk : coconut milk
@@ -1022,12 +1041,12 @@
 237 0 0 0 218 55 0 0 3.8 | 296 | - | u16003 Beans, adzuki, mature seeds, canned, sweetened : red bean paste
 114 0.4 0.1 0 370 21 4.9 1.4 7.4 | 262 | - | ~u16026 Beans, great northern, mature seeds, canned : flageolet beans
 446 19.9 2.9 0 2 30.2 9.3 7.3 36.5 | 186 | - | u16108 Soybeans, mature seeds, raw : soybeans
-446 19.9 2.9 0 2 30.2 9.3 7.3 36.5 | 186 | - | ~u16108 Soybeans, mature seeds, raw : black soybeans
+349 18.8 2.9 0 1 28.9 20.6 7.3 33.9 | 186 | - | j04077 Black soybeans, dried : black soybeans
 371 9.7 1.2 0 15 40.4 18.9 0 36.2 | 180 | - | u16076 Lupins, mature seeds, raw / c20534 Lupin, seed, dried : lupini beans
 97 1 0.1 0 725 16.9 4.2 5.2 5 | 253 | - | u43112 Beans, chili, barbecue, ranch style, cooked : chili beans
 114 0.3 0.1 0 340 21.2 4.8 0.3 7.3 | 256 | - | ~u16051 Beans, white, mature seeds, canned : mixed beans
 119 3.7 0.5 0 443 15.9 4.9 1 5.4 | 240 | - | u27065 Dip, bean, original flavor : bean dip
-91 0.3 0.1 0 384 16.6 6.9 0.2 6 | 180 | - | ~u16018 Beans, black turtle, mature seeds, canned : fermented black beans
+248 8.1 1.2 0 5600 31.5 7.6 0.2 18.6 | 180 | - | ~j04049 Tera-natto, salted fermented black soybeans : fermented black beans
 113 0.9 0.2 0 8 20.2 4.9 1.5 6.8 | 156 | - | u11031 Lima beans, immature seeds, raw / c20529 Lima bean, raw : lima beans
 341 1.5 0.3 0 13 58.3 25 5.7 26.1 | 150 | - | u16052 Broadbeans (fava beans), mature seeds, raw : dried fava beans
 211 11 1.6 0 7 12.7 5.4 4.9 19.4 | 175 | - | u16113 Natto : natto
@@ -1043,10 +1062,10 @@
 267 13.9 3.4 13 23875 18 0 17.4 16.7 | 200 | 10 | ~u6080 Soup, chicken broth or bouillon, dry : tomato bouillon
 38 0.2 0 0 28 9 1.9 4.8 1.6 | 250 | - | u11547 Tomato products, canned, puree, without salt added / u11888 Tomato products, canned, puree, with salt added : passata
 48 0.2 0 0 362 10.9 0.4 3.3 0.6 | 242 | - | u14187 Beverages, Clam and tomato juice, canned : clamato
-128 7.1 2.4 32 316 4.8 1.2 3.2 10.4 | 250 | - | mix 65% u6931 Sauce, pasta, spaghetti/marinara, ready-to-serve + 35% u23575 Beef, ground, 80% lean meat / 20% fat, crumbles, cooked, pan-browned : bolognese sauce
+94 4.8 1.8 14 469 9.6 2.3 4.7 4.2 | 250 | - | c11114 Bolognese sauce or tomato sauce with meat, prepacked : bolognese sauce
 147 10.6 2.9 7 354 9.2 0.2 4.4 3.8 | 250 | - | u6166 Sauce, homemade, white, medium : bechamel sauce
 197 19.8 7.2 57 476 3.7 0.5 0.7 1.2 | 240 | - | c11105 Hollandaise sauce, prepacked : hollandaise sauce
-53 2.4 1.2 3 560 4.8 0.4 0.2 3.8 | 240 | - | ~u6116 Gravy, beef, canned, ready-to-serve : demi-glace
+82 3 1.2 3 520 11 0.4 0.2 2.9 | 240 | - | j17105 Demi-glace sauce : demi-glace
 74 1.9 1 1 604 12.8 1.3 1.4 1.5 | 251 | - | u6053 Soup, cream of potato, canned, condensed : cream of broccoli soup
 46 1.4 0.2 0 516 6.7 0.7 2.7 3.1 | 246 | - | u6045 Soup, onion, canned, condensed : french onion soup
 59 1.6 0.2 0 516 9.8 0.5 3.1 1.7 | 246 | - | u6068 Soup, vegetarian vegetable, canned, condensed / u6040 Soup, minestrone, canned, condensed : vegetable soup
@@ -1055,36 +1074,36 @@
 13 0.1 0 0 198 1.2 0 0.5 2 | 240 | - | u6170 Soup, stock, beef, home-prepared : veal stock, pork stock
 5 0.1 0 0 296 0.9 0 0.6 0.2 | 240 | - | ~u6700 Soup, vegetable broth, ready to serve : mushroom broth
 153 9.9 1.6 4 203 14.9 1.9 12.2 0.9 | 190 | - | u21127 Fast foods, coleslaw : coleslaw
-231 19.7 3.3 48 181 10.9 1.3 0.7 2.8 | 250 | - | mix 60% u11352 Potatoes, flesh and skin, raw + 25% u4025 Salad dressing, mayonnaise, regular + 10% u1123 Egg, whole, raw, fresh + 5% u11143 Celery, raw : potato salad
+143 8.2 1.4 48 529 11.2 1.3 0.7 2.7 | 250 | - | n2187 Potato salad, homemade : potato salad
 277 25.8 5.3 290 265 0.7 0 0.4 9.7 | 240 | - | mix 75% u1123 Egg, whole, raw, fresh + 25% u4025 Salad dressing, mayonnaise, regular : egg salad
 11 0.2 0.1 0 1208 2.3 1.2 1.1 0.3 | 150 | - | ~u11941 Pickles, cucumber, sour : antipasto
 190 18.3 2.6 0 813 6.2 3.1 0 2.1 | 170 | 12 | mix 80% u11009 Artichokes, (globe or french), frozen, unprepared + 18% u4053 Oil, olive, salad or cooking + 2% u2047 Salt, table : marinated artichoke hearts
-38 0.4 0.1 0 47 7.8 3.9 0 2.6 | 168 | 20 | ~u11009 Artichokes, (globe or french), frozen, unprepared : canned artichoke hearts
+24 0 0 0 310 5.5 3.2 1.2 1.8 | 168 | 20 | c20155 Artichoke, globe, heart, canned, drained / a000141 Artichoke heart, canned in brine, drained : canned artichoke hearts
 6 0.1 0 0 604 1.1 0.6 0.5 0.2 | 240 | - | ~u11941 Pickles, cucumber, sour x 0.5 : pickle juice
 23 0.3 0 0 14 5.1 1.9 2.7 1.1 | 192 | - | u11943 Pimento, canned : pimentos
 27 0.5 0 0 13 5.3 3.4 1.9 1.7 | 125 | 8 | ~u11976 Pepper, banana, raw : pepperoncini
 65 0.1 0 0 149 16.3 0.8 11.1 0.8 | 227 | 50 | u11609 Beets, pickled, canned, solids and liquids : pickled beets
 27 0.9 0.1 0 1671 4.7 2.6 2.1 0.9 | 136 | 10 | ~u11632 Peppers, jalapeno, canned, solids and liquids : cherry peppers
 103 3.8 1.1 17 423 13.2 3.3 1.6 6.1 | 256 | - | u16059 Chili with beans, canned : canned chili
-150 9 2.8 32 733 7.1 0.8 0.3 9.6 | 220 | - | mix 60% u13346 Beef, cured, corned beef, brisket, raw + 40% u11352 Potatoes, flesh and skin, raw : corned beef hash
+164 10.2 4.3 32 412 9.3 1.1 0.3 8.7 | 220 | - | u22908 Beef, corned beef hash, with potato, canned : corned beef hash
 42 0.1 0 0 2 11.3 1.1 9.4 0.2 | 240 | - | ~u9401 Applesauce, canned, unsweetened, with added ascorbic acid : baby food
-160 0.2 0 0 75 41.8 1.6 22.1 0.2 | 290 | - | ~u19312 Pie fillings, apple, canned x 1.6 : mincemeat
+277 4.3 0 0 18 63.4 1.3 62.1 0.6 | 290 | - | k17-765 Mincemeat : mincemeat
 159 0.1 0 0 5 40.4 1.1 31.8 0.9 | 277 | - | u9081 Cranberry sauce, canned, sweetened : whole berry cranberry sauce
 173 0.3 0.1 0 15 42.5 1.5 35.3 0.4 | 282 | - | u19294 Fruit butters, apple : apple butter
 52 0.7 0 0 1 11.9 6.5 4.4 1.2 | 240 | - | ~u9302 Raspberries, raw : fruit puree
-178 0.1 0 0 32 46.2 0 0 0.3 | 280 | - | ~u9082 Cranberry-orange relish, canned : chutney
+246 0.1 0 0 802 60.6 1 42.7 0.3 | 280 | - | s63409020 Chutney : chutney
 58 3.8 3 0 35 5.7 3 2 2.1 | 240 | - | mix 70% u11165 Coriander (cilantro) leaves, raw + 10% u11670 Peppers, hot chili, green, raw + 10% u9152 Lemon juice, raw + 10% u12104 Nuts, coconut meat, raw : cilantro chutney
 392 20.9 6.9 55 524 32 0.3 30 18.8 | 280 | - | mix 50% u43378 Pork, cured, bacon, cooked, broiled, pan-fried or roasted, reduced sodium + 30% u19334 Sugars, brown + 20% u11282 Onions, raw : bacon jam
 229 21.9 5.4 3 1280 8.6 5.3 0.5 1.9 | 240 | - | c11043 Tapenade (puree of capers, black olives, anchovy and herbs) : olive tapenade
 111 10.2 1.4 0 49 5.2 2.6 3.2 0.9 | 240 | - | mix 80% u11209 Eggplant, raw + 10% u4053 Oil, olive, salad or cooking + 10% u11549 Tomato products, canned, sauce : caponata
 191 17.2 3.7 4 543 9.5 4.8 2.3 1.8 | 240 | - | c25620 Guacamole, prepacked : guacamole
-357 25.2 5.4 0 158 30.1 9 11.8 8 | 265 | - | mix 25% u11978 Peppers, ancho, dried + 15% u12062 Nuts, almonds, blanched + 10% u19078 Baking chocolate, unsweetened, squares + 10% u4053 Oil, olive, salad or cooking + 10% u19335 Sugars, granulated + 30% u11549 Tomato products, canned, sauce : mole sauce
+75 3.8 1.9 0 493 10.8 1 7.1 1 | 265 | - | s28522000 Mole sauce : mole sauce
 208 17.4 9.1 53 831 10.7 0.7 3.5 2.9 | 240 | - | mix 90% u1056 Cream, sour, cultured + 10% u6094 Soup, onion, dry, mix : french onion dip
 187 9.3 1.5 13 402 9.4 0 0 16 | 205 | - | u15128 Fish, tuna salad : tuna salad
 377 6.5 2 74 3643 62.3 3.2 1.9 15.4 | 100 | - | ~u6128 Soup, chicken noodle, dry, mix : soup mix
 282 14.3 2.5 0 2867 49.7 34.8 7.2 13.5 | 100 | - | ~u2009 Spices, chili powder : chili kit
 50 1.6 0.2 2 437 7.4 1.8 4.9 1.4 | 250 | - | ~u6931 Sauce, pasta, spaghetti/marinara, ready-to-serve : arrabbiata sauce
-16 0.6 0.1 0 318 0.4 0 0.1 2 | 240 | - | ~u6963 Fish broth : dashi
+2 0 0 0 34 0.3 0 0.1 0.3 | 240 | - | j17021 Dashi, bonito and kombu : dashi
 198 4.7 1.2 13 24000 23.5 0 0 14.6 | 200 | 4.8 | u6081 Soup, chicken broth cubes, dry : chicken bouillon
 170 4 2 4 24000 16.1 0 14.5 17.3 | 200 | 3.6 | u6076 Soup, beef broth, cubed, dry : beef bouillon
 170 4 2 4 24000 16.1 0 14.5 17.3 | 200 | 4 | ~u6076 Soup, beef broth, cubed, dry : vegetable bouillon
@@ -1100,7 +1119,7 @@
 278 0.1 0 0 32 68.9 1.1 48.5 0.4 | 320 | - | u19297 Jams and preserves / c31062 Jam, raspberry : raspberry jam
 244 0 0 0 0 59.7 0 58.7 0.2 | 320 | - | c31095 Jelly, currant (red) : red currant jelly
 278 0.1 0 0 32 68.9 1.1 48.5 0.4 | 320 | - | u19297 Jams and preserves / c31038 Jam, cherry : cherry jam
-29 0.2 0 0 711 6.6 1.9 4 1.5 | 259 | - | ~u6164 Sauce, salsa, ready-to-serve : taco sauce
+11 0.7 0.1 0 570 0.7 0.5 0.1 1.2 | 259 | - | s74402210 Taco sauce : taco sauce
 327 0.6 0.1 0 180 34.7 15.8 8.2 52.2 | 60 | - | u16099 Peanut flour, defatted : powdered peanut butter
 145 15.3 2 0 1556 3.8 3.3 0.5 1 | 135 | 5 | ~u9195 Olives, pickled, canned or bottled, green : kalamata olives
 145 15.3 2 0 1556 3.8 3.3 0.5 1 | 135 | 4 | u9195 Olives, pickled, canned or bottled, green / c13033 Olive, green, in brine : green olives
@@ -1120,9 +1139,11 @@
 18 0 0 0 2 0 0 0 0 | 239 | - | u2053 Vinegar, distilled : white vinegar
 21 0 0 0 5 0.9 0 0.4 0 | 239 | - | u2048 Vinegar, cider : apple cider vinegar
 19 0 0 0 8 0.3 0 0 0 | 239 | - | u2068 Vinegar, red wine / c11220 Vinegar, red wine : red wine vinegar
-19 0 0 0 8 0.3 0 0 0 | 239 | - | ~u2068 Vinegar, red wine : white wine vinegar, sherry vinegar, champagne vinegar, tarragon vinegar, wine vinegar, verjuice
+19 0 0 0 8 0.3 0 0 0 | 239 | - | ~u2068 Vinegar, red wine : sherry vinegar, champagne vinegar, tarragon vinegar, verjuice
+25 0 0 0 82 0 0 0 0 | 239 | - | gR121000 Wine vinegar : white wine vinegar
+25 0 0 0 82 0 0 0 0 | 239 | - | gR121000 Wine vinegar : wine vinegar
 88 0 0 0 23 17 0.8 14.9 0.5 | 255 | - | u2069 Vinegar, balsamic / c11091 Vinegar, balsamic : balsamic vinegar
-18 0 0 0 2 0 0 0 0 | 239 | - | ~u2053 Vinegar, distilled : rice vinegar
+46 0 0 0 12 7.4 0 0 0.2 | 239 | - | j17016 Rice vinegar : rice vinegar
 53 0.6 0.1 0 5493 4.9 0.8 0.4 8.1 | 255 | - | u16123 Soy sauce made from soy and wheat (shoyu) / c11104 Soy sauce, prepacked : soy sauce
 35 0 0 0 7851 3.6 0 3.6 5.1 | 288 | - | u6179 Sauce, fish, ready-to-serve : fish sauce
 51 0.2 0 0 2733 10.9 0.3 0 1.4 | 288 | - | u6176 Sauce, oyster, ready-to-serve / c11223 Oyster sauce, prepacked : oyster sauce
@@ -1132,10 +1153,11 @@
 11 0.4 0.1 0 2643 1.8 0.3 1.3 0.5 | 240 | - | u6168 Sauce, ready-to-serve, pepper or hot : hot sauce
 93 0.9 0 0 2124 19.2 2.2 15.1 1.9 | 256 | - | u6631 Sauce, hot chile, sriracha : sriracha
 690 66.5 9.2 0 26 25.8 8.1 14 3.5 | 220 | - | mix 65% u4053 Oil, olive, salad or cooking + 25% u11962 Peppers, hot chile, sun-dried + 10% u11284 Onions, dehydrated flakes : chili crisp
-21 0.6 0.1 0 25 3.9 0.7 2.5 0.9 | 256 | - | ~u6961 Sauce, peppers, hot, chili, mature red, canned : sambal oelek
+55 0.4 0 0 2156 10.5 1.1 9 1.4 | 256 | - | gR146100 Sambal oelek : sambal oelek
 244 4.5 0.7 0 2084 47.1 8.7 30.8 9.2 | 272 | - | mix 55% u16112 Miso + 25% u19350 Syrups, corn, light + 20% u11962 Peppers, hot chile, sun-dried : gochujang
 76 2.9 0.5 0 1120 12.4 5.1 6.9 2.7 | 240 | - | c11112 Harissa (hot spicy sauce), prepacked : harissa
-146 10.3 1.4 0 1948 12.8 1.6 4.1 2.4 | 240 | - | mix 50% u11819 Peppers, hot chili, red, raw + 15% u11215 Garlic, raw + 15% u11677 Shallots, raw + 10% u4053 Oil, olive, salad or cooking + 5% u2047 Salt, table + 5% u11216 Ginger root, raw : curry paste, red curry paste, green curry paste
+146 10.3 1.4 0 1948 12.8 1.6 4.1 2.4 | 240 | - | mix 50% u11819 Peppers, hot chili, red, raw + 15% u11215 Garlic, raw + 15% u11677 Shallots, raw + 10% u4053 Oil, olive, salad or cooking + 5% u2047 Salt, table + 5% u11216 Ginger root, raw : curry paste, red curry paste
+110 7.9 1.4 1 1807 9.3 3 3.4 2.4 | 240 | - | a006469 Paste, green curry, commercial : green curry paste
 101 0.1 0 0 907 27.4 0.3 21.3 1 | 272 | 9 | u11935 Catsup / c11008 Ketchup, prepacked : ketchup
 60 3.3 0.2 0 1104 5.8 4 0.9 3.7 | 249 | - | u2046 Mustard, prepared, yellow : mustard
 151 11.2 1.1 0 2300 4.3 0 1.7 6.9 | 249 | - | c11013 Mustard : dijon mustard
@@ -1145,14 +1167,14 @@
 240 21.1 2.9 0 993 12.1 0 10.8 0.4 | 235 | - | u4114 Salad dressing, italian dressing, commercial, regular : italian dressing
 48 0.7 0.1 0 420 11.3 3.3 8 1.2 | 240 | - | u2055 Horseradish, prepared : horseradish
 418 37.6 7.1 18 603 10.1 1.8 6.3 9.8 | 240 | - | u6626 Sauce, pesto, ready-to-serve, refrigerated : pesto
-113 0 0 0 2 0 0 0 0 | 235 | - | ~c1026 Sake or rice wine : mirin
+169 0 0 0 3 26.6 0 26.6 0.3 | 235 | - | a005701 Mirin : mirin
 304 0 0 0 4 82.4 0.2 82.1 0.3 | 339 | - | u19296 Honey / c31008 Honey : honey
 260 0.1 0 0 12 67 0 60.5 0 | 315 | - | u19353 Syrups, maple / c31034 Maple syrup : maple syrup
 290 0.1 0 0 37 74.7 0 74.7 0 | 337 | - | u19304 Molasses / c31067 Cane molasses : molasses
 310 0.5 0 0 4 76.4 0.2 68 0.1 | 336 | - | u19912 Sweetener, syrup, agave : agave
 283 0.2 0 0 62 76.8 0 76.8 0 | 341 | - | u19350 Syrups, corn, light : corn syrup
 0 0 0 0 2 0 0 0 0 | 237 | - | ~u14555 Water, bottled, generic : liquid smoke
-34 0.2 0 64 7800 0 0 0 8 | 272 | - | mix 40% u15270 Crustaceans, shrimp, raw (not previously frozen) + 20% u2047 Salt, table + 40% u14555 Water, bottled, generic : shrimp paste
+94 1 0.4 163 6000 0 0 0 21 | 272 | - | a006476 Paste, shrimp : shrimp paste
 114 0.6 0.1 0 15 25.4 2 1.4 4.1 | 240 | - | mix 50% u11215 Garlic, raw + 50% u11216 Ginger root, raw : ginger garlic paste
 884 100 11.6 0 0 0 0 0 0 | 218 | - | u4581 Oil, avocado : avocado oil
 884 100 16.9 0 0 0 0 0 0 | 218 | - | u4042 Oil, peanut, salad or cooking / c17040 Peanut oil : peanut oil
@@ -1160,12 +1182,13 @@
 142 9.9 0.6 5 1960 6.7 4.5 2.2 6.6 | 249 | - | c11021 Mustard, with grains : whole grain mustard
 113 0 0 0 2 0 0 0 0 | 236 | - | c1026 Sake or rice wine : shaoxing wine
 96 0.2 0 0 1924 21.7 0.3 20.1 2.8 | 270 | - | mix 35% u16123 Soy sauce made from soy and wheat (shoyu) + 20% u19335 Sugars, granulated + 45% u14555 Water, bottled, generic : coconut aminos
-53 0.6 0.1 0 5493 4.9 0.8 0.4 8.1 | 255 | - | ~u16123 Soy sauce made from soy and wheat (shoyu) : dark soy sauce, ponzu
+53 0.6 0.1 0 5493 4.9 0.8 0.4 8.1 | 255 | - | ~u16123 Soy sauce made from soy and wheat (shoyu) : dark soy sauce
+49 0.1 0.1 0 2300 7.4 0.2 0.4 3.4 | 255 | - | j17110 Ponzu soy sauce : ponzu
 60 0.1 0 0 5586 5.6 0.8 1.7 10.5 | 255 | - | u16124 Soy sauce made from soy (tamari) : tamari
-257 18.8 2.7 0 2243 16.2 3.4 4.4 7.9 | 272 | - | mix 60% u16112 Miso + 25% u6961 Sauce, peppers, hot, chili, mature red, canned + 15% u4053 Oil, olive, salad or cooking : doubanjiang
-192 3.2 0.5 0 3512 34.2 2.9 23.2 8.8 | 272 | - | mix 50% u16112 Miso + 30% u16123 Soy sauce made from soy and wheat (shoyu) + 20% u19335 Sugars, granulated : black bean sauce
+49 2.3 2.3 3 7000 7.9 4.3 3.6 2 | 272 | - | j17004 Doubanjiang : doubanjiang
+168 8.4 1.3 0 5840 17.4 2.6 9.3 6.3 | 272 | - | s41205100 Black bean sauce : black bean sauce
 183 0.2 0 0 11 46.6 0.3 45.9 0.4 | 270 | - | mix 45% u19335 Sugars, granulated + 40% u6961 Sauce, peppers, hot, chili, mature red, canned + 15% u14555 Water, bottled, generic : sweet chili sauce
-223 24.6 15.4 64 2043 1.2 0.2 0.9 0.6 | 240 | - | mix 70% u6168 Sauce, ready-to-serve, pepper or hot + 30% u1001 Butter, salted : buffalo sauce
+11 0.7 0.1 0 2920 0.8 0.6 0.1 1.2 | 240 | - | s74406060 Buffalo sauce : buffalo sauce
 184 1 0.2 0 538 42.8 0.7 0 0.9 | 256 | - | u6151 Sauce, plum, ready-to-serve : plum sauce
 239 0.6 0.3 0 28 62.5 5.1 38.8 2.8 | 270 | - | u9322 Tamarinds, raw : tamarind paste
 95 0.2 0 0 1647 22 1.5 9.8 1.2 | 275 | - | u27048 Sauce, steak, tomato based : steak sauce
@@ -1174,7 +1197,7 @@
 78 0 0 0 980 19.5 0 10 0 | 275 | - | ~u6971 Sauce, worcestershire : browning sauce
 902 100 39.2 95 0 0 0 0 0 | 205 | - | u4002 Lard / c16520 Lard or pork fat : lard
 222 0.1 0 0 1 60 5.4 53.2 1.4 | 315 | - | mix 80% u9421 Dates, medjool + 20% u14555 Water, bottled, generic : date syrup
-286 0 0 0 155 77.6 0 77.6 0 | 315 | - | ~u19349 Syrups, corn, dark : golden syrup
+288 0 0 0 130 74.9 0 74.9 0.2 | 315 | - | a009049 Syrup, golden / k17-065 Syrup, golden : golden syrup
 216 0 0 0 341 57 0 57 1.2 | 300 | - | u19364 Toppings, butterscotch or caramel : caramel sauce
 279 1.1 0.5 0 72 65.1 2.6 49.6 2.1 | 300 | - | u14181 Beverages, chocolate syrup : chocolate syrup
 198 6 1 0 3728 25.4 5.4 6.2 12.8 | 275 | - | u16112 Miso / c20916 Miso : miso
@@ -1183,8 +1206,9 @@
 233 0.3 0 0 2487 56.2 0.4 53.5 3.7 | 300 | - | mix 45% u16123 Soy sauce made from soy and wheat (shoyu) + 55% u19334 Sugars, brown : sweet soy sauce
 257 16 2.9 0 1338 22 1.8 17.1 6.3 | 256 | - | u27059 Sauce, peanut, made from peanut butter, water, soy sauce : peanut sauce
 694 75.1 5.5 0 3 7 0.4 0.3 1.3 | 220 | - | mix 75% u4582 Oil, canola + 20% u11215 Garlic, raw + 5% u9152 Lemon juice, raw : toum
-88 0 0 0 23 17 0 14.9 0.5 | 239 | - | ~u2069 Vinegar, balsamic : black vinegar
-884 100 7.4 0 0 0 0 0 0 | 218 | - | ~u4582 Oil, canola : chili oil, annatto oil
+54 0 0 0 10 9 0 9 1 | 239 | - | j17090 Black rice vinegar : black vinegar
+884 100 7.4 0 0 0 0 0 0 | 218 | - | ~u4582 Oil, canola : annatto oil
+887 99.8 14.4 0 0 0 0 0 0.1 | 218 | - | j17006 Chili oil : chili oil
 53 0.6 0.1 0 5493 4.9 0.8 0.4 8.1 | 260 | - | ~u16123 Soy sauce made from soy and wheat (shoyu) : maggi seasoning
 586 50.9 7.1 0 12 24.1 5.5 0.5 18.1 | 256 | - | u12169 Seeds, sesame butter, paste / c15203 Tahini (sesame paste) : sesame paste
 202 0 0 0 53 39.2 0 34.4 1.1 | 280 | - | ~u2069 Vinegar, balsamic x 2.3 : balsamic glaze
@@ -1199,7 +1223,7 @@
 884 100 25.9 0 0 0 0 0 0 | 218 | - | u4502 Oil, cottonseed, salad or cooking / c17170 Cottonseed oil : cottonseed oil
 884 100 7.4 0 0 0 0 0 0 | 218 | - | u4532 Oil, hazelnut / c17210 Hazelnut oil : hazelnut oil
 884 100 8.2 0 0 0 0 0 0 | 218 | - | u4529 Oil, almond / c17030 Almond oil : almond oil
-884 100 7.4 0 0 0 0 0 0 | 218 | - | ~u4532 Oil, hazelnut : macadamia oil
+884 100 13.6 0 0 0 0 0 0 | 218 | - | a006169 Oil, macadamia : macadamia oil
 884 100 9 0 0 0 0 0 0.1 | 218 | - | u42231 Oil, flaxseed, cold pressed : flaxseed oil
 884 100 10.3 0 0 0 0 0 0 | 218 | - | ~u4506 Oil, sunflower, linoleic, (approx. 65%) : pumpkin seed oil
 884 100 49.3 0 0 0 0 0 0 | 216 | - | u4055 Oil, palm / c16150 Palm oil, refined : palm oil
@@ -1208,7 +1232,7 @@
 892 99.1 82.5 0 0 0 0 0 0 | 218 | - | ~u4047 Oil, coconut : mct oil
 902 100 19.9 485 0 0 0 0 0 | 218 | - | u4593 Fish oil, salmon : fish oil
 21 0 0 0 5 0.9 0 0.4 0 | 239 | - | ~u2048 Vinegar, cider : malt vinegar, cane vinegar
-66 0 0 0 777 13 0 13 0 | 245 | - | mix 85% u2053 Vinegar, distilled + 13% u19335 Sugars, granulated + 2% u2047 Salt, table : seasoned rice vinegar
+70 0 0 0 3900 14.3 0 13 0.2 | 245 | - | j17102 Sushi vinegar for nigiri : seasoned rice vinegar
 44 0 0 0 12 8.5 0 7.5 0.2 | 245 | - | ~u2069 Vinegar, balsamic x 0.5 : raspberry vinegar
 60 0.1 0 0 5586 5.6 0.8 1.7 10.5 | 255 | - | ~u16124 Soy sauce made from soy (tamari) : liquid aminos
 51 0.2 0 0 2733 10.9 0.3 0 1.4 | 270 | - | ~u6176 Sauce, oyster, ready-to-serve : vegetarian oyster sauce
@@ -1216,13 +1240,15 @@
 220 3.4 0.6 3 1615 44.1 2.8 27.3 3.3 | 280 | - | ~u6175 Sauce, hoisin, ready-to-serve : char siu sauce
 172 0.6 0 0 1027 40.8 0.9 33.2 0.8 | 280 | - | ~u6150 Sauce, barbecue : tonkatsu sauce
 603 60.5 4.5 30 1408 3.4 0.6 1.6 13.1 | 230 | - | mix 60% u4582 Oil, canola + 20% u15018 Fish, cod, Atlantic, dried and salted + 20% u11677 Shallots, raw : xo sauce
-198 6 1 0 3728 25.4 5.4 6.2 12.8 | 275 | - | ~u16112 Miso : hot bean paste, doenjang, red miso
+198 6 1 0 3728 25.4 5.4 6.2 12.8 | 275 | - | ~u16112 Miso : hot bean paste, doenjang
+178 5.5 1 0 5100 21.1 4.1 6.2 13.1 | 275 | - | j17046 Red miso : red miso
 116 8 1.2 0 2873 4.4 0 0 8.9 | 250 | 11 | u16132 Tofu, salted and fermented (fuyu) : fermented tofu
 296 14.2 2.1 0 2258 37.6 6.1 23.2 8.7 | 275 | - | mix 60% u16112 Miso + 20% u19350 Syrups, corn, light + 10% u11962 Peppers, hot chile, sun-dried + 10% u4058 Oil, sesame, salad or cooking : ssamjang
 64 0.4 0.1 121 9779 0 0 0 15.1 | 240 | - | mix 75% u15270 Crustaceans, shrimp, raw (not previously frozen) + 25% u2047 Salt, table : salted shrimp
-89 0 0 0 3833 15.6 0.1 14.1 5.9 | 260 | - | ~u6112 Sauce, teriyaki, ready-to-serve : mentsuyu, marinade
+89 0 0 0 3833 15.6 0.1 14.1 5.9 | 260 | - | ~u6112 Sauce, teriyaki, ready-to-serve : marinade
+44 0 0 0 1300 8.7 0.1 7 2.2 | 260 | - | j17029 Mentsuyu, straight : mentsuyu
 160 0 0 0 6899 28 0.2 25.4 10.7 | 290 | - | ~u6112 Sauce, teriyaki, ready-to-serve x 1.8 : eel sauce
-600 47.5 22.7 49 9 38.9 9.1 0.5 6.3 | 200 | 20 | mix 45% u4001 Fat, beef tallow + 40% u20481 Wheat flour, white, all-purpose, unenriched + 15% u2015 Spices, curry powder : curry roux
+474 34.1 22.7 20 4200 44.7 6.4 10 6.5 | 200 | 20 | j17051 Curry roux : curry roux
 92 0.3 0 0 1338 19.8 2.4 13.3 2.5 | 273 | - | u6972 Sauce, tomato chili sauce, bottled, with salt : chili sauce
 21 0.6 0.1 0 25 3.9 0.7 2.5 0.9 | 245 | - | u6961 Sauce, peppers, hot, chili, mature red, canned : chili garlic sauce
 124 1.1 0 0 983 28.2 1.8 11.8 1.4 | 273 | - | u27051 Sauce, cocktail, ready-to-serve : cocktail sauce
@@ -1251,17 +1277,19 @@
 99 0.5 0.1 0 6 25.3 0 0 1.8 | 240 | - | ~u11972 Lemon grass (citronella), raw : lemongrass paste
 101 0.1 0 0 907 27.4 0.3 21.3 1 | 270 | - | ~u11935 Catsup : mushroom ketchup
 234 0 0 0 82 61.5 0 21.5 0 | 315 | - | u19129 Syrups, table blends, pancake : maple-flavored syrup
-290 0.1 0 0 37 74.7 0 74.7 0 | 330 | - | ~u19304 Molasses : pomegranate molasses, blackstrap molasses
+290 0.1 0 0 37 74.7 0 74.7 0 | 330 | - | ~u19304 Molasses : pomegranate molasses
+235 0 0 0 55 60.8 0 42.8 0 | 330 | - | n4300 Sweets, molasses, blackstrap : blackstrap molasses
 318 0 0 0 35 71.3 0 71.3 6.2 | 330 | - | ~u19352 Syrups, malt : brown rice syrup
-283 0.2 0 0 62 76.8 0 76.8 0 | 330 | - | ~u19350 Syrups, corn, light : glucose syrup
+303 0 0 0 150 87.5 0 33 0 | 330 | - | a004219 Glucose, liquid or syrup : glucose syrup
 290 0 0 0 8 74.9 0 74.9 0 | 330 | - | u19355 Syrups, sorghum / u90480 Syrup, Cane : sorghum syrup
-268 0 0 0 27 66.9 0 46.5 0 | 320 | - | ~u42040 Syrups, grenadine : fruit syrup, orgeat
+268 0 0 0 27 66.9 0 46.5 0 | 320 | - | ~u42040 Syrups, grenadine : orgeat
+341 0 0 0 0 85.1 0.1 53 0 | 320 | - | u19018 Fruit syrup : fruit syrup
 52 0 0 0 210 12.1 0.7 0 0.8 | 300 | - | u43026 Syrups, sugar free : monk fruit syrup
 347 35.1 4.2 0 618 6.1 3 0.9 4.6 | 240 | - | mix 45% u11916 Peppers, sweet, red, canned, solids and liquids + 25% u4053 Oil, olive, salad or cooking + 20% u12061 Nuts, almonds + 10% u2068 Vinegar, red wine : romesco sauce
-50 2.5 1.6 10 35 4.4 0.1 3.9 2.8 | 245 | - | mix 75% u1116 Yogurt, plain, whole milk, 8 grams protein per 8 ounce + 25% u11205 Cucumber, with peel, raw : raita
+58 2.4 1.3 8 69 6 0.4 5.7 4.4 | 245 | - | k17-832 Raita, homemade : raita
 40 0.1 0 0 4 9.3 1.7 4.2 1.1 | 240 | - | ~u11282 Onions, raw : onion juice
 357 0.3 0.1 0 55 83.1 5.9 3.5 6.9 | 120 | - | ~u11413 Potato flour : maca powder
-333 33.3 4.6 0 733 6.7 0 4.2 0.9 | 225 | - | ~u42138 Mayonnaise, reduced-calorie or diet, cholesterol-free : vegan mayonnaise
+232 19.2 3.3 24 497 16 0 6 0.3 | 225 | - | s83108000 Vegan mayonnaise : vegan mayonnaise
 592 63.8 9.9 36 858 3.4 0.3 2.8 1.1 | 225 | - | mix 85% u4025 Salad dressing, mayonnaise, regular + 15% u6631 Sauce, hot chile, sriracha : chipotle mayonnaise
 427 43.3 6 40 867 7.4 0.1 6.7 1.9 | 245 | - | u43017 Salad dressing, green goddess, regular : buttermilk dressing
 151 11.2 1.1 0 2300 4.3 0 1.7 6.9 | 250 | - | ~c11013 Mustard : spicy brown mustard
@@ -1289,7 +1317,7 @@
 341 1 0.2 0 73 79.1 15.2 6.6 10.4 | 110 | - | u2026 Spices, onion powder : onion powder
 265 4.3 1.6 0 25 68.9 42.5 4.1 9 | 50 | - | u2027 Spices, oregano, dried / c11060 Herbes de Provence, dried : italian seasoning
 325 14 1.6 0 52 55.8 53.2 2.8 14.3 | 110 | - | u2015 Spices, curry powder / c11005 Curry, powder : curry powder
-305 12 1 0 59 60.2 30.5 1 11.9 | 110 | - | mix 25% u2014 Spices, cumin seed + 25% u2013 Spices, coriander seed + 20% u2006 Spices, cardamom + 15% u2030 Spices, pepper, black + 15% u2010 Spices, cinnamon, ground : garam masala
+379 15.1 1 0 97 45.2 30.5 1 15.6 | 110 | - | k13-829 Garam masala : garam masala
 322 0 0 0 7203 58 13.3 10.8 4.5 | 130 | 28 | u2075 Seasoning mix, dry, taco, original : taco seasoning
 226 1.3 0.7 10 13676 45.3 6 9.6 11.9 | 130 | 28 | mix 35% u2047 Salt, table + 25% u2020 Spices, garlic powder + 25% u2026 Spices, onion powder + 15% u1094 Milk, buttermilk, dried : ranch seasoning
 206 6.3 1.2 0 11664 43.1 20.9 5.1 9.3 | 130 | 28 | mix 30% u2047 Salt, table + 30% u2028 Spices, paprika + 15% u2020 Spices, garlic powder + 10% u2031 Spices, pepper, red or cayenne + 15% u2027 Spices, oregano, dried : cajun seasoning
@@ -1311,7 +1339,7 @@
 310 5.8 1.6 0 148 65.4 3.9 42.4 11.4 | 34 | - | u2037 Spices, saffron / c11039 Saffron : saffron
 282 12.9 2.1 0 68 54 34.9 10.3 14.1 | 50 | - | ~u2028 Spices, paprika : sumac
 339 20.5 3.6 0 3915 43.4 25.3 2.8 11.8 | 50 | - | mix 40% u2042 Spices, thyme, dried + 30% u12023 Seeds, sesame seeds, whole, dried + 20% u2028 Spices, paprika + 10% u2047 Salt, table : za'atar
-0 0 0 0 12015 0 0 0 0 | 240 | - | ~u2047 Salt, table x 0.31 : msg
+0 0 0 0 13376 0 0 0 0 | 240 | - | gR172000 Monosodium glutamate : msg
 184 4.1 0.7 0 15542 38 13.2 3.8 9.2 | 130 | 28 | mix 40% u2047 Salt, table + 30% u2020 Spices, garlic powder + 30% u2028 Spices, paprika : chicken seasoning
 342 12.6 6.5 0 52 69.3 14.8 7.8 5.8 | 90 | 3 | u2035 Spices, pumpkin pie spice : pumpkin pie spice
 98 6.3 0.5 0 29108 10.3 3 0.2 4.5 | 240 | - | mix 75% u2047 Salt, table + 25% u2007 Spices, celery seed : celery salt
@@ -1351,7 +1379,7 @@
 0 0 0 0 38758 0 0 0 0 | 160 | - | u2047 Salt, table : fleur de sel
 0 0 0 0 38758 0 0 0 0 | 240 | - | u2047 Salt, table : smoked salt, black salt, pickling salt, curing salt
 85 0.3 0.1 0 29087 19.8 3.8 1.7 2.6 | 200 | - | mix 75% u2047 Salt, table + 25% u2026 Spices, onion powder : onion salt
-0 0 0 0 11627 0 0 0 0 | 240 | - | ~u2047 Salt, table x 0.3 : salt substitute
+0 0 0 0 33 0 0 0 0 | 240 | - | a007870 Salt substitute, potassium chloride : salt substitute
 251 3.3 1.4 0 20 64 25.3 0.6 10.4 | 110 | - | ~u2030 Spices, pepper, black : green peppercorns, pink peppercorns, sichuan peppercorns, long pepper, pepper mix
 305 14.5 0.7 0 20 55.2 21.1 0 16 | 100 | - | u2016 Spices, dill seed : dill seeds
 333 14.6 0.6 0 17 49.9 38 0.6 19.8 | 100 | - | ~u2005 Spices, caraway seed : ajwain
@@ -1383,7 +1411,7 @@
 324 5.8 0.8 0 91 69.9 28.7 41.1 10.6 | 60 | - | ~u11962 Peppers, hot chile, sun-dried : dried bell pepper
 319 2.1 0.6 0 1435 63.7 27.8 35.9 11.3 | 100 | - | ~u44055 Celery flakes, dried : celery powder, vegetable powder
 188 1.2 0.2 0 24 64 42.4 16.7 6 | 100 | 15 | ~u9156 Lemon peel, raw x 4 : dried lime, dried lemon peel
-258 0 0 0 52 61.5 0.2 0 0 | 220 | - | ~u18373 Leavening agents, cream of tartar : citric acid
+300 0 0 0 0 0 0 0 0 | 220 | - | gR552000 Citric acid : citric acid
 26 0.4 0.2 0 2 6.9 4.2 0.4 0.9 | 25 | - | ~u2027 Spices, oregano, dried x 0.1 : hibiscus, chamomile
 337 15.9 0.6 0 16 50 14.6 0 17.6 | 100 | - | ~u2002 Spices, anise seed : licorice root
 72 0.2 0 0 50 17.5 1.5 8.7 1.4 | 90 | 60 | u11154 Chicory roots, raw : chicory root
@@ -1405,7 +1433,7 @@
 354 1 0.2 0 1193 74.2 2.7 0.2 9.9 | 125 | - | u20082 Wheat flour, white, all-purpose, self-rising, enriched : self-rising flour
 362 0.9 0.1 0 2 78 1.7 0.3 8.2 | 125 | - | u20084 Wheat flour, white, cake, enriched : cake flour
 590 52.5 4 0 19 18.7 9.9 4.6 21.4 | 96 | - | u12062 Nuts, almonds, blanched : almond flour
-380 17.9 14.6 0 15 52 23.4 21.1 20 | 112 | - | mix 25% u12108 Nuts, coconut meat, dried (desiccated), not sweetened + 35% u20077 Wheat bran, crude + 25% u16117 Soy flour, defatted + 15% u19335 Sugars, granulated : coconut flour
+424 15.3 14 0 47 58.9 34.2 21.1 16.1 | 112 | - | f100293 Flour, coconut : coconut flour
 381 0.1 0 0 9 91.3 0.9 0 0.3 | 128 | - | u20027 Cornstarch : cornstarch
 387 0 0 0 1 100 0 99.8 0 | 200 | 4 | u19335 Sugars, granulated : sugar, pearl sugar, sugar cubes
 380 0 0 0 28 98.1 0 97 0.1 | 213 | - | u19334 Sugars, brown / c31017 Sugar, brown : brown sugar
@@ -1430,16 +1458,16 @@
 352 1.6 0.8 16 156 6.2 3.1 0 78.1 | 90 | 30 | u14066 Beverages, Protein powder whey based : protein powder
 366 1.4 0.4 0 0 80.1 2.4 0.1 6 | 158 | - | u20061 Rice flour, white, unenriched / c9520 Rice flour : rice flour
 404 9.1 1.6 0 19 65.7 6.5 0.8 14.7 | 104 | - | u20132 Oat flour, partially debranned : oat flour
-372 0.9 0.2 0 4 84.6 1.8 0.1 3.7 | 125 | - | mix 60% u20061 Rice flour, white, unenriched + 40% u20027 Cornstarch : gluten-free flour
+354 1.1 0.1 0 21 82.2 1.7 0.3 3.4 | 125 | - | a003990 Flour, gluten free, plain : gluten-free flour
 357 1.3 0.1 0 2 76.7 8 0.9 9.8 | 102 | - | u20065 Rye flour, light / c9532 Rye flour, type 85 : rye flour
 352 3 0.5 0 0 73.3 9.3 1.3 11.4 | 125 | - | c9480 Spelt flour : spelt flour
 335 3.1 0.7 0 11 70.6 10 2.6 12.6 | 125 | - | u20011 Buckwheat flour, whole-groat / c9540 Buckwheat flour : buckwheat flour
 387 6.7 0.7 0 64 57.8 10.8 10.8 22.4 | 92 | - | u16157 Chickpea flour (besan) : chickpea flour
 363 3.7 0.5 0 5 76.6 6.4 1.6 8.5 | 115 | - | u20317 Corn flour, yellow, masa, enriched / u20017 Corn flour, masa, enriched, white : masa harina
 348 0.2 0 0 4 86.8 0.6 0 0 | 128 | - | c4090 Potato starch / u20027 Cornstarch : potato starch
-358 0 0 0 1 88.7 0.9 3.4 0.2 | 128 | - | ~u20068 Tapioca, pearl, dry : tapioca starch
+354 0.2 0 0 1 85.3 0 3.4 0.1 | 128 | - | j02028 Cassava starch : tapioca starch
 357 0.1 0 0 2 88.2 3.4 0 0.3 | 128 | - | u20003 Arrowroot flour : arrowroot
-380 0 0 0 28 98.1 0 97 0.1 | 213 | - | ~u19334 Sugars, brown : coconut sugar
+352 0 0 0 27 90.3 0 90.3 1.7 | 213 | - | ~j03001 Dark brown lump sugar : coconut sugar
 399 0 0 0 3 99.8 0 99.2 0 | 200 | 4 | u19908 Sugar, turbinado : turbinado sugar
 299 6 1.5 0 483 52.6 1.9 0.2 7.1 | - | 19 | u18338 Phyllo dough / c23445 Phyllo or filo dough, raw : phyllo dough
 374 3.5 1.6 0 728 81.9 1.2 43.3 3.7 | 125 | 432 | u18144 Cake, yellow, enriched, dry mix : cake mix
@@ -1490,7 +1518,7 @@
 332 0.5 0.1 0 125 77.3 77.3 0 4.6 | 140 | - | ~u42281 Gums, seed gums (includes locust bean, guar) : gum arabic
 290 7.7 2.6 0 1048 23.9 3.6 3.1 57.5 | 112 | - | u11667 Seaweed, spirulina, dried : spirulina
 389 0.2 0 0 38 99.1 0 95.5 0.1 | 110 | - | ~u14350 Strawberry-flavor beverage mix, powder : fruit powder
-380 0 0 0 28 98.1 0 97 0.1 | 220 | 227 | ~u19334 Sugars, brown : piloncillo
+352 0 0 0 27 90.3 0 90.3 1.7 | 220 | 227 | j03001 Dark brown lump sugar : piloncillo
 332 1.9 0.4 0 3 74.5 13.1 1 9.6 | 113 | - | u20649 Wheat flour, whole-grain, soft wheat / c9440 Wheat flour, type 45 (for pastry) : pastry flour
 434 20.6 3 0 13 31.9 9.6 7.5 37.8 | 85 | - | u16115 Soy flour, full-fat, raw : soy flour
 357 0.3 0.1 0 55 83.1 5.9 3.5 6.9 | 160 | - | u11413 Potato flour : potato flour
@@ -1503,28 +1531,31 @@
 368 6.1 0.7 0 5 64.2 7 0 14.1 | 112 | - | u20035 Quinoa, uncooked / c9340 Quinoa, raw : quinoa flour
 362 3.4 0.5 0 0 83 12.6 0 5.7 | 100 | - | c9570 Chestnut flour : chestnut flour
 628 60.8 4.5 0 0 16.7 9.7 4.3 14.9 | 96 | - | ~u12120 Nuts, hazelnuts or filberts : hazelnut flour
-387 6.7 0.7 0 64 57.8 10.8 10.8 22.4 | 105 | - | ~u16157 Chickpea flour (besan) : lentil flour
+367 1 0.1 0 11 62 11.6 5.9 30.4 | 105 | - | n6183 Lentils, flour : lentil flour
 216 4.2 0.6 0 2 64.5 42.8 0.4 15.6 | 80 | - | ~u20077 Wheat bran, crude : oat fiber
-381 0.1 0 0 9 91.3 0.9 0 0.3 | 128 | - | ~u20027 Cornstarch : wheat starch, kudzu, clearjel, egg replacer, custard powder
+381 0.1 0 0 9 91.3 0.9 0 0.3 | 128 | - | ~u20027 Cornstarch : clearjel, egg replacer
+360 0.5 0 0 3 86 0 0 0.2 | 128 | - | j02031 Wheat starch : wheat starch
+356 0.2 0 0 2 85.6 0 0 0.2 | 128 | - | j02029 Kudzu starch : kudzu
+354 0.7 0.1 0 378 83.7 0.1 0 0.6 | 128 | - | k11-1138 Custard powder : custard powder
 361 1.7 0.2 0 2 72.5 2.4 0.3 12 | 120 | - | u20083 Wheat flour, white, bread, enriched : high-gluten flour
 763 100 15 0 0 0 0 0 0 | 120 | - | u4531 Oil, soybean lecithin : soy lecithin
 361 1.8 0.4 0 11 78.3 7.1 0.8 10.3 | 120 | - | u20131 Barley malt flour : diastatic malt powder
 370 1.9 0.3 0 29 13.8 0.6 0 75.2 | 120 | - | ~u48052 Vital wheat gluten : dough enhancer
-380 0 0 0 28 98.1 0 97 0.1 | 200 | - | ~u19334 Sugars, brown : palm sugar
+352 0 0 0 27 90.3 0 90.3 1.7 | 200 | - | ~j03001 Dark brown lump sugar : palm sugar
 354 0.2 0 0 11 90.9 0 84.9 0.1 | 144 | - | u19340 Sugars, maple : maple sugar
 352 0.5 0 0 2 93.8 10 79.2 3.1 | 150 | - | ~u9087 Dates, deglet noor x 1.25 : date sugar
 397 0.3 0.1 0 3 99 0.4 97.2 0.1 | 200 | 8 | c31044 Sugar, vanilla flavoured : vanilla sugar
-373 0.1 0 0 2 98 5.3 90 0.4 | 195 | - | mix 90% u19335 Sugars, granulated + 10% u2010 Spices, cinnamon, ground : cinnamon sugar
+390 0.4 0 0 2 98.3 3.7 93 0.3 | 195 | - | s91104100 Sugar, cinnamon : cinnamon sugar
 325 7.6 1 0 51 41.2 26.9 0 40.4 | 120 | - | ~u18375 Leavening agents, yeast, baker's, active dry : brewer's yeast
 182 0.5 0.1 0 2 38.2 1.4 0.1 5.2 | 240 | - | mix 50% u20481 Wheat flour, white, all-purpose, unenriched + 50% u14555 Water, bottled, generic : sourdough starter
-0 0 0 0 0 0 0 0 0 | 180 | - | ~u18373 Leavening agents, cream of tartar x 0 : ammonium bicarbonate
+0 0 0 0 0 0 0 0 0 | 180 | - | gR421200 Ammonium bicarbonate : ammonium bicarbonate
 884 100 7.4 0 0 0 0 0 0 | 218 | - | ~u4582 Oil, canola : peppermint oil
 325 0.3 0.1 0 200 90.4 8.6 0 0.3 | 150 | 49 | u19310 Pectin, unsweetened, dry mix : pectin
 377 0.6 0.4 0 1441 92.9 0 92.9 0 | 150 | 28 | ~u19202 Puddings, vanilla, dry mix, instant : sugar-free pudding mix
 142 4.6 1.3 1 152 23 0 17.2 2.1 | 285 | 112 | u19183 Puddings, chocolate, ready-to-eat : chocolate pudding
 315 7.3 4.5 29 129 55.4 0 49.7 6.8 | 304 | - | u1225 Dulce de Leche / c31040 Dulce de leche or confiture de lait : dulce de leche
 322 0.3 0.1 0 80 79 0.1 46.8 0.8 | 96 | - | u19365 Toppings, marshmallow cream : marshmallow creme, marshmallow topping
-284 14.6 8.5 125 133 36.9 0.1 35.7 3.4 | 280 | - | mix 35% u19335 Sugars, granulated + 25% u9152 Lemon juice, raw + 25% u1123 Egg, whole, raw, fresh + 15% u1001 Butter, salted : lemon curd
+266 4.9 1.5 21 65 57 0.2 51.5 0.6 | 280 | - | k17-762 Lemon curd : lemon curd
 458 27.7 2.6 0 9 47.8 4.8 36.2 9 | 227 | - | u12071 Nuts, almond paste : almond paste
 432 13.5 1.1 0 7 73.1 2.8 60.1 5.8 | 227 | - | c15201 Marzipan or almond paste, prepacked : marzipan
 483 19.7 1.5 12 445 67.7 2.5 66.3 8.7 | 150 | - | c31052 Candied almond or praline / u19148 Candies, peanut brittle, prepared-from-recipe : praline
@@ -1541,14 +1572,14 @@
 416 9.8 2.5 0 501 76.9 2.2 19.9 5.6 | 110 | 7 | u18172 Cookies, gingersnaps : gingersnaps
 514 26.2 8.1 0 353 63.8 1.3 21.6 5.4 | 110 | 8 | u18192 Cookies, shortbread, commercially prepared, plain : shortbread
 436 10.2 0.6 0 241 80.7 3 74 6.9 | 60 | 12 | c23027 Macaroon, biscuit, dry : amaretti
-514 26.2 8.1 0 353 63.8 1.3 21.6 5.4 | 110 | 25 | ~u18192 Cookies, shortbread, commercially prepared, plain : biscotti
+373 8.4 1.3 46 262 67 1.4 28.4 7.6 | 110 | 25 | s53203500 Cookie, biscotti : biscotti
 451 17.9 6 0 418 67.5 3 32.8 6 | 110 | 12 | u18158 Cookies, chocolate chip, commercially prepared, regular, lower fat / u18184 Cookies, oatmeal, prepared from recipe, with raisins : animal crackers
 594 41.8 7.3 0 239 53.2 2 26.1 3.7 | 240 | - | mix 65% c24009 Speculoos biscuit + 30% u4582 Oil, canola + 5% u19335 Sugars, granulated : cookie butter
 538 30.1 19.9 9 144 61.7 1.6 32.9 5.8 | 80 | 6 | ~c24313 Wafer biscuit, with vanilla filling : wafer cookies
 216 0 0 0 341 57 0 57 1.2 | 328 | - | u19364 Toppings, butterscotch or caramel : butterscotch sauce, salted caramel sauce
 254 0.1 0 0 21 66.3 0.7 27.4 0.2 | 340 | - | u19137 Toppings, strawberry / u19366 Toppings, pineapple : strawberry topping
 364 1 0.2 0 2 76.3 2.7 0.3 10.3 | 120 | - | u20481 Wheat flour, white, all-purpose, unenriched : 00 flour, instant flour
-366 1.4 0.4 0 0 80.1 2.4 0.1 6 | 160 | - | ~u20061 Rice flour, white, unenriched : sweet rice flour
+347 1 0.4 0 2 80 0.5 0.1 6.3 | 160 | - | j01120 Shiratamako sweet rice flour : sweet rice flour
 363 2.8 0.6 0 8 76.5 4.6 0.7 7.2 | 158 | - | u20090 Rice flour, brown : brown rice flour
 325 2.2 0.3 0 2 68.6 23.8 2.3 15.9 | 128 | - | u20063 Rye flour, dark : rye meal
 399 0 0 0 0 99.8 0 95 0 | 200 | - | c31077 Fructose : fructose
@@ -1579,7 +1610,9 @@
 507 34.2 20.1 0 16 60.4 5.5 51.5 3.9 | 168 | 28 | u19081 Candies, sweet chocolate : sweet baking chocolate
 426 15.6 8.6 0 3 77.4 4 69.4 3.6 | 132 | 20 | u19124 Baking chocolate, mexican, squares : mexican chocolate
 546 31.3 18.5 8 24 61.2 7 47.9 4.9 | 168 | - | u19902 Chocolate, dark, 45- 59% cacao solids : dark chocolate chips
-539 29.1 24.1 0 89 67.1 0 67.1 2.2 | 168 | - | ~u19085 Candies, confectioner's coating, butterscotch : peanut butter chips, butterscotch chips, cinnamon chips
+539 29.1 24.1 0 89 67.1 0 67.1 2.2 | 168 | - | ~u19085 Candies, confectioner's coating, butterscotch : cinnamon chips
+529 29.8 13.1 0 250 46.9 5 38.3 18.3 | 168 | - | n4154 Sweets, confectioner's coating or chips, peanut butter : peanut butter chips
+539 29.1 24.1 0 89 67.1 0 67.1 2.2 | 168 | - | n4153 Sweets, confectioner's coating / chips, butterscotch : butterscotch chips
 220 13.1 7.8 0 19 58.3 29.8 1.8 18.1 | 86 | - | u19166 Cocoa, dry powder, unsweetened, processed with alkali / u19165 Cocoa, dry powder, unsweetened : dutch-process cocoa
 398 4 2.4 0 504 83.7 3.7 65.5 6.7 | 110 | 28 | u14192 Beverages, Cocoa mix, powder : hot cocoa mix
 222 0.7 0.1 0 35 88.9 39.8 49.1 4.6 | 103 | - | u16055 Carob flour : carob
@@ -1592,7 +1625,7 @@
 465 14.7 1.2 0 35 80.3 4.6 68.3 5.2 | 150 | 3 | c31036 Sugared almond : candied almonds
 619 59.3 3.5 0 2 9.6 6.8 1.1 24.1 | 125 | - | u12154 Nuts, walnuts, black, dried : black walnuts
 500 35.7 3.6 0 446 47.6 3.6 32.1 8.3 | 115 | 2 | ~u12156 Nuts, walnuts, glazed : candied pecans
-587 49.7 7.7 0 410 21.3 8.4 4.9 24.4 | 146 | - | ~u16090 Peanuts, all types, dry-roasted, with salt : honey-roasted peanuts
+574 45.2 7 0 349 30 7.1 16.1 20.7 | 146 | - | s42111500 Peanuts, honey roasted : honey-roasted peanuts
 587 49.4 9.8 0 15 27.6 2 0 17.6 | 256 | - | u12088 Nuts, cashew butter, plain, without salt added : cashew butter
 560 45.3 5.9 0 1 27.2 10.6 7.7 20.2 | 256 | - | ~u12151 Nuts, pistachio nuts, raw : pistachio paste
 614 55.5 4.2 0 7 18.8 10.3 4.4 21 | 256 | - | ~u12195 Nuts, almond butter, plain, without salt added : nut butter
@@ -1600,9 +1633,9 @@
 612 57 1.3 0 1 12.1 4.7 0 24.9 | 120 | - | u12084 Nuts, butternuts, dried : hickory nuts
 718 75.8 12.1 0 5 13.8 8.6 4.6 7.9 | 134 | 7 | ~u12131 Nuts, macadamia nuts, raw : candlenuts
 182 1.7 0.3 0 7 37.6 0 0 4.3 | 120 | 2 | u12127 Nuts, ginkgo nuts, raw : ginkgo nuts
-387 23.9 3.1 0 0 40.8 0 0 6.2 | 130 | - | ~u12058 Nuts, acorns, raw : tiger nuts
+426 23.8 4 0 1 53.9 11.7 15.3 4.3 | 130 | - | k14-848 Tigernuts : tiger nuts
 102 0 0 0 1 22.8 0 0 2.3 | 250 | - | c15015 Chestnut puree, canned : chestnut puree
-564 48.6 6 0 12 18.1 11.3 1.9 24.1 | 140 | - | mix 40% u12036 Seeds, sunflower seed kernels, dried + 40% u12014 Seeds, pumpkin and squash seed kernels, dried + 20% u12220 Seeds, flaxseed : mixed seeds
+580 49.6 6 0 7 21.7 10 2.4 22 | 140 | - | s43107000 Mixed seeds : mixed seeds
 557 47.4 9.8 0 99 15.3 0 0 28.3 | 108 | - | u12174 Seeds, watermelon seed kernels, dried : watermelon seeds
 486 30.7 3.3 0 16 42.1 34.4 0 16.5 | 160 | - | ~u12006 Seeds, chia seeds, dried : basil seeds
 332 2 0.3 0 5 64.5 0 0 15.4 | 32 | 1 | u12013 Seeds, lotus seeds, dried : lotus seeds
@@ -1624,39 +1657,46 @@
 231 0 0 0 1 0 0 0 0 | 222 | - | u14037 Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof : tequila, mezcal
 231 0 0 0 1 0 0 0 0 | 222 | - | u14037 Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof / c1023 Brandy, Armagnac or Cognac type : brandy, calvados, cognac
 231 0 0 0 1 0 0 0 0 | 222 | - | u14037 Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof / c1002 Gin : gin
-152 0 0 0 9 11.7 0 1.1 0.2 | 235 | - | ~u14536 Alcoholic beverage, wine, dessert, dry : sherry, vermouth
+116 0 0 0 27 5.9 0 5.9 0.1 | 235 | - | k17-236 Sherry, medium : sherry
+109 0 0 0 11 3 0 3 0.1 | 235 | - | k17-239 Vermouth, dry : vermouth
 0 0 0 0 21 0 0 0 0 | 237 | - | u14121 Beverages, carbonated, club soda : club soda
 34 0 0 0 7 8.8 0 8.9 0 | 245 | 355 | u14136 Beverages, carbonated, ginger ale : ginger ale
 42 0.2 0 0 3 10.4 0 9.9 0 | 245 | 355 | u14148 Beverages, carbonated, cola, regular / c18018 Cola, with sugar(s) : cola
 1 0 0 0 3 0.3 0 0 0 | 237 | - | u14355 Beverages, tea, black, brewed, prepared with tap water / c18154 Black tea, brewed, no added sugars : tea
 19 0.2 0.2 0 105 3.7 1.1 2.6 0.7 | 240 | - | u12119 Nuts, coconut water (liquid from coconuts) : coconut water
-336 0.3 0.1 0 8 46.8 0 38.3 0.1 | 260 | - | ~u14414 Alcoholic beverage, liqueur, coffee, 53 proof : orange liqueur, amaretto, elderflower liqueur
+336 0.3 0.1 0 8 46.8 0 38.3 0.1 | 260 | - | ~u14414 Alcoholic beverage, liqueur, coffee, 53 proof : elderflower liqueur
+319 0 0 0 1 26.4 0 26.4 0 | 260 | - | j16028 Curacao orange liqueur : orange liqueur
+335 0.4 0.1 0 9 46 0 46 0.1 | 260 | - | gP540100 Almond liqueur : amaretto
 336 0.3 0.1 0 8 46.8 0 38.3 0.1 | 260 | - | u14414 Alcoholic beverage, liqueur, coffee, 53 proof : coffee liqueur
-160 0 0 0 9 13.7 0 7.8 0.2 | 235 | - | ~u14057 Alcoholic beverage, wine, dessert, sweet : marsala wine
+211 0 0 0 4 27.9 0 27.9 0.1 | 235 | - | c1015 Marsala wine : marsala wine
 36 0 0 0 4 2.6 0 2.2 0 | 240 | 355 | c5006 Cider, dry : hard cider
 76 0 0 0 2 1.4 0 1.4 0.3 | 236 | - | c5207 Champagne : champagne
 113 0 0 0 2 0 0 0 0 | 235 | - | c1026 Sake or rice wine : sake
 34 0 0 0 12 8.8 0 8.8 0 | 245 | 355 | u14155 Beverages, carbonated, tonic water : tonic water
-34 0 0 0 7 8.8 0 8.9 0 | 245 | 355 | ~u14136 Beverages, carbonated, ginger ale : ginger beer
+38 0 0 0 7 9.8 0 9.8 0 | 245 | 355 | a008411 Soft drink, dry ginger ale or ginger beer, regular : ginger beer
 33 0 0 0 6 8.4 0.1 8.2 0 | 245 | 355 | c18010 Lemonade, with sugar(s) : lemonade
 41 0 0 0 10 10.4 0 10.4 0.1 | 245 | 355 | u14144 Beverages, carbonated, lemon-lime soda, no caffeine / u14145 Beverages, carbonated, SPRITE, lemon-lime, without caffeine : sprite
 225 0.2 0.1 0 8 25.4 0 17.4 0.1 | 260 | - | ~c1003 Liqueur : aperol, bitters
 268 0 0 0 27 66.9 0 46.5 0 | 320 | - | u42040 Syrups, grenadine : grenadine
-194 0 0 0 2 50 0 49.9 0 | 320 | - | mix 50% u19335 Sugars, granulated + 50% u14555 Water, bottled, generic : simple syrup
+184 0.1 0 0 3 45.6 0 45.7 0 | 320 | - | s91301100 Simple syrup : simple syrup
 319 16.2 10.4 51 13 26.2 0 26.3 1.3 | 260 | - | mix 45% u1053 Cream, fluid, heavy whipping + 30% u14037 Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof + 25% u19335 Sugars, granulated : irish cream
-315 0 0 0 72 58.7 8.5 5.5 20.2 | 96 | - | ~u14366 Beverages, tea, instant, unsweetened, powder : matcha
-231 0 0 0 1 0 0 0 0 | 235 | - | ~u14037 Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof : ouzo
+237 5.3 0 0 6 39.5 38.5 1 29.6 | 96 | - | j16035 Matcha powder : matcha
+274 0 0 0 0 2.9 0 0 0 | 235 | - | c1000 Pastis (anise-flavoured spirit) : ouzo
 371 0.3 0 0 5 41.6 0 41.6 0 | 260 | - | u14034 Alcoholic beverage, creme de menthe, 72 proof : creme de menthe
 0 0 0 0 2 0 0 0 0 | 237 | - | ~u14555 Water, bottled, generic : hops
 361 1.8 0.4 0 11 78.3 7.1 0.8 10.3 | 137 | - | u20131 Barley malt flour : malt
-160 0 0 0 9 13.7 0 7.8 0.2 | 236 | - | ~u14057 Alcoholic beverage, wine, dessert, sweet : port, madeira, plum wine, cream sherry, sweet vermouth
+157 0 0 0 4 11.9 0 11.9 0.1 | 236 | - | k17-234 Port : port
+153 0 0 0 4 11.9 0 11.9 0.1 | 236 | - | gP432000 Madeira : madeira
+155 0 0 0 4 20.7 0 7.8 0.1 | 236 | - | j16022 Plum wine (umeshu) : plum wine
+141 0 0 0 24 13.4 0 13.4 0.1 | 236 | - | gP463000 Sherry, cream : cream sherry
+151 0 0 0 4 16.4 0 7.8 0.1 | 236 | - | j16031 Vermouth, sweet : sweet vermouth
 72 0 0 0 1 1.8 0 1.8 0.1 | 237 | - | c5201 Wine, white, sparkling : sparkling wine
 69 0 0 0 4 1.4 0 1.4 0.1 | 236 | - | c5216 Wine, rose : rose wine
 160 0 0 0 9 13.7 0 7.8 0.2 | 236 | - | u14057 Alcoholic beverage, wine, dessert, sweet / c1006 Wine, sweet : dessert wine
 50 0 0 0 626 6.3 0 1.6 0.5 | 236 | - | u43154 Alcoholic beverage, wine, cooking : cooking wine
 89 0.1 0 0 3 11 0 9.5 0 | 236 | - | c1017 Sangria : mulled wine
 6 0 0 0 7 1.1 0 1.1 0.5 | 232 | - | u14553 Beverages, Wine, non-alcoholic : nonalcoholic wine
-152 0 0 0 9 11.7 0 1.1 0.2 | 236 | - | ~u14536 Alcoholic beverage, wine, dessert, dry : dry vermouth
+109 0 0 0 11 3 0 3 0.1 | 236 | - | k17-239 Vermouth, dry : dry vermouth
 40 0 0 0 12 4.1 0 4.1 0.4 | 237 | - | c5000 Beer, dark : stout
 29 0 0 0 4 1.6 0 0.1 0.2 | 236 | - | u14006 Alcoholic beverage, beer, light : light beer
 37 0.1 0 0 13 8.1 0 8.1 0.2 | 237 | - | u14305 Malt beverage, includes non-alcoholic beer : nonalcoholic beer
@@ -1666,23 +1706,26 @@
 336 0.3 0.1 0 8 46.8 0 38.3 0.1 | 278 | - | ~u14414 Alcoholic beverage, liqueur, coffee, 53 proof : chartreuse, cherry liqueur, raspberry liqueur, limoncello, melon liqueur, peach schnapps, creme de cacao, hazelnut liqueur
 225 0.2 0.1 0 8 25.4 0 17.4 0.1 | 240 | - | ~c1003 Liqueur : campari, sloe gin, ginger liqueur, pimm's, jagermeister
 231 0 0 0 1 0 0 0 0 | 222 | - | u14037 Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof / c1001 Fruit brandy or eau-de-vie : kirsch, grappa
-231 0 0 0 1 0 0 0 0 | 222 | - | ~u14050 Alcoholic beverage, distilled, rum, 80 proof : cachaca, southern comfort, coconut rum
-295 0 0 0 1 0 0 0 0 | 222 | - | ~u14533 Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 100 proof : everclear, absinthe
+231 0 0 0 1 0 0 0 0 | 222 | - | ~u14050 Alcoholic beverage, distilled, rum, 80 proof : southern comfort, coconut rum
+214 0 0 0 1 0 0 0 0 | 222 | - | gP740000 Sugar cane spirit (cachaca) : cachaca
+295 0 0 0 1 0 0 0 0 | 222 | - | ~u14533 Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 100 proof : everclear
+274 0 0 0 0 2.9 0 0 0 | 222 | - | c1000 Pastis (anise-flavoured spirit) : absinthe
 245 0 0 0 0 41 0 40.9 0 | 278 | - | c1021 Blackcurrant liqueur : creme de cassis
 371 0.3 0 0 5 41.6 0 41.6 0 | 269 | - | u14034 Alcoholic beverage, creme de menthe, 72 proof : peppermint schnapps
-220 10.5 6.5 148 135 20.1 0 20.1 11.4 | 250 | - | ~u1057 Eggnog x 2.5 : advocaat
+294 7 2.5 148 53 27.1 0 27.1 4 | 250 | - | gP546000 Egg liqueur : advocaat
 48 0 0 0 12 12.3 0 0 0 | 248 | - | u14150 Beverages, carbonated, orange : orange soda
 43 0 0 0 39 10.2 0 10.2 0.5 | 248 | - | u14154 Beverages, Energy drink, RED BULL / c18352 Energy drink, with sugar(s) : energy drink
 7 0 0 0 2 1.4 0 1.4 0.2 | 240 | - | c18025 Kombucha, prepacked : kombucha
 7 0 0 0 2 1.4 0 1.4 0.2 | 240 | - | ~c18025 Kombucha, prepacked : kvass
 52 0 0 0 3 13.8 0 13.3 0 | 247 | - | u14303 Limeade, frozen concentrate, prepared with water : limeade
-100 0 0 0 12 27.5 0 25.8 0 | 260 | - | ~u14095 Beverages, MINUTE MAID, Lemonada, Limeade x 2 : margarita mix
+87 0.1 0 0 102 21.4 0 21.4 0.1 | 260 | - | s92512110 Margarita mix, nonalcoholic : margarita mix
 47 0 0 0 38 11.9 0.2 11.3 0 | 247 | - | u14267 Beverages, Fruit punch drink, with added nutrients, canned : fruit punch
 71 0 0 0 4 17.4 1 16.4 0.6 | 256 | - | u9294 Prune juice, canned / c2018 Prune juice : prune juice
-16 0.2 0 0 80 3 1.6 1.3 0.7 | 240 | - | ~u11143 Celery, raw : celery juice
+17 0.2 0 0 97 3.3 1.6 1.3 0.5 | 240 | - | s75132100 Celery juice : celery juice
 40 0.2 0 0 1 10.1 1.7 7 0.5 | 240 | - | ~u9050 Blueberries, raw x 0.7 : raspberry juice
-53 0.1 0 0 2 12.9 0.2 10 0.4 | 250 | - | ~u9273 Pineapple juice, canned or bottled, unsweetened, without added ascorbic acid : tropical juice, lychee juice
-58 0 0 0 0 15 0 15 0 | 250 | - | ~u19335 Sugars, granulated x 0.15 : sugarcane juice
+53 0.1 0 0 2 12.9 0.2 10 0.4 | 250 | - | ~u9273 Pineapple juice, canned or bottled, unsweetened, without added ascorbic acid : lychee juice
+42 0 0 0 2 11.1 0.8 10.3 0.4 | 250 | - | k17-746 Fruit juice, mixed : tropical juice
+74 0 0 0 43 20.2 0 20.2 0 | 250 | - | s92612010 Sugar cane beverage : sugarcane juice
 2 0 0 0 8 0.3 0 0 0.1 | 237 | - | u14416 Beverages, carbonated, low calorie, cola or pepper-type, with aspartame, contains caffeine : diet cola
 60 0.1 0 0 5 14.8 0.2 14.2 0.4 | 253 | - | u9135 Grape juice, canned or bottled, unsweetened, without added ascorbic acid : white grape juice
 54 0.1 0 0 2 13.5 0 11.9 0 | 253 | - | u14242 Cranberry juice cocktail, bottled : white cranberry juice
@@ -1697,13 +1740,13 @@
 178 8.7 1.4 0 428 24.8 2.3 0.3 1.9 | 130 | 9 | u11398 Potato puffs, frozen, unprepared : tater tots
 166 7.5 1.8 0 380 22.2 2.4 0.3 2.6 | 120 | - | u31029 Potatoes, french fried, wedge cut, frozen, unprepared : frozen french fries
 82 0.6 0.2 0 22 17.7 1.4 0 2.1 | 210 | 55 | u11390 Potatoes, hash brown, frozen, plain, unprepared : hash browns
-45 0.5 0 0 1 10.7 4.2 5.6 0.9 | 140 | 4 | mix 25% u9318 Strawberries, frozen, unsweetened + 25% u9054 Blueberries, frozen, unsweetened + 25% u9302 Raspberries, raw + 25% u9042 Blackberries, raw : frozen berries
+52 0.3 0 0 1 12.5 4.1 6.6 0.8 | 140 | 4 | s63200110 Berries, frozen : frozen berries
 72 0.5 0.1 0 47 13.5 4 2.2 3.3 | 130 | - | u11583 Vegetables, mixed, frozen, unprepared / c20101 Mixed vegetables, frozen, raw : mixed vegetables
 207 11 6.8 44 80 23.6 0.7 21.2 3.5 | 132 | - | u19095 Ice creams, vanilla : ice cream
 224 13.1 11.3 2 72 23.6 0 23.6 3 | 75 | - | u42135 Whipped topping, frozen, low fat : whipped topping
 144 2 1.2 1 46 30.4 1.3 24.3 1.1 | 190 | - | u19097 Sherbet, orange : sorbet
 196 0.7 0 0 7 49.9 0.3 44.5 0.2 | 290 | - | u14292 Lemonade, frozen concentrate, white / u14542 Lemonade, frozen concentrate, pink : frozen lemonade concentrate
-496 25.1 4.4 0 829 56.7 3.4 7 12.4 | - | 10 | ~u18215 Crackers, cheese, sandwich-type with peanut butter filling : ice cream cones
+402 3.8 0.6 0 298 84.1 1.7 25.7 7.9 | - | 10 | u18272 Ice cream cones, sugar, rolled-type : ice cream cones
 237 8.6 2.3 21 129 37.1 0 18.6 4.3 | - | 63 | u1238 Ice cream sandwich : ice cream sandwiches
 103 1.8 0.7 14 116 17.8 1.2 3.6 4.6 | - | 70 | c25419 Spring roll : frozen egg rolls
 307 7.2 3.6 42 406 47 1.9 0.9 13.5 | - | 20 | ~u22901 Tortellini, pasta with cheese filling, fresh-refrigerated, as purchased : frozen potstickers
@@ -1722,6 +1765,243 @@
 462 29.4 5.5 0 229 44.9 0 0 13.8 | 150 | - | u19059 Snacks, trail mix, regular : trail mix
 471 19.8 2.4 0 294 64.4 5.3 28.6 10.1 | - | 25 | u19015 Snacks, granola bars, hard, plain : granola bars
 371 3 0.7 0 317 85.8 0 49.2 0.1 | - | 21 | u19014 Snacks, fruit leather, rolls / u19013 Snacks, fruit leather, pieces : fruit snacks
+
+## Added in 1.8.0
+23 0.6 0 0 4 2.6 1.6 0.3 3.1 | 24 | 0.5 | ~u2044 Basil, fresh : holy basil
+23 0.6 0 0 4 2.6 1.6 0.3 3.1 | 24 | 0.5 | ~u2044 Basil, fresh : lemon basil
+23 0.6 0 0 4 2.6 1.6 0.3 3.1 | 24 | 0.5 | ~u2044 Basil, fresh : cinnamon basil
+44 0.7 0.2 0 30 8.4 6.8 0 3.3 | 26 | 0.5 | ~u2065 Spearmint, fresh : hyssop
+16 0.2 0 0 80 3 1.6 1.3 0.7 | 60 | - | ~u11143 Celery, raw : angelica
+48 0.6 0.2 0 5 8.8 2.5 0.6 3.3 | 20 | - | ~c11002 Chervil, raw : sweet cicely
+32 0.7 0 0 14 5.5 1.1 4.4 2.6 | 30 | - | ~u11203 Cress, garden, raw : salad burnet
+44 0.7 0.2 0 30 8.4 6.8 0 3.3 | 26 | - | ~u2065 Spearmint, fresh : sweet woodruff
+23 0.5 0 0 46 3.7 2.8 0.9 2.1 | 16 | 0.5 | ~u11165 Coriander (cilantro) leaves, raw : rice paddy herb
+61 0.1 0 0 7 8.6 0 0 6.4 | 20 | 6 | ~k13-807 Betel leaves, fresh : hoja santa
+23 0.5 0 0 46 3.7 2.8 0.9 2.1 | 16 | - | ~u11165 Coriander (cilantro) leaves, raw : papalo
+44 0.7 0.2 0 30 8.4 6.8 0 3.3 | 26 | - | ~u2065 Spearmint, fresh : huacatay
+12 0.1 0 0 3 2.9 2.3 0 0.9 | 20 | - | j06278 Mitsuba (Japanese parsley), raw : mitsuba
+11 0.1 0 0 1 2.6 2.1 0 0.9 | 80 | 15 | j06280 Myoga ginger buds, raw : myoga
+43 0.3 0 0 10 8.7 7.8 0 5.2 | 30 | - | j06301 Mugwort leaves, raw : mugwort
+26 0.2 0 0 12 5.1 2.2 2.9 1.9 | 30 | - | gG492100 Wild garlic (ramsons), raw : wild garlic
+43 0.8 0.1 0 43 7.3 4 0 4.2 | 30 | - | u11244 Lambsquarters, raw : lamb's quarters
+32 0.7 0 0 14 5.5 1.1 4.4 2.6 | 30 | - | ~u11203 Cress, garden, raw : chickweed
+20 0.4 0 0 45 3.4 0 0 2 | 40 | - | ~u11427 Purslane, raw : sea purslane
+5 0.3 0 0 380 1.2 0.8 0 0.5 | 40 | - | j06402 Ice plant, raw : ice plant
+61 0.1 0 0 7 8.6 0 0 6.4 | 20 | 3 | k13-807 Betel leaves, fresh : betel leaves
+30 0.1 0 0 60 6.7 5.6 0 3.3 | 30 | - | j06005 Ashitaba, raw : ashitaba
+17 0.1 0 0 19 3.3 2.5 0 2 | 40 | - | j06117 Water celery (seri), raw : water celery
+35 0.2 0 0 76 4.8 0 0 4.6 | 30 | - | k13-243 Fenugreek leaves, raw : fenugreek leaves
+45 0.7 0.2 0 76 9.2 3.5 0.7 2.7 | 30 | - | ~u11207 Dandelion greens, raw : gotu kola
+23 0.4 0.1 0 79 3.6 2.2 0.4 2.9 | 30 | - | ~u11457 Spinach, raw : saltbush
+18 0.3 0 0 11 3.6 1.7 0 0.8 | 80 | 200 | ~u11145 Celtuce, raw : banana blossom
+15 0.1 0 0 5 3.3 0 0 1 | 20 | 5 | ~u11416 Pumpkin flowers, raw : elderflower
+25 0 0 0 2 6.5 3.4 0 1.4 | 20 | 2 | j06058 Chrysanthemum petals, raw : chrysanthemum flowers
+258 0.6 0 0 15 65 9.8 0 8.6 | 30 | 0.5 | ~u11237 Kanpyo, (dried gourd strips) : lily buds
+0 0 0 0 0 0 0 0 0 | 20 | 5 | ~u2004 Spices, bay leaf x 0 : fig leaves
+313 8.4 2.3 0 23 75 26.3 0 7.6 | 10 | 0.5 | ~u2004 Spices, bay leaf : avocado leaves
+23 0.5 0 0 46 3.7 2.8 0.9 2.1 | 60 | 3 | ~u11165 Coriander (cilantro) leaves, raw : cilantro root
+33 2.7 1 0 4 4 3.6 0.4 0.1 | 150 | 15 | a005198 Lime, native, fruit : finger limes
+14 0.2 0 0 130 2.5 1.5 0.3 1.5 | 56 | - | u11276 New Zealand spinach, raw : new zealand spinach
+13 0.2 0 0 15 2.4 1.9 0 1.5 | 50 | - | j06086 Komatsuna, raw : komatsuna
+12 0.2 0 0 29 2.2 1.9 0 1.3 | 40 | - | j06126 Tatsoi, raw : tatsoi
+16 0.4 0 0 27 3.5 2.5 0 1.1 | 60 | 20 | j06075 Chinese celery, raw : chinese celery
+21 0.3 0 0 25 4.1 0 0 0.5 | 100 | - | k13-255 Gourd, snake, raw : snake gourd
+21 0.2 0 0 35 3.5 0 2.8 1.4 | 100 | - | k13-256 Gourd, tinda, raw : ivy gourd
+14 0 0 0 4 2 0 0.8 1.6 | 100 | - | k13-277 Marrow, parwal, raw : pointed gourd
+37 0.2 0 0 42 8.5 3.2 0 2.1 | 100 | 11 | u11620 Drumstick pods, raw : moringa pods
+64 1.4 0 0 9 8.3 2 0 9.4 | 21 | - | u11222 Drumstick leaves, raw : moringa leaves
+42 0.7 0.2 0 3 6.7 3.7 3 5 | 28 | - | u11520 Taro leaves, raw : taro leaves
+42 0.5 0.1 0 6 8.8 5.3 0 2.5 | 35 | - | u11505 Sweet potato leaves, raw : sweet potato leaves
+19 0.4 0.2 0 11 2.3 0 0 3.1 | 39 | - | u11418 Pumpkin leaves, raw : pumpkin leaves
+42 0.5 0.1 0 6 8.8 5.3 0 2.5 | 35 | - | ~u11505 Sweet potato leaves, raw : cassava leaves
+34 0.2 0 0 8 5.8 0 0 4.7 | 28 | - | u11231 Jute, potherb, raw : jute leaves
+49 0.9 0.2 0 4 4.3 0 0 7 | 44 | 16 | u11595 Winged beans, immature seeds, raw : winged beans
+46 0.2 0.1 0 2 9.2 3.3 4.1 2.1 | 80 | - | u11224 Hyacinth-beans, immature seeds, raw : hyacinth beans
+23 0.1 0 0 1 3 0 2.9 2.6 | 100 | - | k13-080 Beans, cluster, raw : cluster beans
+73 0 0 0 4 17.4 1.6 9.6 2 | 150 | 5 | ~u11226 Jerusalem-artichokes, raw : crosnes
+77 0.1 0 0 6 17.5 2.1 0.8 2 | 150 | 30 | ~u11352 Potatoes, flesh and skin, raw : oca
+52 0.3 0 0 0 12.4 1.1 0 0.6 | 130 | 200 | j02054 Yacon, raw : yacon
+119 0.1 0 0 1 28.3 5.4 0 3.8 | 120 | 60 | j06296 Lily bulb, raw : lily bulb
+128 0.1 0 0 3 26.6 2.4 0 6.3 | 130 | 25 | j06078 Arrowhead tubers, raw : arrowhead
+19 0.1 0 0 0 4 3.6 0 2.4 | 100 | - | j06324 Bracken fern, raw : bracken fern
+27 0.1 0 0 2 6.6 3.8 0 1.7 | 100 | - | j06120 Royal fern shoots, raw : royal fern
+11 0 0 0 35 3 1.3 0 0.3 | 94 | - | j06256 Butterbur stalks, raw : butterbur
+19 0.1 0 0 0 4.3 1.4 0 0.8 | 100 | - | j06012 Udo stalks, raw : udo
+19 0.4 0.2 0 11 2.3 0 0 3.1 | 39 | - | ~u11418 Pumpkin leaves, raw : chayote shoots
+18 0.1 0 0 0 3.3 2 0 2.1 | 48 | - | j06210 Yellow chives, raw : yellow chives
+83 0.2 0 0 2 29.3 20.7 0 1.4 | 130 | 8 | j06305 Rakkyo bulbs, raw : rakkyo
+151 15.2 4 0 240 0.8 0 0.8 2.9 | 200 | - | k13-145 Ackee, canned, drained : ackee
+32 0.3 0.1 0 7 7.7 1.1 0 0.4 | 98 | 5 | u9001 Acerola, (west indian cherry), raw : acerola
+44 0.6 0 0 1 10.2 4.3 0 0.9 | 150 | 30 | ~u9107 Gooseberries, raw : amla
+17 0.1 0 0 2 3.1 0 3.1 1.1 | 150 | - | k14-043 Babaco, flesh only : babaco
+124 0.5 0.2 0 7 32.1 5.4 20.1 1.4 | 175 | - | u9314 Sapote, mamey, raw : mamey sapote
+75 0.7 0.2 0 7 17.7 3 12.9 1.6 | 160 | 235 | u9062 Cherimoya, raw : cherimoya
+94 0.3 0 0 9 23.6 4.4 0 2.1 | 250 | 155 | u9321 Sugar-apples, (sweetsop), raw : sugar apple
+41 0.9 0 0 2 8 2.6 0 1.5 | 233 | 200 | j07055 Kiwano, raw : kiwano
+35 0.1 0 0 2 7.9 0.3 0 0.8 | 244 | 5 | j07075 Shikuwasa (flat lemon) juice, raw : calamansi
+29 0.1 0 0 1 6.6 0.1 0 0.5 | 244 | 10 | j07079 Sudachi juice, raw : sudachi
+33 0 0 0 2 9 3.4 5.6 1.3 | 112 | - | k14-268 Whitecurrants, raw : white currants
+63 0.4 0 0 2 15.4 5.3 8 1.4 | 140 | - | ~u9083 Currants, european black, raw : aronia berries
+111 0.6 0 0 24 22.3 6.1 16.2 3.6 | 130 | 2 | gF402100 Rose hip, raw : rose hips
+45 0.2 0 0 4 11.3 2.1 8.6 0.5 | 150 | 20 | gF150100 Medlar, raw : medlars
+52 0.2 0 0 1 11.3 3.5 7.8 0.8 | 150 | 2 | gF403100 Sloe, raw : sloes
+73 1.2 0.1 0 1 18.7 6 4.1 1.3 | 140 | - | gF404100 Sweet rowan berry, raw : rowan berries
+61 0 0 0 1 15.7 2.2 10.8 0.8 | 165 | 35 | gF225100 Greengage, raw : greengages
+74 0.2 0 0 0 18.5 1.7 14.2 0.7 | 165 | 12 | gF224100 Mirabelle plum, raw : mirabelle plums
+36 0.3 0 0 3 8.1 4.7 3.4 1.1 | 144 | 5 | gF306100 Loganberry, raw : loganberries
+57 0.3 0 0 1 14.5 2.4 10 0.7 | 150 | - | ~u9050 Blueberries, raw : serviceberries
+26 0.2 0 0 1 6.4 1.9 4.5 0.7 | 150 | 60 | a009534 Wax jambu, raw : wax apple
+48 0.1 0 0 2 11.1 2.2 8.8 1 | 200 | 60 | gF522100 Lulo (naranjilla), raw : lulo
+51 0 0 0 116 12.3 4.2 8.1 2.5 | 150 | - | a007571 Quandong, fruit, flesh : quandong
+274 1.7 0 0 4 71.3 14 0 1.5 | 150 | 40 | j07051 Persimmon, dried : dried persimmons
+286 0.4 0 0 48 74 5.4 60 4.9 | 120 | - | u9173 Longans, dried : dried longan
+281 0.5 0 0 5 72.5 6 0 4.7 | 120 | - | ~u9147 Jujube, Chinese, fresh, dried : dried mulberries
+323 3.4 0.3 0 9 68.1 17.2 50.4 7.1 | 120 | - | gF301400 Strawberry, dried : dried strawberries
+302 2.1 0.1 0 3 69.1 32.9 36.2 7 | 30 | - | gF302400 Raspberry, dried : freeze-dried raspberries
+231 1.1 0.1 0 3 63.5 11.1 40.1 1.2 | 180 | 18 | gF130400 Pear, dried : dried pears
+289 0.6 0.2 0 87 72.2 12 60.2 4.4 | 140 | - | gF517400 Papaya, dried : dried papaya
+583 47.7 12 0 99 9.9 1.5 0 28.5 | 140 | - | k14-826 Melon seeds : egusi
+203 1.9 0.5 0 2250 47.3 33.5 0.2 15.7 | 15 | - | c20985 Sea lettuce (Ulva sp.), dried or dehydrated : sea lettuce
+249 5.2 0 0 3200 41 35.2 0 29.4 | 15 | - | j09002 Aonori, dried : aonori
+7 0.2 0 0 240 2 2 0 0.3 | 150 | - | j09037 Mozuku, desalted : mozuku
+6 0.1 0 0 330 1.2 0.8 0 0.5 | 100 | - | j09012 Sea grapes, raw : sea grapes
+14 0.6 0 0 170 3.4 3.4 0 0.9 | 100 | - | j09047 Mekabu, raw : mekabu
+420 11.4 1.8 0 115 30.9 0 0 48.5 | 112 | - | c20997 Chlorella, dried or dehydrated : chlorella
+18 0.6 0 0 4 2.6 1.8 0 1.9 | 33 | - | j06354 Broccoli sprouts, raw : broccoli sprouts
+21 0.2 0 1 3 5.4 3.4 0 1.8 | 100 | - | j08020 Nameko mushrooms, raw : nameko mushrooms
+32 0.6 0 0 2 8.2 4.7 0 2 | 80 | 40 | j08034 Matsutake mushrooms, raw : matsutake mushrooms
+170 0.7 0 0 28 74.5 68.7 0 4.9 | 12 | 5 | j08008 White fungus, dried : white fungus
+245 1.4 0 0 532 33.6 0 0 32.2 | 20 | - | ~k13-243 Fenugreek leaves, raw x 7 : dried fenugreek leaves
+251 3.3 1.4 0 20 64 25.3 0.6 10.4 | 110 | - | ~u2030 Spices, pepper, black : cubeb pepper
+282 12.9 2.1 0 68 54 34.9 10.3 14.1 | 100 | - | ~u2028 Spices, paprika : urfa biber
+251 3.3 1.4 0 20 64 25.3 0.6 10.4 | 100 | - | ~u2030 Spices, pepper, black : mountain pepper
+313 8.4 2.3 0 23 75 26.3 0 7.6 | 30 | - | ~u2004 Spices, bay leaf : lemon myrtle
+283 6.1 0.8 0 102 64.7 54.2 0 20.3 | 110 | - | a009533 Wattle seed (acacia), ground : wattleseed
+302 0.4 0.1 0 134 74.7 16.5 43.9 12.9 | 100 | - | ~u11548 Tomato powder : bush tomato
+525 36.3 25.9 0 16 49.3 20.8 3 5.8 | 110 | 1.5 | ~u2025 Spices, nutmeg, ground : tonka beans
+313 8.4 2.3 0 23 75 26.3 0 7.6 | 100 | - | ~u2004 Spices, bay leaf : vanilla powder
+340 0.7 0.1 0 10 87.5 37.1 0 5.2 | 60 | 2 | ~u9216 Orange peel, raw x 3.5 : dried orange peel
+384 4.4 0 0 30 69.7 0 0 16.5 | 100 | - | j17080 Wasabi powder with mustard : wasabi powder
+384 4.4 0 0 30 69.7 0 0 16.5 | 100 | - | ~j17080 Wasabi powder with mustard : horseradish powder
+420 27.8 15.4 86 1804 13.9 0 0.1 28.4 | 100 | - | ~u1032 Cheese, parmesan, grated : cheese powder
+392 25.3 2.2 0 160 41.4 11.8 0.7 18.1 | 100 | - | ~u2007 Spices, celery seed : lovage seeds
+325 14 1.6 0 52 55.8 53.2 2.8 14.3 | 100 | - | ~u2015 Spices, curry powder : hawaij
+480 40.8 5.7 0 5823 21.9 11.9 0 14.4 | 130 | - | mix 85% u12024 Seeds, sesame seeds, whole, roasted and toasted + 15% u2047 Salt, table : gomasio
+327 3.2 0 190 480 0.4 0 0 75.7 | 60 | - | ~j10092 Bonito flakes, dried : bonito powder
+223 0.3 0 23 16000 31.1 0 0 24.2 | 150 | - | j17028 Dashi granules : dashi powder
+267 13.9 3.4 13 23875 18 0 17.4 16.7 | 150 | - | ~u6080 Soup, chicken broth or bouillon, dry : mushroom bouillon
+335 4.2 2.6 0 27 71.6 14.1 3.4 9 | 90 | - | ~u2021 Spices, ginger, ground : sand ginger
+101 4.8 0.2 0 5 15 4.4 0 5.3 | 80 | 3 | ~u2002 Spices, anise seed x 0.3 : dang gui
+308 1.1 0.1 0 5 82.8 5.3 72.6 0.2 | 100 | - | ~u9079 Cranberries, dried, sweetened : barberries
+26 0.4 0.2 0 2 6.9 4.2 0.4 0.9 | 20 | - | ~u2027 Spices, oregano, dried x 0.1 : calendula petals
+310 5.8 1.6 0 148 65.4 3.9 0 11.4 | 20 | - | ~u2037 Spices, saffron : safflower petals
+331 15.2 7.4 0 50 64.1 42.6 0 4.9 | 50 | - | ~u2036 Spices, rosemary, dried : dried lemongrass
+313 8.4 2.3 0 23 75 26.3 0 7.6 | 50 | - | ~u2004 Spices, bay leaf : lime leaf powder
+250 0.5 0.2 0 10 79.7 44.5 0 3.7 | 100 | - | ~n7820 Baobab powder : moringa powder
+250 0.5 0.2 0 10 79.7 44.5 0 3.7 | 100 | - | n7820 Baobab powder : baobab powder
+343 1.6 0.4 0 30 61.5 16.3 6.6 22.9 | 196 | - | u16078 Mothbeans, mature seeds, raw / u16080 Mung beans, mature seeds, raw : moth beans
+343 1.6 0.4 0 30 61.5 16.3 6.6 22.9 | 196 | - | ~u16078 Mothbeans, mature seeds, raw / u16080 Mung beans, mature seeds, raw : horse gram
+97 0.8 0.1 0 160 17.6 5 0.9 6.9 | 180 | - | k13-562 Peas, marrowfat, canned, re-heated, drained : marrowfat peas
+76 1.7 0.2 0 9 12.2 0 0 3.5 | 122 | - | u16130 Okara : okara
+485 32.1 4.7 0 12 7.2 3 3 50.4 | 60 | 30 | j04060 Yuba, dried : yuba
+270 20.2 2.9 0 16 8.9 3.9 2.7 18.8 | 70 | 20 | u16129 Tofu, fried : fried tofu
+477 30.3 4.4 0 6 10 7.2 0 52.5 | 60 | 16 | u16128 Tofu, dried-frozen (koyadofu) : koya-dofu
+5 0 0 0 10 2.3 2.2 0 0.1 | 150 | 250 | j02003 Konnyaku block : konjac
+258 0.6 0 0 15 65 9.8 0 8.6 | 54 | - | u11237 Kanpyo, (dried gourd strips) : kanpyo
+280 0.8 0 0 210 69.7 21.3 0 9.7 | 50 | - | j06136 Daikon strips, dried : dried daikon
+43 0.3 0 0 1300 10.8 2.3 0 0.6 | 150 | - | j06138 Takuan (pickled daikon) : pickled daikon
+20 0.1 0 0 5400 4.6 4.6 0 2.5 | 130 | - | j06088 Zha cai, pickled : preserved mustard greens
+80 0 0 0 2 20.2 0.5 0 0 | 230 | - | j07170 Nata de coco : nata de coco
+159 11.8 1.7 0 203 12.1 3.6 2.4 4.2 | 240 | - | n7713 Dip, eggplant (Baba ganoush) : baba ganoush
+249 7.7 1.1 0 2900 38.1 3.1 0 8.5 | 290 | - | j17106 Sweet bean sauce (tianmianjiang) : sweet bean sauce
+37 0.8 0 0 9900 9.3 6.2 0 1.3 | 240 | - | j17115 Yuzu kosho : yuzu kosho
+260 1.7 0 0 3 59.2 1.4 0 5.8 | 250 | - | ~j01116 Rice koji : shio koji
+215 1.5 0 0 5 23.8 5.2 0 14.9 | 230 | - | j17053 Sake lees : sake lees
+250 21.6 3.4 19 653 14.8 0 10 0.7 | 240 | - | ~u4018 Salad dressing, mayonnaise type, regular, with salt : pink sauce
+669 63.9 5.3 0 0 9.7 5.4 3.9 16.4 | 250 | - | gH130800 Hazelnut butter : hazelnut butter
+559 49 8.7 0 7 10.7 6 1.4 30.2 | 256 | - | ~u12014 Seeds, pumpkin and squash seed kernels, dried : pumpkin seed butter
+884 100 7.4 0 0 0 0 0 0 | 218 | - | ~u4582 Oil, canola : camelina oil
+377 1.7 0 0 3 81.3 2.2 0 7.2 | 190 | - | f100353 Fonio, grain, dry, raw : fonio
+336 2.1 0.4 0 5 72.1 10.7 6.8 13.1 | 192 | - | u20069 Triticale / u20140 Spelt, uncooked : triticale
+337 2.1 0.2 0 5 70.6 11.1 7.8 14.5 | 186 | - | u20138 Wheat, KAMUT khorasan, uncooked : kamut
+346 3.8 0 0 0 68.7 8.9 0 15.1 | 180 | - | f100351 Einkorn, grain, dry, raw : einkorn
+353 1.3 0 0 1 72.2 0.6 0 13.3 | 190 | - | j01138 Job's tears, polished : job's tears
+346 4.4 0 0 1 69.7 3.3 0 11.2 | 190 | - | j01002 Foxtail millet, polished : foxtail millet
+382 4.2 0.5 0 4 75.1 3.5 1.7 10.8 | 119 | - | ~u20647 Millet flour : finger millet flour
+223 0.6 0 0 0 50.8 0.5 0 4 | 200 | 50 | j01117 Mochi : mochi
+260 1.7 0 0 3 59.2 1.4 0 5.8 | 130 | - | j01116 Rice koji : rice koji
+547 35.3 5 1 22 34.4 0 0 22.7 | 20 | 4 | j01177 Fried wheat gluten (fu) : fu
+357 1.3 0.1 0 2 76.7 8 0.9 9.8 | 120 | - | ~u20065 Rye flour, light : green banana flour
+451 25.7 3.2 0 1 28.5 18.1 7.6 36.7 | 85 | - | j04029 Kinako (roasted soybean flour) / u16116 Soy flour, full-fat, roasted : kinako
+340 0.2 0 0 1 82 0 0 0.1 | 128 | - | j02033 Sweet potato starch : sweet potato starch
+343 0.9 0 0 2 78.5 0.6 0 6.2 | 130 | - | j01114 Joshinko rice flour : joshinko
+426 23.8 4 0 1 53.9 11.7 15.3 4.3 | 120 | - | ~k14-848 Tigernuts : tiger nut flour
+327 8.8 0.9 0 5 41.7 35.1 6 37.7 | 100 | - | gH731400 Lupin flour : lupin flour
+294 11.1 1.2 0 7 52.1 49.4 2.5 22.3 | 100 | - | a010328 Flour, hemp : hemp flour
+280 1.3 0.1 0 24 51.9 11.4 3.3 20.9 | 120 | - | gH710400 Pea flour : pea flour
+194 3.8 0.6 0 2 58.1 38.5 0.4 14 | 100 | - | ~u20077 Wheat bran, crude x 0.9 : inulin
+304 5.2 1.8 0 8 51.4 9.1 26.8 17.5 | 130 | - | c31111 Pollen, fresh : bee pollen
+0 0 0 0 0 0 0 0 0 | 80 | - | ~u2047 Salt, table x 0 : activated charcoal
+0 0 0 0 0 0 0 0 0 | 240 | - | ~u2047 Salt, table x 0 : lye water
+361 1.8 0.4 0 11 78.3 7.1 0.8 10.3 | 160 | - | ~u20131 Barley malt flour : malted barley
+76 0.1 0 0 60 18.3 0.4 0 1.7 | 245 | - | j16050 Amazake : amazake
+144 0 0 0 0 0 0 0 0 | 236 | - | j16015 Shochu : soju
+317 0 0 0 0 0 0 0 0 | 236 | - | j16021 Baijiu : baijiu
+274 0 0 0 1 0 0 0 0 | 236 | - | gP7A3000 Aquavit : aquavit
+0 0 0 0 2 0 0 0 0 | 240 | - | gN601000 Rooibos tea : rooibos tea
+0 0 0 0 2 0 0 0 0.1 | 240 | - | gN611000 Mate tea : yerba mate
+257 5 0 0 3 59.4 49.3 0 18.4 | 50 | - | j16063 Hojicha leaves : hojicha
+0 0 0 0 1 0.1 0 0 0 | 240 | - | j16042 Oolong tea, brewed : oolong tea
+1 0 0 0 1 0.3 0 0 0 | 240 | - | j16055 Barley tea, brewed : barley tea
+3 0.1 0 0 0 0.7 0 0.6 0.1 | 240 | - | c18347 Birch sap beverage : birch water
+455 38.3 14.4 88 1235 1.9 0 0 24.1 | 230 | - | ~u7019 Chorizo, pork and beef : nduja
+428 37.5 12.5 90 1535 0.8 0 0.5 21.9 | - | - | a007816 Salami, mettwurst : mettwurst
+95 0.9 0.3 65 40 0 0 0 21.4 | - | - | a004787 Kangaroo, loin fillet, raw : kangaroo
+112 1.6 0.4 85 90 0 0 0 22.8 | - | - | u5626 Emu, full rump, raw : emu
+111 1.4 0.5 55 58 0 0 0 22.9 | - | - | u17166 Game meat, elk, raw : elk
+172 8.8 3.5 66 79 0 0 0 21.8 | - | - | u17338 Game meat, elk, ground, raw : ground elk
+102 0.7 0.2 59 65 0 0 0 22.2 | - | - | u17172 Game meat, moose, raw : moose
+122 2.6 0.3 0 49 0 0 0 22.5 | - | - | n3577 Game meat, Indigenous, caribou (reindeer), meat, raw : reindeer
+111 2.7 1 60 60 0 0 0 21.6 | - | - | c14004 Hare, meat, raw : hare
+112 0.9 0.1 40 50 0 0 0 25.9 | - | 300 | u5363 Ruffed Grouse, breast meat, skinless, raw : grouse
+128 4.5 1.2 68 68 0 0 0 22 | - | 900 | c36700 Guinea fowl, meat, raw : guinea fowl
+114 3 1.3 47 52 0 0 0 21.4 | - | - | a002206 Camel, rump, raw : camel
+117 12.5 2.1 0 5 0 0 0 1 | - | 300 | mix 15% n3641 Game meat, Indigenous, caribou (reindeer), bone marrow, raw + 85% bone or shell : beef marrow bones
+148 6.7 1.7 52 72 0 0 0 20.5 | - | - | u15053 Fish, milkfish, raw : milkfish
+85 1.9 0.3 0 86 0 0 0 16.9 | - | - | k16-078 Hoki, raw : hoki
+105 2 0.4 53 158 0 0 0 20.3 | - | - | u15049 Fish, mackerel, king, raw : king mackerel
+94 1 0.3 57 97 0 0 0 21.1 | - | - | a003973 Flathead, fillet, raw : flathead
+104 2.7 0 0 89 0 0 0 19.9 | - | - | c26157 Crevalle jack, raw : trevally
+172 11 2.2 93 200 0 0 0 18.3 | - | 10 | k16-218 Sprats, raw : sprats
+217 12.4 2.8 82 918 0 0 0 24.6 | - | 40 | u15042 Fish, herring, Atlantic, kippered : kippers
+108 2 0 60 90 3.4 0 0 19 | - | - | c26106 Red gurnard, raw : gurnard
+131 0.6 0.2 65 206 7.6 0 0 23.8 | - | - | c10019 Whelk, raw : whelks
+44 0.6 0 38 600 2 0 0 8.1 | - | - | j10280 Razor clams, raw : razor clams
+77 0.4 0 36 330 0.3 0 0 18.3 | - | - | j10317 Geoduck siphon, raw : geoduck
+286 4 0 700 1200 0.1 0 0 64.9 | 30 | - | j10325 Sakura shrimp, dried : sakura shrimp
+22 0.3 0 1 680 0.5 0 0 4.6 | - | - | j10372 Sea cucumber, raw : sea cucumber
+236 14.9 3 161 65 0 0 0 23.6 | - | - | u15026 Fish, eel, mixed species, cooked, dry heat : unagi
+93 0.9 0 15 1000 9.7 0 0 12 | 150 | 20 | j10379 Kamaboko, steamed : fish cakes
+116 1 0.2 77 763 0 0 0 25.2 | - | - | u15035 Fish, haddock, smoked : smoked haddock
+403 32.5 22.6 0 610 0 0 0 26.6 | 108 | 28 | gM301700 Appenzeller cheese : appenzeller
+347 28.8 14.8 0 779 0 0 0 21.5 | - | 28 | gM501700 Butterkaese cheese : butterkase
+322 26.9 19 90 509 0 0 0 20.3 | - | 28 | c12045 Reblochon cheese, from cow's milk : reblochon
+286 24 17 80 702 0 0 0 17.6 | - | 28 | c12038 Époisses cheese, from cow's milk : epoisses
+234 21.5 14.2 0 344 4.5 0.6 3.7 5.6 | 230 | - | gM827800 Fresh cheese with herbs, 60% fat : boursin
+206 20 10.4 0 39 3 0 3 2.8 | 230 | - | gM172700 Schmand, 20% fat : schmand
+353 1.1 0.7 6 1079 74.5 0 74.5 12.9 | 145 | - | u1115 Whey, sweet, dried : whey powder
+40 0.9 0.5 4 190 4.8 0 4.8 3.3 | 245 | - | ~u1088 Milk, buttermilk, fluid, cultured, lowfat : ayran
+180 13.3 3.6 852 138 1.4 0 0.9 13.9 | 243 | 144 | c22070 Goose egg, raw : goose eggs
+188 16.5 4.4 680 780 0 0 0 13.7 | - | 60 | j12020 Century egg : century eggs
+185 13.8 3.7 884 146 1.4 0 0.9 12.8 | - | 70 | ~u1138 Egg, duck, whole, fresh, raw : salted duck eggs
+267 14 9.1 53 399 30.5 2.4 3.2 5.7 | - | 100 | s52220110 Arepa Dominicana : arepas
+218 6.3 2.7 13 172 36.4 2 2.3 4.4 | - | 70 | s71701500 Lefse : lefse
+214 0.8 0.2 0 327 45.6 2 3.7 6.3 | - | 55 | n7910 Crumpets, plain : crumpets
+371 3.2 1.1 4 1745 59.9 18.6 0 25.6 | - | 10 | u42200 Papad : papadums
+472 20 5.7 5 796 66.6 9.4 3 9.3 | - | 13 | k11-823 Oatcakes, plain, retail : oatcakes
+275 1.4 0 0 2 57 2.2 0 9.3 | - | 8 | j01074 Gyoza wrappers : gyoza wrappers
+288 1.6 0 0 440 62.2 4.5 0 8.3 | - | 16 | j01179 Spring roll wrappers : spring roll wrappers
+395 1.4 0.2 0 0 83.7 3 0.3 10 | 60 | - | ~u18217 Crackers, matzo, plain : farfel
 
 ## Kinds
 # "cooked" and "dried" are worked out by nutrition.py, because "8 oz pasta, cooked" is weighed before cooking and

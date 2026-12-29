@@ -1,0 +1,1569 @@
+# The entry that each official table has for a food, for sites that choose another table than Ladle's own choice (tables.py)
+# and for seeing them side by side. The names behind the codes are in reference.txt.gz.
+#
+# food: codes, one for each table that has this food under its own name, raw or as it is sold. A table that only has
+# something like it, or only the cooked food, isn't on the line.
+
+cilantro: u11165 n2067 k13-888 a003192 c11094 s75109550
+parsley: u11297 n2405 k13-844 a006321 c11014 s75119000
+basil: u2044 n212 k13-804 a000396 c11033 s75109400
+mint: u2065 n4725 k13-836 a005700 c11027
+rosemary: u2063 n4723 k13-892 a007716 c11068
+thyme: u2049 n215 k13-893 a010466 c11070
+sage: c11069
+dill: u2045 n213 k13-824 a003509 c11093
+oregano: a010452
+tarragon: k13-857
+marjoram: a010451
+chives: u11156 n2059 k13-887 a002907 c11003 s75109500 j06207
+lemongrass: u11972 n4853
+curry leaves: k13-821
+garlic: u11215 f11215 n2394 k13-244 a004193 c11000 s75111500
+onion: u11282 f100253 n2401 k13-499 a006225 c20034 s75117020 gG484100
+red onion: u11282 f100252 a009800 c20238
+shallot: u11677 n2326 k13-342 a008227 c20097
+green onion: u11291 n5413 k13-351 s75117010
+leek: u11246 n2396 k13-624 a005164 c20039
+ginger: u11216 n2091 k13-890 a004213 c11074
+tomatoes: u11529 f100261 n4880 k13-517 a009193 c20276 s74101000
+cherry tomatoes: u11529 k13-519 a009190
+tomatillos: u11954 n2347
+potatoes: u11352 f100283 n2417 k13-489 a007386 c4023
+russet potatoes: u11353 f100283 n5284
+red potatoes: u11355 f100284 n5286 a007368
+baby potatoes: c4023 s76209040
+sweet potatoes: u11507 f100286 n2240 k13-463 a010942 c4101 s73409000
+carrots: u11124 f11960 n2380 k13-496 a002276 c20009 s73101010
+celery: u11143 f11143 n2386 k13-636 a002390 c20023 s75109000 j06075
+celeriac: u11141 n2049 k13-219 a002384
+bell pepper: u11821 f100278 a010259 c20168
+chili pepper: u11819 n2322 a002901 c20151
+jalapeño: u11979
+serrano pepper: u11977 f100399 n4858
+poblano pepper: f100398
+shishito peppers: j06093
+cucumber: u11205 f11205 n2363 k13-523 a003320 c20019 s75111000
+zucchini: u11477 f100331 n2225 k13-627 a009775 c20020
+yellow squash: u11467 f100332 s75128000
+butternut squash: u11485 f11485 n2451 k13-355
+acorn squash: u11482 f11482 n2448 k13-353
+spaghetti squash: u11492 n2458 k13-357 c20145
+squash: u11643 f11485 n2305 k13-355 a008811 c20138 s73302010
+pumpkin: u11424 n2441 k13-326 a007555 c20166
+eggplant: u11209 f11209 n2088 k13-161 a003761 c20053 s75111200 j06191
+broccoli: u11090 f11090 n2374 k13-502 a001905 c20057 s72201100
+broccoli rabe: u11096 n5410 s72103000
+broccolini: a001909
+cauliflower: u11135 f11135 n2385 k13-512 a002378 c20016 s75107000
+cauliflower rice: u11135
+cabbage: u11109 f11109 n2361 k13-190 a002015 c20069 s75103000
+red cabbage: u11112 n2034 k13-190 a002006 c20014 s75105000
+napa cabbage: u11119 n6304 c20167
+brussels sprouts: u11098 f11098 n2378 k13-177 a001914 c20058 s75102750
+bok choy: u11116 f11116 n2038 a001301
+kale: u11233 f11233 n2295 k13-234 a004781 c20218 s72119190
+spinach: u11457 f11457 n2213 k13-572 a008763 c20059 s72125100 j06298
+swiss chard: u11147 n2052 a008267 c20004 s72104100
+collard greens: u11161 k13-348
+lettuce: u11253 f11251 n2117 k13-520 a005193 c20031 s75113000
+mixed greens: k15-648 a009788 c20272 s75114000
+romaine lettuce: u11251 f11251 n2116 c20171 s72116000
+iceberg lettuce: u11252 n2398 a005192 c20200
+butter lettuce: u11250
+arugula: u11959 f100346 n2352 k13-522 a007712 c20217 s75113080
+watercress: u11591 n2276 a009532 c20022 s72130100
+endive: u11213 n2056 k13-240 a003784 c20163
+radishes: u11429 f100400 n2443 k13-656 a007606 c20045 s75125000 j06128
+beets: u11080 f11080 n2500 k13-164 a001015 c20091 s75102500
+beet greens: u11086 f11086 n2021 s72101100
+turnip: u11564 f11564 n2470 k13-389 a009340 c20064 s75129000
+rutabaga: u11435 n2444 k13-359 a009021 c20201 s75127000
+parsnip: u11298 f11298 n2406 k13-312 a006328 c20181
+fennel: u11957 f11957 n2350 k13-241 a003820 s75109010
+asparagus: u11011 f100347 n1990 k13-157 a000155 c20279 s75100800
+artichoke: u11007 n2364 a000146 c20052 s75100750
+mushrooms: u11260 f11266 n2399 k13-505 a005946 c20056 s75115000 j08016
+cremini mushrooms: u11266
+portobello mushrooms: u11265 n4973
+shiitake mushrooms: u11238 f11238 n6904
+oyster mushrooms: u11987 f11987 n4866 c20114
+dried mushrooms: u11268 n2124 c20211
+enoki mushrooms: u11950 f11950 n2343
+corn: u11167 f100350 n2388 k13-622 a003209 c20108 s75109600
+peas: u11304 n2409 k13-438 a006536 c20072 s75120000
+snow peas: u11300 n2408 a008373 c20173
+snap peas: u11300 k13-143
+green beans: u11052 f11052 n2370 k13-514 a000431 c20061 s75101800
+okra: u11278 n2134 k13-300 a006195 c58100
+bean sprouts: u11043 k13-426 s75101000
+avocado: u9037 f100348 n1512 k14-039 a000162 c13004 s63105010
+lemon: u9150 n1587 k14-128 a005172 c2028 s61113010 j07075
+lemon juice: u9152 n1589 k14-277 a004726 c2028 s61204000
+lime: u9159 n1593 a005199 c13067 s61116010
+lime juice: u9160 n1594 k14-279 a004729 s61207000
+orange: u9200 f9202 n1617 k14-327 a006277 s61119010
+orange juice: u9206 f9209 n1619 k14-329 c2070 s61210000
+clementines: u9433 f100358 n5956 k14-326 a005293 c13024 s61100600
+grapefruit: u9112 n1562 k14-384 a011002 c13179 s61101010
+apples: u9003 f9501 n1696 k14-319 a000099 s63101000
+pears: u9252 f9412 n7125 k14-365 a006606 c13037 s63137010
+bananas: u9040 f100254 n1704 k14-318 a000262 c13005 s63107010
+plantain: u9277 f9277 n1661 k13-323 c53100 s71905000
+strawberries: u9316 f9316 n1749 k14-324 a008952 c13014 s63223020
+blueberries: u9050 n1705 k14-325 a001290 c13028 s63203010
+raspberries: u9302 f9302 n1747 k14-375 a007619 c13015 s63219000
+blackberries: u9042 n1515 k14-388 a001267 c13029 s63201010
+mixed berries: a009881 c13997 s63200100
+cranberries: u9078 n1538 k14-073 c13113 s63207010
+dried cranberries: u9079 s62109100
+cranberry sauce: u9081 n1539 a008000 s63207110
+cherries: u9070 n1531 k14-382 a002522 c13008 s63115010
+grapes: u9132 f100280 n1573 k14-323 a004260 c13395 s63123000
+peaches: u9236 f9236 n1728 k14-299 a006573 c13043 s63135010
+plums: u9279 f100363 n1740 k14-372 a006832 c13583 s63143010
+apricots: u9021 f9021 n1498 k14-025 a000134 c13000 s63103010
+mango: u9176 f100359 n1603 k13-273 a005299 c13025 s63129010
+pineapple: u9266 f9266 n1734 k14-376 a006702 c13002 s63141010
+papaya: u9226 n1628 k14-390 a006528 c13035 s63133010
+kiwi: u9148 f9148 n1585 k14-371 a004815 c13021 s63126500
+watermelon: u9326 n1691 k14-296 a005520 c13036 s63149010
+melon: u9181 f9181 n1721 k14-328 a005520 s63109015
+cantaloupe: u9181 f9181 n1721 s63109010
+pomegranate: u9286 n1667 k14-226 a006842 c13018 s63145010
+rhubarb: u9307 n1748 k14-252 a007628 c13047
+figs: u9089 n1711 k14-091 a003834 c13012 s63119010
+tofu: u16159 n4909 k13-570 a009176 c20904
+tempeh: u16114 n3321 k13-118 c20917
+seitan: c25598
+mustard greens: u11270 n2126 s72122100
+turnip greens: u11568 n2263
+jicama: u11603 n2285 s75111800
+dragon fruit: s63116010 j07111
+passion fruit: u9231 n1630 k14-178 a006333 c13016 s63134010
+lychees: u9164 n1596 k14-142 a005255 s63126510
+guava: u9139 n1578 k14-118 a004286 c13083 s63125010
+persimmons: u9263 n1653 k14-259 a006628 c13066 s63139010
+kohlrabi: u11241 n2109 a004820 c20065 s75112000
+sunchokes: u11226 n2100 c20196
+nopales: u11963 n2356
+sprouts: u11001 n1982 k13-148 a008803 c15029 s75100500 j06128
+daikon: u11430 n2196
+radicchio: u11952 f11952 n2345 s72124100
+escarole: u11213 n2090 c20090
+pickled ginger: u31033 s75503085
+grapefruit juice: u9128 f9123 n1572 k14-275 c2027 s61201010
+pineapple juice: u9273 n1657 k14-286 a006707 c2073 s64124020
+pomegranate juice: u9442 n6661 c2017 s64126000
+carrot juice: u11655 n2312 c2006 s73105010
+yam: u11601 n2283 k13-397 c53672
+chinese yam: j02023
+bottle gourd: u11218 n2092 k13-249
+shiso: j06095
+chervil: c11002
+savory: u2039 n207 c11062
+sorrel: n2290 c20111
+borage: u11613 n2287
+squash blossoms: u11416 n2188
+pickling cucumbers: u11205
+garlic chives: j06207
+garlic scapes: j06224
+ramps: gG492100
+pearl onions: gG484100
+green tomatoes: u11527 n2255 c20119
+instant mashed potatoes: u11378 c4022
+mashed potatoes: u31036 n7695 k13-553 c4047 s71501007
+purple sweet potatoes: a010943
+taro: u11518 n2247 k13-376 a009094 c53200
+cassava: u11134 n2045 k13-208 a002286 c54031
+baby carrots: u11960 f11960 n2353 a002266 s76201040
+pattypan squash: u11475
+kabocha squash: j06048
+chayote: u11149 n2054 a002949 c13128
+hubbard squash: u11489 n2455
+bitter melon: u11024 k13-252 a005513
+winter melon: u11593 j06173
+luffa: u11220
+japanese eggplant: j06191
+chinese broccoli: u11994 n7601 s72203000
+romanesco: c20280
+malabar spinach: u11587 n2273
+water spinach: u11503 a008763 j06298
+amaranth leaves: u11003 n1984 k13-149
+dandelion greens: u11207 n2086 c20038 s72113100
+cress: u11203 n2084 c20199 s72110100
+red leaf lettuce: u11257 f11257 n5412
+green leaf lettuce: u11253
+mache: c20099
+mizuna: j06072
+frisee: c20012
+chicory: u11152 n2057 k13-225 a002884 c20026
+stem lettuce: u11145 n2051
+belgian endive: u11151 c20162
+purslane: u11427 n2194
+nettles: gG261100
+samphire: c20283
+fiddleheads: u11995 n4906
+cardoon: u11122 n2042 c20054
+salsify: u11437 n2199 k13-334 c20197
+burdock root: u11104 n2029
+lotus root: u11254 n2118
+parsley root: gG670100
+fresh horseradish: c11016
+wasabi: u27064 n7660 s75534550
+morel mushrooms: u11240 n6929 c20105
+chanterelle mushrooms: u11239 n6928 c20103
+king oyster mushrooms: f100263
+maitake mushrooms: u11993 f11993 n6219
+shimeji mushrooms: j08016
+porcini mushrooms: c20160
+wood ear mushrooms: u11988
+straw mushrooms: u11989 n4867
+lion's mane mushrooms: f100259
+canned mushrooms: u11264 n2400 c20011
+baby corn: j06181
+creamed corn: u11174 n2232 s75216153
+pea shoots: j06019
+fava beans: u11973 n4854
+cranberry beans: u16021
+wax beans: u11722
+long beans: u11199
+romano beans: c20269
+preserved lemon: a005175
+mandarin oranges: u9219
+kumquats: u9149 n1586 k14-125 a003328 c13549 s61110010
+orange juice concentrate: u9213 n1724
+blood orange juice: c2377
+tangerine juice: u9221 n1624 c2034 s61213220
+yuzu: j07143
+pomelo: u9295 n1674 c13614
+green apples: u9502
+dried apples: u9011 k14-016
+crabapples: u9077 n1537
+asian pears: u9340 n1693 s63137050
+canned pears: u9254 a006593 s63137110
+pear nectar: u9408 c2054 s64215010
+quince: u9296 n1675 a007591 c13010
+guava paste: s91407100
+sour cherries: u9063 c13110
+dried cherries: u9044 n7208 s62106000
+maraschino cherries: u9328 n5392 s63111010
+candied cherries: n4397
+cherry juice: n7821
+gooseberries: u9107 n1560 k14-103 c13020
+red currants: u9084 n1709 c13019
+black currants: u9083 c13007
+boysenberries: u9057 n1521 gF307100
+elderberries: u9088 n1544 c13126
+mulberries: u9190 n1610 a005916 c13071
+huckleberries: n6444
+lingonberries: gF401100
+goji berries: u9110 n7596 c13183
+acai: j07181
+cape gooseberries: u9138 k14-207
+dried blueberries: u9163 s62105000 j07172
+sea buckthorn: gF405100
+cloudberries: u35027
+nectarines: u9191 f9191 n1611 k14-380 a006021 c13149 s63131010
+canned peaches: u9238 k14-188 a006553 s63135110
+dried peaches: u9246 n1640 s62116100
+peach nectar: u9251 c2371 s64205010
+umeboshi: j07022
+dried apricots: u9032 n1507 k14-031 a000130 c13001 s62104100
+apricot nectar: u9403 c2043 s64201010
+canned apricots: u9024 a000122 s63103110
+green mango: k13-273 c13429
+dried mango: u9178 n7597 s62114050
+mango juice: c2370
+mango chutney: k17-343
+canned pineapple: u9354 n5394 k14-212 a006707 c13716 s63141140
+pineapple juice concentrate: u9274 n1658
+dried pineapple: k14-396 s62120100
+candied pineapple: n4405
+honeydew: u9184 f9184 n1605 s63127010
+galia melon: u9183 k14-159
+dried figs: u9094 f9094 n1549 k14-092 a003832 c13013 s62113100
+star fruit: u9060 n1523 k14-059 c13054 s63109700
+prickly pear: u9287 n1668 a007457 c13063
+jackfruit: u9144 n1581 a004594 c13499
+breadfruit: u9059 n1522 c54500
+durian: u9422 n4847 c13529
+soursop: u9315 n1684
+sapodilla: u9313 n1682
+longan: u9172 n1599 c13552
+rambutan: u9301 n4878 k14-243 a007612 c13077
+mangosteen: u9177 n4845
+loquats: u9174 n1601 a005244 c13564
+feijoa: u9334 n1692 a003818 c13061
+tamarillo: a009080
+passion fruit juice: u9233 n1632 k14-285 c2024 s64121000
+guava juice: u9435
+green papaya: k13-311
+mixed fruit: u9099 k14-333 s63311000
+dried mixed fruit: k14-087 a005712 c13996 s62101050
+candied fruit: u9426 n5402 k14-338 c31027
+candied orange peel: n4403 c31021
+candied ginger: n4400
+mung sprouts: u11450
+radish sprouts: j06128
+wakame: k13-341 c20999
+kombu: c20990
+dulse: c20988
+hijiki: j09050
+irish moss: u11444
+aloe vera: u14216
+green plantain: n7824 k13-323
+ripe plantain: u9277 f9277
+banana chips: u19400 n4351 a000257 s62107200
+chicken breast: u5062 f100304 n841 a002594 c36017 s24122171
+chicken thighs: u5096 f100305 n853 a002806
+ground chicken: u5332 f5332 n918
+turkey: u5167 k18-350 a009307 c36301 s24201000
+turkey breast: u5710 n5173 a009307
+ground turkey: u5305 f5665 n815
+deli turkey: u7081 n1172 k19-543
+ground beef: u23572 f23572 n2690 s21500000
+ground meat: u23572 f23572 c36000 s99992230
+corned beef: u13346 n7153 s21416000
+stew meat: u23093
+chuck roast: u23102 f100308
+brisket: u13803
+flank steak: u13970 f100309 n6022 c6212
+skirt steak: u23165
+sirloin steak: u13929 s21102150
+ribeye steak: u23231 f100306 s21101170
+strip steak: u13909 f100377 s21102180
+beef tenderloin: u23583 f100378 n6131 c6116 s21103180
+beef roast: u13879 k18-028 a000798 s21401000
+roast beef: u7043 f7043 a000961 c6210
+veal: u17088 n3507 k18-094 c6590
+pork: u10003 f10219 n1849 k18-514 a007089 c28475 s58102710
+pork chops: u10164 n1786 k18-536 a006910 c28100 s22101010
+pork tenderloin: u10218 f100303 n1931 s22210300
+pork loin: u10020 f100302 a007028
+ground pork: u10219 f10219 n6121
+pork shoulder: u10080 a006929 c28009
+pork belly: u10005 n1758
+pulled pork: u22972 n7093
+pork steak: u10003 s22201100
+pancetta: c28858
+bacon bits: n1979
+turkey bacon: u7254
+ham: u10149 f100422 k19-496 a004299 c28922 s22311000
+prosciutto: a007459 c28844
+ham steak: u10149
+sausage: f7089 n7317 k19-657 a008126 c30051
+chorizo: u7019 k19-516
+spanish chorizo: u7019
+kielbasa: u7059
+pepperoni: u7057 f7057 a007819 s25221250
+salami: u7072 n5684 k19-517 a007815 c30350 s25221500
+hot dogs: u7022 f7022 k19-495 s25210210
+italian sausage: u7036 s25221350
+breakfast sausage: u7907
+turkey sausage: u7955 f7919 n5692
+lamb: u17230 n3639 k18-481 a005017 c21514 s27130010
+ground lamb: u17224
+venison: u17164 n3579 k18-390 a009467 c14006 s23321200
+bison: u17149 s23326100
+goose: u5146 n669 k18-375 c8030
+liver: u5027 n578 k18-409 a002709 c40111
+goat meat: u17168 n3583 a004235 s23150100
+quail: u5157 n680 a007570
+crayfish: u15145 n3102 k16-235 c10030
+chicken gizzards: u5023 n574 k18-393 c40700
+canned chicken: u5277 n5333 s24198570
+breaded chicken: u5327 n6317 s24198671
+chicken skin: u5674 n822 k18-292 a002773
+chicken fat: u4542 n445 c16540
+duck fat: u4574 n447 c16550
+beef tallow: u4001 n414 k17-487 a003627 s81201000
+bacon grease: u4609 n5310
+duck breast: c36206
+foie gras: c8328
+quail eggs: u1140 n90 k12-815 c22050
+ostrich: u5653 n5662 a006283 c36800
+round steak: u13894 a000845 c28102
+tri-tip: u23648
+hanger steak: c6204
+flat iron steak: u23041
+prime rib: u13824
+beef cheeks: c6140
+beef jerky: u19002 n4086 s21602100
+dried beef: u13350 n2707 s21602000
+pastrami: u13355 n2792 s25221215
+bresaola: c28503
+beef tongue: n2668 k18-423 c40202
+tripe: u13341 n2670 c40502 s25170110
+kidneys: n3610 k18-404 c40402
+sweetbreads: k18-421 c40304 s25140110
+heart: n3606 k18-396 c40058
+meatballs: u7972 n7424
+beef suet: u13335 n2665 k17-011
+veal cutlets: u17426 a009370
+ground veal: u17142 n3561 s23220010
+veal stew meat: c6560
+pork cutlets: u10094
+country-style ribs: u10204
+pork fat: n1843 a007035 c16530
+chitterlings: c8500
+pig ears: c28530
+meat substitute: u16147
+canadian bacon: u10130
+guanciale: c28471
+salt pork: u10165 n1874
+country ham: u10141
+serrano ham: c28845
+black forest ham: f100422 n7151
+bayonne ham: c28811
+merguez: c30151
+bologna: u7010 f7007 c30789 s25221210
+lunch meat: u42128 n7151
+spam: u7045 a008740 s25230530
+soppressata: u7071
+black pudding: u7005 k19-113 c8703 s25220210
+boudin: c8801
+knockwurst: u7038 s25221110
+cocktail sausages: c30746 s25221910
+summer sausage: u7078 c30731
+liverwurst: u7041 n1192 c30176 s25230560
+pate: u7055 n1161 k16-451 c8332
+toulouse sausage: c30110
+vegetarian sausage: u16107
+lamb stew meat: u17013
+mutton: a006001 c21003 s27130010
+ground venison: u17343 n5728
+venison steak: c14005
+wild boar: u17158 n3573
+snails: u90560 n5635 c10008
+salmon: u15236 f15236 n3182 k16-356 a007827 c26036 s26137100
+smoked salmon: u15077 n3050 c26695 s26137190
+canned salmon: u15260 k16-420 a007860 s26137180
+tuna: u15121 f15121 n3081 k16-399 a009303 c26068 s26153110
+tuna steaks: u15127 c26064
+cod: u15015 f100328 n3194 k16-372 c26043
+tilapia: u15261 f100326 n5966 k16-154 a009163 c27019
+halibut: u15036 n3200 k16-073 c26009
+haddock: u15033 f15033 n3198 k16-375 c26122
+sea bass: u15091 n3056
+snapper: u15101 f100404 n3066 k16-126 a008359 c26146
+mahi mahi: u15023 f100401 c25991
+catfish: u15234 f15234
+sole: u15028 k16-379 c26135
+trout: u15240 n3186 k16-395 a009271 c27008
+pollock: u15065 f15266 k16-383 c26134
+swordfish: u15110 f100402 n3075 k16-221 c26082
+grouper: u15031 n3009 c26178
+branzino: u15091
+monkfish: u15054 n3201 k16-092 c26018
+anchovies: u15002 f100412 k16-448 a000074
+sardines: u15088 c26065
+canned sardines: u15088 k16-439 c26034 s26139180
+shrimp: u15270 f100327 n3211 k16-387 a006476 c10021
+crab: u15139 f100330 n3096 a003243 c10039 s26305160
+imitation crab: u15138 n3095 k16-415 s27250520
+lobster: u15147 f100411 n3209 a005228 c10010 s26311110
+scallops: u15172 f100408 n3213 a008166 c10003
+squid: u15175 n3125 k16-263 a008828 c10001
+oysters: u15167 n3118 k16-260 a006288 c10011 s26315100
+octopus: u15166 n3117 k16-259 a006150 c10018
+fish roe: u15072 n3045
+bonito flakes: j10092
+hot-smoked salmon: k16-413
+salt cod: u15018
+black cod: u15074 n3047
+fish sticks: u15027 n3006 k16-445 a003897 s26100270
+whiting: u15132 k16-159 a009560 c26095
+perch: u15057 k16-131 c27010
+flounder: u15028 k16-040
+turbot: u15129 n3087 k16-155 c26042
+striped bass: u15004 n2987 c26075
+chilean sea bass: f100405
+barramundi: a000386
+orange roughy: u15073 n3046 k16-199
+walleye: u15064 n3235
+sea bream: u15090 k16-006 a001884 c26170
+red mullet: k16-098 c26085
+john dory: k16-080 c26104
+skate: c26052
+arctic char: n3230 c26171
+bluefish: u15005 n2988
+carp: u15008 n2991 k16-172 c27003
+croaker: u15020 n3000
+lingcod: u15045 n3020 k16-091 c26130
+pompano: u15068 n3041
+amberjack: u15135
+basa: k16-382 a000402 c27018
+shad: u15094 n3059
+smelt: u15099 c26083
+smoked white fish: u15131
+fish balls: k16-279
+mackerel: u15046 n3021 k16-393 a005268 c26051 s26121110
+smoked mackerel: k16-414 c26087
+canned mackerel: u15048 n3023 s26121180
+herring: u15039 n3014 c26011
+pickled herring: u15041 n3016
+smoked trout: c27029
+sturgeon: u15106 c27012
+eel: u15025 n3004 k16-173 a003920
+dried anchovies: j10045
+white anchovies: c26700
+dried shrimp: k16-249 s26319170 j10325
+canned shrimp: u15152 n3224 k16-247 s26319180
+canned crab: u15141 n3098 k16-452 s26305180
+bay scallops: f100409
+canned clams: u15160 s26303180
+cuttlefish: u15163 n3114 k16-254 c10016
+abalone: u15155 n3107 c10041
+sea urchin: j10365
+jellyfish: u43497 n5612
+smoked oysters: u15170
+dried scallops: j10314
+caviar: c26005
+bottarga: j10250
+salmon roe: c26275
+eggs: u1123 f1123 n90 k12-937 a003729 c22000 s31101010
+milk: u1077 f1077 n123 k12-596 a005634 c19000 s11111000 gM114300
+buttermilk: u1088 f1088 n7710 s11115300
+butter: u1001 n118 k17-661 a001971 c16400 s81100500
+ghee: u1003 n7829 k17-640 a004205 s81204000
+margarine: u4610 n7458 k12-500 a005370 c16080 s81102010
+powdered milk: u1212 c19021
+rice milk: u14639 s11360000
+lactose free milk: u1077 a005599 s11114350 gM114300
+chocolate milk: u1102 n69 k12-535 s11511100
+eggnog: u1057 n55 c39400 s11531000
+egg substitute: u1226 s33001050
+heavy cream: u1053 f1053 n138 a003270 c19411 s12130100
+half-and-half: u1049 n150 s12120100
+sour cream: u1056 f1056 n152 a003269 s12310100
+creme fraiche: k12-335 c19410
+whipped cream: u1054 n54 c19420
+yogurt: u1116 f1116 n6961 k12-184 a009694 c19593 s11480010
+greek yogurt: u1287 f1256 n7469 k12-555 c19860 s11411390
+cream cheese: u1017 f1017 a002444 s14301010
+cheddar: u1009 f1009 n7735 k12-346 a002414 c12726 s14104100
+parmesan: u1033 f100272 n40 k12-526 a002479 c12120
+pecorino romano: u1038 c12122
+mozzarella: u1026 f1029 n35 k12-360 a002472 c19590 s14107010
+burrata: c12072
+fresh mozzarella: k12-360
+feta: u1019 f1019 n108 k12-525 a002452 c12061 s14104400
+goat cheese: u1159 n98 a002463 c12812
+ricotta: u1036 f1036 n43 k12-176 a002488 c19585 s14201500
+cottage cheese: u1012 f1012 n25 k12-539 s14200100
+blue cheese: u1004 n18 k12-354 a002405 c12521 s14101010
+gorgonzola: c12524
+halloumi: k12-496 a002466
+paneer: k12-495
+queso fresco: u1228 f100300 s14133000
+gruyere: u1023 n32 k12-164 c12114 s14105200
+swiss cheese: u1040 f1040 s14109010
+monterey jack: u1025 f100296 n34
+havarti: n7757
+oaxaca cheese: f100299
+provolone: u1035 f100298 n42 c12716 s14108400
+american cheese: u1253 f1042 c12111 s14410210
+colby jack: u1011 s14104250
+mexican blend cheese: u1251 s14120010
+gouda: u1022 n109 k12-358 c12736 s14105010
+fontina: u1020 n30 c12121 s14104600
+brie: u1006 a002407 c12020 s14103020
+mascarpone: k12-490 c19584
+cotija: u1267 f100301 s14134000
+cheese curds: n7745
+string cheese: u1028 n7749
+almond milk: u14091 f14091 s11350020
+oat milk: f100277 c18899 s11360200
+soy milk: u16222 f16222 n6330 a008719 s11320100
+skyr: gM710100
+queso blanco: u1229
+whey protein powder: u14066 n7231 a007493
+duck eggs: u1138 n88 k12-920 c22060 s31201000
+powdered egg whites: u1173
+powdered eggs: u1133
+buttermilk powder: u1094
+goat milk: u1106 n6353 k12-328 c19200 s11116000
+sheep milk: u1109 n74 k12-329 c19250
+malted milk powder: u14317 k17-734
+kefir: n6291 c19865 s11115400
+whey: u1114 n79
+non-dairy creamer: u1069 s12210400
+coconut milk beverage: u14171 a009813
+clotted cream: k12-592
+custard: u19168 n6226 k12-573 a003442 c19684 s13210300
+cooking cream: n151 c11214
+vanilla yogurt: u1295
+fruit yogurt: u1294 n7471 s11434000
+frozen yogurt: u42187 n164 c39517 s11460000
+flavored cream cheese: s14301100
+grana padano: c12123
+asiago: c12761
+aged goat cheese: u1156
+quark: c19501
+stilton: k12-367
+danish blue: k12-354
+roquefort: u1039 n46 k12-177 c12500 s14101010
+edam: u1018 n29 k12-355 a002448 c12729 s14105010
+muenster: u1030 n37 c12039 s14107200
+emmental: k12-493 c12115
+jarlsberg: gM309600
+camembert: u1007 n21 k12-345 a002408 c12001 s14103010
+comte: c12110
+raclette: c12749 gM307700
+limburger: u1024 n33 s14106010
+port salut: u1034 n41 k12-492 s14108200
+pont l'eveque: c12042
+chihuahua cheese: u1167 n104
+queso dip: u27052 s14620150
+cheese sauce: u6930 n4734 k17-773
+cheese soup: u6011 n930
+cheese spread: u1048 n7763 k12-540 s14420300
+vegan cheese: c1029
+tete de moine: u1041
+red leicester: u1010
+brunost: u1021
+bread: u18069 f18069 n3700 k11-969 a001463 c7115 s51129010
+pita: u18041 n3708 c7180 s51109100
+naan: u28307 n6606 k11-973 a001647 s51108100
+burger buns: u18350 c7259 s99995135
+hot dog buns: u18350 s51154010
+english muffins: u18258 n3906 k11-541 a005896 c7257 s51186010
+bagels: u18001 n3673 k11-970 a000233 s51180010
+baguette: c7001
+sourdough bread: u18029 n4063
+ciabatta: k11-969
+brioche: a010407 c7746 s51167000
+crusty bread: u18033 k11-985
+rye bread: u18060 n4065 a001450 c7106 s51401010
+whole wheat bread: u18075 f18075 n7193 s99995130
+croissants: u18239 n3882 k11-988 a003305 c7603 s51166000
+dinner rolls: u18347 n3982 k11-986 s51320500
+hoagie rolls: s51157000
+texas toast: u18963 s51121015
+cornbread: u18024 s52202060
+flour tortillas: u18364 f18970 n7919 k11-925 c7815 s52215200
+corn tortillas: u18363 f18363 n4048 a009854 s52215100
+tortilla chips: u19056 n4127 k17-644 c38417 s54401075
+pizza dough: c37001
+croutons: u18242 n3885 c7432 s51185000
+taco shells: u18360 n3994 a009073 s52215300
+wonton wrappers: u18368 n4001
+egg roll wrappers: u18368 n4001
+rice paper: s54319500
+refrigerated biscuits: u18014 n3683 c24689 s52102040
+pizza crust: k11-1016 c23402
+pound cake: u18120 c23082 s53116000
+raisin bread: u18047 n3714 s51129010
+multigrain bread: u28397 n3702 c7255 s51601020
+pumpernickel: u18044 n3711 s51404010
+focaccia: u18973 n7073 c7811 s51108010
+challah: u18027 n3695 s51119010
+potato bread: u18971 n6785 s51127010
+kaiser rolls: u18353 n3988
+gluten-free bread: a001603 c7130 s51808000
+whole wheat pita: u18042 n3709 s51301600
+roti: u28306 n7253 s51300175
+injera: s51807000
+breadsticks: u18080 k11-826 c7525 s51184000
+crostini: c7300 s51187000
+matzo: u18217 n3862 s54307000
+panettone: s51188100
+whole wheat buns: u18348 s51320560
+waffles: u18367 n4000 k11-1130 c23850 s55203000
+pancakes: u28305 s55501000
+doughnuts: u18248 n3893 c23880 s53520000
+muffins: u18274 n3916 a005877 c23951 s52302010
+scones: k11-827 a008174 s52105200
+pretzel buns: u43109
+whole wheat tortillas: u28295 s52215260
+sponge cake: u18133 n3786 c23050 s53118100
+angel food cake: u18086 n3744 s53101100
+chocolate cake: u18096 n3759 k11-740 c23585 s53108200
+brownies: u18151
+gingerbread: c23200
+cheesecake: u18147 n3800 k12-562 c23001
+fruitcake: u18110 n3767
+shortcrust pastry: k11-1017 a006507 c23414
+pasta: u20120 f100419 n4515 k11-726 a006458 c9815
+lasagna noodles: u20120
+gnocchi: c26264
+tortellini: u22901 s58134680
+spaghetti: u20120 f100419 n4515 k11-718
+penne: u20120
+linguine: u20120
+fettuccine: u20120
+fusilli: u20120
+rigatoni: u20120
+macaroni: u20120 n4515
+farfalle: u20120
+angel hair: u20120
+pappardelle: u20120
+bucatini: u20120
+ziti: u20120
+orecchiette: u20120
+orzo: u20120
+ditalini: u20120
+pastina: u20120
+pasta shells: u20120
+egg noodles: u20109 n4512 k11-719
+rice noodles: u20133 n4888
+rice vermicelli: u20133 c9900
+ramen noodles: u6982
+udon noodles: j01041
+soba noodles: u20114 n4460
+glass noodles: j02039
+rice: u20044 n4471 k11-874 a007682 c9119 s57151000
+arborio rice: k11-878
+basmati rice: k11-857 c9119
+brown rice: u20036 f20036 n4124 k11-868 a007648
+sushi rice: u20052
+wild rice: u20088 f20088 n4449 k11-872 a007684 c9108
+cooked rice: u20451 n4523 k11-884 c9124 s56205000
+quinoa: u20035 n4495 k14-843 a007598 c9340
+couscous: u20028 n4420 k11-901 a003239 c9681
+bulgur: u20012 f20012 n4414 k11-904 a001929 c9690
+barley: u20005 a000379 c9321
+farro: f100352
+oats: u8120 f20038 n6275 k11-788 a006143 c9310 s57602100
+steel cut oats: u8120 f100282
+quick oats: u8120
+polenta: u20020 a003230 c9614
+cornmeal: u20020 n4418 k11-011 a003230 s51115010
+grits: u8159 a005279
+breadcrumbs: u18079 n4069 a001683 c7500 j01079
+crackers: u18229 n7885 c38411 s54001000
+breakfast cereal: u43241 n6925 k11-779 c32003 s57103100
+corn flakes: u8020 n1242 a001708 c32014 s57134000
+granola: u8037 n1222 c32145 s53223100
+hominy: u20330 n4467 s75217520
+millet: u20031 a005692 c9330 j01002
+semolina: u20066 n4478 k11-903 a008222 c9610
+wheat germ: u20078 n4443 a009536 c9660 s57412000
+wheat bran: u20077 n4442 k11-906 a009535 c9621 s57601100
+stuffing mix: u18081 n4070 k17-371
+toor dal: u16101
+moong dal: u16080
+urad dal: u16083
+freekeh: c51510
+vital wheat gluten: u48052 n6591 a004220
+tapioca pearls: u20068 n4433 k11-027 a009090 c4000
+whole wheat pasta: u20124 n4516
+gluten-free pasta: u20091 c9874
+fresh pasta: u20093 n4502 k11-726 a006460 c9815
+cooked pasta: u20121 n4464 c9811 s56130000
+manicotti: u20120
+no-boil lasagna noodles: u20120
+macaroni and cheese mix: u22959
+pierogi: n7697 s58121610
+shirataki noodles: j02005
+somen noodles: u20116 n4462 j01043
+crispy noodles: u20113
+spiralized zucchini: u11477
+black rice: f100349
+brown basmati rice: k11-866
+red rice: f100364 k11-876 c9109
+sticky rice: u20054
+instant rice: u20048
+parboiled rice: u20046 n4472 c9101
+puffed rice: u8156 f100445
+rice bran: u20060 n4428 c9643
+cooked quinoa: u20137 n5917 a007596
+barley flour: u20130 f20130 n4872 c9550
+wheat berries: u20140 n6191 a008745 c9001
+rye berries: u20062
+buckwheat: u20008 f20008 n4487 k11-006 a001919 c9380
+amaranth: u20001 a000061 c9345
+teff: u20142 n6193
+sorghum: u20067 n4432 a008474 c9360
+oat bran: u20033 n4493 a006134 c9640
+oat groats: u20038
+instant oatmeal: u8122
+panko: j01079
+italian breadcrumbs: u18376
+fresh breadcrumbs: u18069
+matzo meal: u18217
+cream of wheat: u8172 n1399
+saltines: u18228
+butter crackers: u18229 s54301030
+cracker crumbs: u18236 n3879
+rice crackers: u25071 n7658 a001152 s54319000
+cornflake crumbs: u8020
+chex cereal: u8064
+bran cereal: u8001 k11-767
+shredded wheat: u8148 n1279 k11-775 s57417000
+muesli: c32004
+grape-nuts: u8038 n1253
+puffed wheat: u8157 f100450 n1278 k11-756
+black beans: u16018 f100314
+kidney beans: u16034 f100318 n7085 a000451 c20524
+chickpeas: u16058 f100317 n3279 a002880
+hummus: u16158 f16158 n4870 a003539 c25621 s41205075
+white beans: u16051 n3276 s41101120
+cannellini beans: f100316 k13-666
+great northern beans: u16026 n3261
+navy beans: u16039 n3266 c20511
+butter beans: u16073 k13-559
+pinto beans: u16044 f100416 n2310
+refried beans: u16103 f100416 n3314 s41205010
+lentils: u16069 f100312 n3392 k13-657 a005182 c20585
+red lentils: u16144 k13-657 a005184 c20535
+green lentils: a005181 c20585
+edamame: u11212 n2208 s41420020
+canned tomatoes: u11531 f100193 n2464 k13-530 a010071 c20048
+tomato sauce: u11549 f100342 n5557 a008056
+sun-dried tomatoes: u11955 n2348 s74206000
+crushed tomatoes: u11693 f11693 n4736
+whole peeled tomatoes: u11531
+diced tomatoes with green chiles: u11537
+tomato paste: u11546 f11546 n6579 a009206 c20068
+banana peppers: u11976 f100396 n4857 s75124000
+pie filling: u19314 n4304 s63113030
+marinara sauce: u6931 f6931 n4735 s74404010
+pizza sauce: u6152 n6197 c25525
+alfredo sauce: s14650160
+tomato juice: u11540 f11540 n2464 k13-382 c2032 s74301100
+tomato soup: u6159 n1121
+cream of celery soup: u6010 n929
+apple cider: u9016 s64101010
+apple juice: u9016 f9400 n1752 k14-331 a004656 c2074 s64104010
+grape juice: u9135 f9130 n1576 k17-745 c2016 s64116020
+cranberry juice: u14242 n5593 c2381 s64100200
+canned gravy: u6116 n1001 s28500040
+relish: u11945 n2340 k17-708 s75503020
+tzatziki: k12-547 s11440060
+salsa verde: u27047 n7044 s74402350
+vegetable juice cocktail: u11578 n2473 c2075 s75132000
+coconut milk: u12118 n2643 k14-889 a002991 c18041 s42401010
+coconut cream: u12115 n2563
+olives: u9193 f9533 n1613 c13184 s75510000
+black olives: u9193 s75510020
+capers: u2054 n4890 a002220
+chicken broth: u6194 n931
+beef broth: u6008 n927 c25930
+vegetable broth: u6700 n7374
+fish stock: u6174 n4728
+seafood stock: u6174
+pickles: u11937 f11937 n2338 k13-245 c11004 s75511100
+sauerkraut: u11439 n2201 k13-336 s75230000
+applesauce: u9401 n1700 s63101120
+diced green chiles: u11980
+cream of chicken soup: u6016 n933 k17-696 s28345110
+cream of mushroom soup: u6043 n949 s75607060
+pickled jalapeños: u11632
+salsa: u6164 f6164 n1025 a008056 s74402100
+pico de gallo: u6164 s74402110
+enchilada sauce: u27063 n7659 s74402250
+peanut butter: u16098 f16098 n6289 k14-892 a006577 c15202 s42202000
+jam: u19297 n4295 k17-688 a004600 c31083 s91402000
+strawberry jam: u19297 c31024
+kimchi: u11118 n7599 s75502520
+roasted red peppers: u11916
+black-eyed peas: u16064 n2074
+split peas: u16085 n3394 k13-141 a006543 c20515
+baked beans: u16006 f16009 k13-532 a000243
+water chestnuts: u11590 a009514
+bamboo shoots: u11028 n1999 a000253 c20198
+hearts of palm: u11961 n2354
+chestnuts: u12098 n2594 k14-813 a006095 c15024 s42105000
+nori: k13-340 c20987 s75232000
+grape leaves: u11974 n4855
+adzuki beans: u16001 n3243
+red bean paste: u16003 j04006
+soybeans: u16108 n3400 c20901 j04077
+black soybeans: j04077
+lupini beans: u16076 n3293 a005249 c20534
+chili beans: u43112 n5534
+bean dip: u27065 n7661 s41205050
+lima beans: u11031 n2003 a000442 c20529 s75204023
+dried fava beans: u16052
+natto: u16113 n3320 s41420200
+cooked lentils: u16070 c20588
+mung beans: u16080 k13-096 a000446 c20530
+whole urad: u16083
+black bean soup: u6002 n6940
+stewed tomatoes: u11533 n2463
+sun-dried tomatoes in oil: u11956 n2349
+sun-dried tomato pesto: c11210
+tomato powder: u11548 n2260
+passata: u11547 c20170
+clamato: u14187
+bolognese sauce: c11114
+bechamel sauce: u6166 n1028 k17-779 a008090 c11143 s13411000
+hollandaise sauce: c11105
+demi-glace: j17105
+cream of broccoli soup: u6053
+french onion soup: u6045 k17-794
+vegetable soup: u6068 n947 k17-810
+beef soup: u6032 n5336
+chicken noodle soup: u6019 n936 s58403040
+veal stock: u6170
+pork stock: u6170
+coleslaw: u21127 n4653 s75140990
+potato salad: u11414 n2187 c25609 s71601030
+canned artichoke hearts: a000141 c20155
+pimentos: u11943 n2496 s75226700
+pickled beets: u11609 n2476 s75500210
+canned chili: u16059 n4963 c25111 s27111407
+corned beef hash: u22908 s27211400
+mincemeat: k17-765
+whole berry cranberry sauce: u9081
+apple butter: u19294 n4293
+chutney: k17-784 a002953 s63409020
+olive tapenade: c11043 s75510050
+guacamole: c25620 s63409010
+mole sauce: s28522000
+tuna salad: u15128 n3086 s27450100
+dashi: j17021
+chicken bouillon: u6081
+beef bouillon: u6076
+sweet pickles: u11940 n2337 s75503040
+pumpkin pie filling: u11426 n2193
+apple pie filling: u19312 n4303 s63101210
+blueberry pie filling: u44158 n5627 s63203700
+cherry pie filling: u19314 n4304 s63113030
+pepper jelly: u19300
+grape jelly: u19300
+apple jelly: u19300
+orange marmalade: u19303 n4298 k17-078 a005421 c31039 s91404000
+apricot jam: u19719 n4379 c31037
+raspberry jam: u19297 c31062
+red currant jelly: c31095
+cherry jam: u19297 c31038
+taco sauce: s74402210
+powdered peanut butter: u16099
+green olives: u9195 f9533 s75510010
+caperberries: u2054
+cream of coconut: u12116 s42402010
+creamed coconut: u12177 n2602
+fresh coconut: u12104 n2558 k14-816 a002983 c15006 s42106000
+sweetened coconut: u12179 n2603
+coconut chips: u12114
+olive oil: u4053 n422 k17-038 a006177 c17270 s82104000
+vegetable oil: u4044 f4047 n456 k17-034 a006191 c17650 s82101000
+sesame oil: u4058 n424 k17-043 a006187 c17400 s82107000
+coconut oil: u4047 f4047 n420 k17-031 a006163 c16040 s82101500
+cooking spray: u4679 n6465
+white vinegar: u2053 n14 k17-339 a009498 c11018 s64401000
+apple cider vinegar: u2048
+red wine vinegar: u2068 n6195 c11220
+white wine vinegar: gR121000
+wine vinegar: u2068 n6195 c11220 gR121000
+balsamic vinegar: u2069 n6196 a009499 c11091
+rice vinegar: j17016
+soy sauce: u16123 n3403 k17-721 a008065 c11104 s41420300
+fish sauce: u6179 n4731 s27150210
+oyster sauce: u6176 n4730 c11223 s28520100
+hoisin sauce: u6175 n4729 a008008 s41420250
+worcestershire sauce: u6971 n1133 k17-723 a008094 s41420450
+teriyaki sauce: u6112 n997 c11301 s41420400
+hot sauce: u6168 n1030 a008077 s75511010
+sriracha: u6631 n7593
+sambal oelek: gR146100
+harissa: c11112
+green curry paste: a006469
+ketchup: u11935 f11966 n2494 k17-709 c11008 s74401010
+mustard: u2046 f2046 n4970 a005973 c11013 s75506010
+dijon mustard: c11013
+mayonnaise: u4025 n531 k17-654 a005441 s83107000
+barbecue sauce: u6150 n1017 k17-705 a007987 c11100 s74406010
+ranch dressing: u4639 f4639 n5330 s83113500
+italian dressing: u4114 n532 a003607 s83112400
+horseradish: u2055 n4891 k13-258 c11016 s75503090
+pesto: u6626 n7591
+mirin: a005701
+honey: u19296 n4294 k17-050 a004380 c31008 s91302010
+maple syrup: u19353 n6175 a009052 c31034
+molasses: u19304 n4299 k17-059 a009956 c31067 s91303000
+agave: u19912 n7129 c31089 s91302020
+corn syrup: u19350 k17-064 s91301030
+shrimp paste: a006476
+avocado oil: u4581 n450 a010968 c17100
+peanut oil: u4042 n418 k17-040 a006183 c17040 s82105000
+walnut oil: u4528 n439 k17-047 c17220 s82108700
+whole grain mustard: c11021
+shaoxing wine: c1026
+ponzu: j17110
+tamari: u16124
+doubanjiang: j17004
+black bean sauce: s41205100
+buffalo sauce: s74406060
+plum sauce: u6151 n4727 a008054
+tamarind paste: u9322 n1689 a009081 c13080 s63148750
+steak sauce: u27048 n1130 s74406100
+caesar dressing: u43015 n5515 s83102000
+lard: u4002 n464 k17-010 c16520 s81202000
+golden syrup: k17-065 a009049
+caramel sauce: u19364
+chocolate syrup: u14181 n2866 s91301080
+miso: u16112 n3319 c20916 s41420110 j17046
+tahini: u12166 n2598 k14-847 c15203 s43103300
+blue cheese dressing: u4539 n534 s83101000
+peanut sauce: u27059 s42204050
+black vinegar: j17090
+chili oil: j17006
+sesame paste: u12169 n2596 c15203
+canola oil: u4582 n451 a006159 c17130 s82105500
+sunflower oil: u4506 n7191 k17-045 a006189 c17440 s82108500
+safflower oil: u4510 n432 k17-042 a006186 s82106000
+corn oil: u4518 n437 k17-033 c17190 s82102000
+soybean oil: u4044 n419 a006188 c17420 s82108000
+grapeseed oil: u4517 n436 k17-036 a006167 c17350
+rice bran oil: u4037 n416 a006185 c17390
+cottonseed oil: u4502 n430 k17-034 a006166 c17170 s82103000
+hazelnut oil: u4532 n443 k17-037 c17210
+almond oil: u4529 n440 a006154 c17030 s82101300
+macadamia oil: a006169
+flaxseed oil: u42231 n5497 a006168 c17850 s82103500
+palm oil: u4055 n423 k17-039 a006181 c16150
+mustard oil: u4583 n452 a006172
+fish oil: u4593 n462 c17630
+seasoned rice vinegar: j17102
+sweet and sour sauce: u27050 n7020 c11163 s91361010
+red miso: j17046
+fermented tofu: u16132
+mentsuyu: j17029
+curry roux: j17051
+chili sauce: u6972 n5364 s74402010
+chili garlic sauce: u6961
+cocktail sauce: u27051 n7084 s74406500
+tartar sauce: u27049 n1131 s81302050
+aioli: c11168
+salad cream: u4018 k17-703
+fry sauce: u4017 n526 a003612 s83114000
+french dressing: u4120 n533 k17-701 a003607 s83104000
+asian dressing: u4016 s83112990
+poppy seed dressing: u4704 n7046 s83112950
+honey mustard dressing: u4703 n7045 s83105500
+curry sauce: k15-751 c11132
+recaito: u6142
+alfredo sauce mix: u6960
+vegemite: u43406 n5605 a008785 s75236500
+maple-flavored syrup: u19129 s91300100
+blackstrap molasses: n4300
+glucose syrup: k17-049 a004219
+sorghum syrup: u19355 n4327
+fruit syrup: u19018 n7626 s91301050
+monk fruit syrup: u43026
+raita: k17-832
+vegan mayonnaise: s83108000
+buttermilk dressing: u43017 n5518
+green hot sauce: u6962 n5355
+dark corn syrup: u19349 n4322 k17-064
+salt: u2047 n214 k17-367 a007878 c11082 gR118000
+black pepper: u2030 n198 a006618 c11015
+cumin: u2014 n182 a003327 c11042
+ground coriander: u2013 a003190 c11026
+chili powder: u2009 n177
+cayenne: u2031 n199 c11088
+red pepper flakes: u11962
+paprika: u2028 n196 a006316 c11049
+turmeric: u2043 n211 a009335 c11089
+ground ginger: u2021 n189 k13-832 a004210
+garlic powder: u2020 n188 c11023
+onion powder: u2026 n194
+italian seasoning: u2027
+curry powder: u2015 n183 k13-876 a003337 c11005
+garam masala: k13-829
+taco seasoning: u2075 n6312
+poultry seasoning: u2034 n202
+cinnamon: u2010 n178 a002963 c11025
+nutmeg: u2025 n193 a006118 c11048
+allspice: u2001 n169
+whole cloves: u2011 n179 a002970 c11052
+cardamom: u2006 n174 a002258 c11075
+fennel seeds: u2018 n186 c11066
+mustard seeds: u2024 n192
+dry mustard: u2024 a005972
+celery seed: u2007 n175
+bay leaves: u2004 n172 c11053
+saffron: u2037 n205 c11039
+msg: gR172000
+pumpkin pie spice: u2035 n203
+white pepper: u2032 n200 c11019
+onion soup mix: u6094
+herbes de provence: c11060
+fenugreek: u2019 n187 a003821 c11077
+caraway seeds: u2005 n173 c11064
+poppy seeds: u2033 n201 a008211 c11061
+epazote: u11984 n4864
+sesame seeds: u12023 k14-844 a008214 c15010 s43103000
+dried chilies: u11962 n2355
+anise seeds: u2002 n170
+mace: u2022 n190
+fleur de sel: u2047
+smoked salt: u2047
+black salt: u2047
+pickling salt: u2047
+curing salt: u2047 gR118000
+salt substitute: a007870
+dill seeds: u2016 n184
+quatre epices: c11056
+spice mix: c11056
+adobo seasoning: u2074
+chili seasoning: u2076 n7203
+dried garlic: u2020 c11023
+dried onion flakes: u11284
+citric acid: gR552000
+chicory root: u11154 n2058
+fenugreek seeds: u2019 n187 a003821 c11077
+ancho chile powder: u11978
+dried chile flakes: u11962
+all-purpose flour: u20481 f100268 n4484 k11-886 a004007 c9445
+bread flour: u20129 f20083 n4445 k11-887 c9436 s51000110
+whole wheat flour: u20080 f20080 n4500
+white whole wheat flour: u20080
+graham flour: u20080
+self-rising flour: u20082 n4444
+cake flour: u20084 n4446
+almond flour: u12062 f100273
+coconut flour: f100293
+cornstarch: u20027 n4419 c9510
+sugar: u19335 f19335 n4317 k17-062 a008973 c31016 s91102010 j03001
+pearl sugar: u19335
+sugar cubes: u19335 j03001
+brown sugar: u19334 n4317 k17-060 a008969 c31017 s91102010 j03001
+powdered sugar: u19336 n4319 s91101020
+baking powder: u18369 n4003
+baking soda: u18372 n4005 k17-356 a000248 c11507
+yeast: u18375 n4008 a009606 c11045 s75236000
+vanilla extract: u2050 n216 a009350 c11065
+cream of tartar: u18373 n4006 k17-358
+gelatin: u19177 n4234 k17-360 a004196 c11007
+shortening: u4615 n5316 s81203000
+butter-flavored shortening: u4615
+sweetened condensed milk: u1095 f1095 n68 k12-520 a005582 c19027 s11220000
+evaporated milk: u1153 n140 k12-522 a005581 s11211050
+sprinkles: c11510
+puff pastry: u18337 n3973 k11-854 a006505 s53452400
+pie crust: u18948 s53391100
+marshmallows: u19116 n4183 k17-114 c31050 s91304040
+chia seeds: u12006 n2511 c15047 s43108010
+flaxseed: u12220 f12220 n4528 a008210 c15034 s43104000
+protein powder: u14066 n7231 a007493
+rice flour: u20061 f20061 n4429 k11-021 a003998 c9520 j01114
+oat flour: u20132 f100274 n5454
+gluten-free flour: a003990
+rye flour: u20065 f100290 n4430 k11-897 a004000 c9532
+spelt flour: f20140 c9480
+buckwheat flour: u20011 f20011 n4488 c9540
+chickpea flour: u16157 f100431 n4886 a003986 c9580
+masa harina: u20317
+potato starch: a008831 c4090 j02033
+tapioca starch: j02028
+arrowroot: u20003 n4410 k11-001 a003983
+turbinado sugar: u19908 n6817
+phyllo dough: u18338 n3974 k11-856 c23445
+cake mix: u18144 n3769
+pancake mix: u18291 n3937
+cornbread mix: u18022 s52201000
+brownie mix: u18152 n3805
+pudding mix: u19202 n4251
+jello: u19172
+xanthan gum: u42281
+guar gum: u42281
+frosting: u19230 n4378 s91305020
+graham crackers: u18173 s54102010
+graham cracker crust: u18942
+candy: u19107 n4175 c31028 s91745025
+oreos: u18166
+vanilla wafers: u18213 n3858 s53247000
+ladyfingers: u18423 s53224000
+hemp seeds: u12012 n7568 a009977 c15063
+cookies: u18192 n3845 s53239000
+chocolate chips: u19080 n4148 s91705200
+dark chocolate: u19903 n6671 k17-659 a002946 c31120 s91705300
+cocoa powder: u19165 n4223 k12-545 a002980 s11830150
+nutella: u19125
+white chocolate: u19087 n4155 k17-091 a002946 c31010 s91705400
+milk chocolate: u19120 k17-648 a002929 c31004
+almonds: u12061 f12061 n2605 k14-896 a006077 c15041 s42100100
+almond butter: u12195 f12195 n2605 s42200500
+walnuts: u12155 f12155 n2590 k14-879 a006116 c15005 s42116000
+pecans: u12142 f12142 n2582 k14-837 a006111 c15026 s42112100
+peanuts: u16087 f16087 n3303 k14-877 a006107 c15001 s42111040
+cashews: u12087 f12087 n5709 k14-812 a006088 c15054 s42104000
+pistachios: u12151 f12151 n2644 c15009 s42114145
+hazelnuts: u12120 n2567 k14-874 a006098 c15004 s42107000
+pine nuts: u12147 f12147 n2586 k14-839 a006112 c15025 s42113000
+mixed nuts: u12635 k14-880 a006088 c15059 s42110050
+sunflower seeds: u12036 f12036 n2623 k14-845 a008215 c15011 s43102400
+dates: u9087 n5401 k14-394 a003496 c13011 s62110100
+raisins: u9298 n1746 k14-393 a007610 c13046 s62125100
+prunes: u9291 k14-231 a007494 c13042 s62122100
+coconut: u12179 k14-873 s42106020
+macadamia nuts: u12131 n2575 k14-891 a006099 c15027 s42109100
+brazil nuts: u12078 k14-871 a006087 c15008 s42102000
+pumpkin seeds: u12014 f12014 n2516 k14-842 c15064 s43101150
+agar agar: u11663 n2318
+toffee bits: u19383
+spirulina: u11667 n2320 c11086
+piloncillo: j03001
+pastry flour: u20649 c9440
+soy flour: u16115 n3322 c20915
+potato flour: u11413 f11413 n2440
+cassava flour: f100291 n6184 k11-899 c54035
+corn flour: u20016 f100433 n4417 c9545
+sorghum flour: u20648 f100289 n6190
+millet flour: u20647 f100438 n6186 c9555
+teff flour: u20142
+amaranth flour: f100287 n6180 c9345
+quinoa flour: u20035 f100288 n6187
+chestnut flour: f100292 c9570 gH230400
+lentil flour: n6183
+wheat starch: a003989 j02031
+kudzu: j02029
+custard powder: k11-1138 a003426
+high-gluten flour: u20083 n4530
+soy lecithin: u4531 c42200
+diastatic malt powder: u20131
+maple sugar: u19340 n4320
+vanilla sugar: c31044
+cinnamon sugar: s91104100
+ammonium bicarbonate: gR421200
+pectin: u19310
+chocolate pudding: u19183 n4237 s13200110
+dulce de leche: u1225 n6789 c31040 s13252200
+marshmallow creme: u19365 n4332
+marshmallow topping: u19365 n4332 s91304040
+lemon curd: k17-762
+almond paste: u12071 n2540 s42200600
+marzipan: k14-875 c15201
+praline: k17-116 c31052
+fondant: u19099 n4167 k17-804
+meringues: k12-517 a005522 c24520 s32401000
+chocolate cookie crust: u18943 n6669
+cookie dough: u18205 n3850 s53200100
+muffin mix: u18275 n3917
+candy melts: u19085
+caramels: u19074 n4143 a002257 c31081 s91723030
+chocolate wafers: u18157 n3810 s53210000
+gingersnaps: u18172 s53223000
+shortbread: u18192 n3845 k11-802 a001244 c24054 s53239000
+amaretti: c23027
+biscotti: s53203500
+animal crackers: u18158 n7890
+butterscotch sauce: u19364
+salted caramel sauce: u19364
+strawberry topping: u19137 n4199
+00 flour: u20481 f100268 n4872 a004007 c9550 s51000110
+instant flour: u20481
+sweet rice flour: j01120
+brown rice flour: u20090 n4451
+rye meal: u20063
+fructose: u43216 n5978 c31077
+brown sugar substitute: u19906 n6818
+fresh yeast: u18374 c11010
+gelatin sheets: u19177
+chocolate frosting: u19226 n4374 s53105270
+vanilla frosting: u19230
+chocolate graham crackers: u18174 n3827 s54102020
+yellow cake mix: u18144 n3797
+chocolate cake mix: u18097 n3755
+white cake mix: u18135 n3788
+baking mix: u18010
+candy canes: u19107 k17-117 c31059
+chocolate candies: u19141 n4202 s91746100
+candy bars: u19155
+peanut butter cups: u19150 n4209
+gumdrops: u19106 n4174
+unsweetened chocolate: u19078 n4147
+semisweet chocolate: u19080 n4830
+bittersweet chocolate: c31074
+sweet baking chocolate: u19081 n4830
+mexican chocolate: u19124
+dark chocolate chips: u19902
+peanut butter chips: n4154
+butterscotch chips: n4153
+dutch-process cocoa: u19166 n4224
+hot cocoa mix: u14192 a001036
+carob: u16055 n3278
+fudge: u19100
+blanched almonds: u12062 n2535
+smoked almonds: c15062
+candied almonds: c31036
+black walnuts: u12154 n2589
+honey-roasted peanuts: s42111500
+cashew butter: u12088 n2548 s42201000
+sunflower seed butter: u12040 n2529
+hickory nuts: u12084
+ginkgo nuts: u12127 n2571 j05008
+tiger nuts: k14-848
+chestnut puree: c15015
+mixed seeds: s43107000
+watermelon seeds: u12174 n2599
+lotus seeds: u12013 n2515
+jujubes: u9147 n1584
+golden raisins: u9297 n1744 k14-263 a008983
+dried currants: u9085 n1542 k14-074 a003331 s62108100
+red wine: u14096 n2850 k17-752 a009578 c5214 s93401010
+white wine: u14106 n2852 k17-756 a009581 c5201 s93401020
+wine: u14096 n2850 k17-754 c5210 s93401010
+beer: u14003 n2943 k17-208 a000994 c5000 s93101000
+coffee: u14209 n2873 k17-833 a003065 c18004 s92101000
+water: u14555 n2933 k17-377 a008377 c18066 s94000010
+vodka: u14051 n2846 c1008 s93505000
+rum: u14050 n2845 c1004 s93504000
+dark rum: u14050
+white rum: u14050
+bourbon: u14037 n2844 a000051 c1005 s93502000
+irish whiskey: u14037 s93502100
+tequila: u14037 s93505100
+mezcal: u14037
+brandy: u14037 c1001 s93501000
+calvados: u14037
+cognac: u14037 c1023
+gin: u14037 n2952 c1002 s93503000
+sherry: k17-236
+vermouth: k17-239
+club soda: u14121 n2853 a005696 c18046
+ginger ale: u14136 n2855 s92410610
+cola: u14148 n5288 k17-175 a008402 c18018 s92410310
+tea: u14355 n2909 k17-165 a009117 c18020 s92306850 gN601000 j16055
+coconut water: u12119 n2566 a009794 c18011 s42403010
+orange liqueur: j16028
+amaretto: gP540100
+coffee liqueur: u14414 n2924 s93202000
+marsala wine: c1015
+hard cider: c5006 s93106500
+champagne: c5207
+sake: c1026
+tonic water: u14155 n2860 k17-736 a008460 s92410110
+ginger beer: a008411
+lemonade: n2893 k17-179 c18010 s92510960
+sprite: u14144 n2857
+grenadine: u42040 n5456
+simple syrup: s91301100
+matcha: j16035
+ouzo: c1000
+creme de menthe: u14034 n2843
+malt: u20131 n4873
+port: k17-234 a009566
+madeira: gP432000
+plum wine: j16022
+cream sherry: gP463000
+sweet vermouth: j16031
+sparkling wine: a009590 c5201 s93401005
+rose wine: u14253 n7619 k17-754 a009579 c5216 s93401030
+dessert wine: u14057 n2848 s93402000
+cooking wine: u43154 n5551
+mulled wine: n6707 c1017
+nonalcoholic wine: u14553 n5294 s92801000
+dry vermouth: k17-239
+stout: k17-767 c5000
+light beer: u14006 n2835 a001004 s93102000
+nonalcoholic beer: u14305 s92803000
+root beer: u14157 n2861 s92410710
+ground coffee: c18003
+instant coffee: u14214 n2874 c18069 s92191100
+kirsch: u14037
+grappa: u14037
+cachaca: gP740000
+absinthe: c1000
+creme de cassis: c1021
+peppermint schnapps: u14034
+advocaat: gP546000
+orange soda: u14150 n2858 s92410410
+energy drink: u14154 n7175 k17-672 a008424 c18352 s95311000
+kombucha: a009795 c18025 s92306920
+limeade: u14303 n2895
+margarita mix: u14028 n2842 s92512110
+fruit punch: u14267 n2959 s92510720
+prune juice: u9294 n1673 k14-289 c2018 s64132010
+celery juice: s75132100
+tropical juice: n7070 k17-746 a003160 c2004 s92550035
+sugarcane juice: s92612010
+diet cola: u14416 k17-505 s92410320
+white grape juice: u9135
+white cranberry juice: u14242
+green tea: u14278 n7624 k17-171 a009117 c18155 s92303010
+herbal tea: u14381 k17-172 s92306000
+ice: u14555 j06402
+tater tots: u11398 n2432
+frozen french fries: u31029 c4044 s73410340
+hash browns: u11390
+frozen berries: s63200110
+mixed vegetables: u11583 n2271 c20271 s99997820
+ice cream: u19095 n4163 k12-508 a004508 c39515 s13110100
+whipped topping: u42135 s12220280
+sorbet: u19097 k12-393 c39524 s13150000
+frozen lemonade concentrate: u14292 n2892 s92511000
+ice cream cones: u18272 n3914
+ice cream sandwiches: u1238 n7030
+frozen egg rolls: c25419
+apple juice concentrate: u9410 n1753
+grape juice concentrate: u14430
+potato chips: u19411 k17-671 a007193 c4037 s71200010
+pretzels: u19047 n4386 c38107 s54408000
+popcorn: u19034 n4110 s54403010
+fritos: u19003 a003198 c38105 s54401031
+pork rinds: u19041 k17-132 s22709010
+cheese puffs: u19008
+veggie chips: u25040 n6810 s71220000
+pita chips: u25037 s54402700
+trail mix: u19059 n4130 k14-849 s42500000
+granola bars: u19015 n6596 c31114 s53712100
+fruit snacks: u19014 n4096 s91746300
+mitsuba: j06278
+myoga: j06280
+mugwort: j06301
+wild garlic: gG492100
+lamb's quarters: u11244 n2111
+ice plant: j06402
+betel leaves: k13-807
+ashitaba: j06005
+water celery: j06117
+fenugreek leaves: k13-243
+chrysanthemum flowers: j06058
+finger limes: a005198
+new zealand spinach: u11276 n2132
+komatsuna: j06086
+tatsoi: j06126
+chinese celery: j06075
+snake gourd: k13-255
+ivy gourd: k13-256
+pointed gourd: k13-277
+moringa pods: u11620 n2293 c20347
+moringa leaves: u11222 n2096
+taro leaves: u11520 n2249
+sweet potato leaves: u11505 n2238
+pumpkin leaves: u11418 n2190
+jute leaves: u11231
+winged beans: u11595 n2279
+hyacinth beans: u11224 n2098
+cluster beans: k13-080
+yacon: j02054
+lily bulb: j06296
+arrowhead: j06078
+bracken fern: j06324
+royal fern: j06120
+butterbur: j06256
+udo: j06012
+yellow chives: j06210
+rakkyo: j06305
+ackee: k13-145
+acerola: u9001 n1484 c13055
+babaco: k14-043
+mamey sapote: u9314 n1683
+cherimoya: u9062 n1525 a003423 c13056
+sugar apple: u9321 n1688
+kiwano: j07055
+calamansi: j07075
+sudachi: j07079
+white currants: k14-268
+rose hips: gF402100
+medlars: gF150100
+sloes: gF403100
+rowan berries: gF404100
+greengages: k14-111 c13041 gF225100
+mirabelle plums: c13027 gF224100
+loganberries: k14-133 gF306100
+wax apple: a009534
+lulo: gF522100
+quandong: a007571
+dried persimmons: u9264 n1654 j07051
+dried longan: u9173
+dried strawberries: gF301400
+freeze-dried raspberries: gF302400
+dried pears: u9259 n1649 k14-196 s62119100 gF130400
+dried papaya: gF517400
+egusi: k14-826
+sea lettuce: c20985
+aonori: j09002
+mozuku: j09037
+sea grapes: j09012
+mekabu: j09047
+chlorella: c20997
+broccoli sprouts: j06354
+nameko mushrooms: j08020
+matsutake mushrooms: j08034
+white fungus: j08008
+wattleseed: a009533
+wasabi powder: j17080
+dashi powder: j17028
+baobab powder: n7820
+moth beans: u16078
+marrowfat peas: k13-562
+okara: u16130 n3332
+yuba: j04060
+fried tofu: u16129 n6577
+koya-dofu: u16128
+konjac: j02003
+kanpyo: u11237 n2108
+dried daikon: n2198 j06136
+pickled daikon: j06138
+preserved mustard greens: j06088
+nata de coco: j07170
+baba ganoush: n7713
+sweet bean sauce: j17106
+yuzu kosho: j17115
+sake lees: j17053
+hazelnut butter: gH130800
+fonio: f100353
+triticale: u20069 n4435 a009260
+kamut: u20138 n6185 c9003
+einkorn: f100351
+job's tears: j01138
+foxtail millet: j01002
+mochi: j01117
+rice koji: j01116
+fu: j01177
+kinako: j04029
+sweet potato starch: j02033
+joshinko: j01114
+lupin flour: gH731400
+hemp flour: a010328
+pea flour: gH710400
+bee pollen: c31111
+amazake: j16050
+soju: j16015
+baijiu: j16021
+aquavit: gP7A3000
+rooibos tea: gN601000
+yerba mate: gN611000
+hojicha: j16063
+oolong tea: u14185 n7608 s92304100 j16042
+barley tea: j16055
+birch water: c18347
+mettwurst: a007816
+kangaroo: a004787
+emu: u5626 n5643 a003776
+elk: u17166 n3581
+ground elk: u17338 n5723
+moose: u17172 n3587 s23323100
+reindeer: n3577
+hare: c14004
+grouse: u5363 n5934
+guinea fowl: u5152 c36700
+camel: a002206
+milkfish: u15053 n3028
+hoki: k16-078 a001277 c26214
+king mackerel: u15049 n3024
+flathead: a003973
+trevally: c26157
+sprats: k16-218 c26173
+kippers: u15042
+gurnard: c26106
+whelks: u15177 n3127 c10019
+razor clams: j10280
+geoduck: j10317
+sakura shrimp: j10325
+sea cucumber: j10372
+unagi: u15026
+fish cakes: j10379
+smoked haddock: u15035 n3011 k16-493 c26090
+appenzeller: gM301700
+butterkase: gM501700
+reblochon: c12045
+epoisses: c12038
+boursin: gM827800
+schmand: gM172700
+whey powder: u1115
+goose eggs: u1139 n89 c22070 s31202000
+century eggs: j12020
+arepas: s52220110
+lefse: s71701500
+crumpets: n7910 k11-989 a003313
+papadums: u42200 n5492 s41311000
+oatcakes: k11-823
+gyoza wrappers: j01074
+spring roll wrappers: j01179

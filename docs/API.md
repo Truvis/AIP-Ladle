@@ -346,6 +346,21 @@ text   anything pasted
 photo, for adding many recipes at once. Returns what preview() makes.
 ```
 
+### POST /api/import/visit
+
+For: signed in
+
+Look at a page in the browser container, and click and type in it, for a site that asks for a person.
+
+```text
+{"url", "width", "height"} opens one and returns its "id". Then {"id"} with "what":
+
+look                                a "picture" of it now (JPEG as base64), its "url" and "title", and whether it has a "recipe"
+click, scroll, text, key, back, reload    pass on what the person did: "x" and "y", "text", or "key"
+take                                its "url" and "html", to send to /api/import
+end                                 close it. It also closes after two minutes without a question.
+```
+
 ### POST /api/import/photo
 
 For: signed in

@@ -118,17 +118,31 @@ export async function editNutrition(recipe) {
   return Boolean(saved) || changed
 }
 
+/** The official tables by the first letter of their codes, see app/tables.py. */
+const TABLES = {
+  u: 'USDA',
+  f: 'USDA Foundation Foods',
+  s: 'USDA survey foods',
+  k: 'UK table',
+  a: 'Australian table',
+  n: 'Canadian table',
+  c: 'French table',
+  g: 'German table',
+  j: 'Japanese table',
+}
+const CODE = /^[ufskancgj][A-Z]?\d[\dA-Z-]* /
+
 /** Where the values of a food are from, in words. The text is explained at the top of app/nutrition_seed.txt. */
 export function originText(from) {
-  const table = (code) => (code === 'c' ? 'CIQUAL' : 'USDA')
-  const name = (entry) => entry.replace(/^[ucf]\d+ /, '').replace(/ x [\d.]+$/, '')
+  const table = (code) => TABLES[code[0]] || 'An official table'
+  const name = (entry) => entry.replace(CODE, '').replace(/ x [\d.]+$/, '')
   if (!from) return ''
   if (from.startsWith('mix ')) {
     const parts = from.slice(4).split(/ \+ (?=[\d.]+% )/)
-    const names = parts.map((part) => part.replace(/^[\d.]+% ([ucf]\d+ )?/, ''))
+    const names = parts.map((part) => part.replace(/^[\d.]+% /, '').replace(CODE, ''))
     return `Worked out from what is in it: ${names.join('; ')}`
   }
-  const [first, ...others] = from.split(/ \/ (?=[ucf]\d+ )/)
+  const [first, ...others] = from.split(/ \/ (?=[ufskancgj][A-Z]?\d[\dA-Z-]* )/)
   if (first.startsWith('~')) return `${table(first[1])}, the closest there is: ${name(first.slice(1))}`
   const also = [...new Set(others.map((other) => table(other[0])))].filter((one) => one !== table(first[0]))
   return `${table(first[0])}: ${name(first)}${also.length ? `. ${also.join(' and ')} agrees` : ''}`
@@ -151,7 +165,7 @@ function referenceBox(start, choose) {
         h(
           'button.pick',
           { type: 'button', onclick: () => choose(entry) },
-          h('span.grow', entry.name, h('span.help', `${entry.code[0] === 'c' ? 'CIQUAL' : 'USDA'}, ${entry.group}`)),
+          h('span.grow', entry.name, h('span.help', [entry.table, entry.group].filter(Boolean).join(', '))),
           h('b', `${Math.round(entry.values.calories ?? 0)} cal`),
         ),
       ),
@@ -172,6 +186,56 @@ function referenceBox(start, choose) {
       'div.stack',
       h('input', { type: 'search', value: start, 'aria-label': 'Search the official tables', oninput: type }),
       list,
+    ),
+  )
+}
+
+/** What each official table says about a food, side by side. `choose` is called with the entry whose values to take. */
+function sideBySide(entries, choose) {
+  const shown = [
+    ['calories', 'Calories'],
+    ['fat', 'Fat'],
+    ['carbs', 'Carbs'],
+    ['fiber', 'Fiber'],
+    ['protein', 'Protein'],
+    ['sodium', 'Sodium'],
+  ]
+  const value = (number) => (number === null ? '–' : String(number >= 10 ? Math.round(number) : number))
+  return h(
+    'details',
+    h('summary', `What ${entries.length} official tables say`),
+    h(
+      'div.food-facts.side-by-side',
+      h(
+        'table',
+        h(
+          'thead',
+          h(
+            'tr',
+            h('th', 'Table'),
+            shown.map(([, label]) => h('th', label)),
+            h('th', h('span.sr-only', 'Take')),
+          ),
+        ),
+        h(
+          'tbody',
+          entries.map((entry) =>
+            h(
+              'tr',
+              h('td', entry.table, h('span.help', entry.name)),
+              shown.map(([name]) => h('td.number', value(entry.values[name]))),
+              h(
+                'td',
+                h(
+                  'button.link',
+                  { type: 'button', 'aria-label': `Use ${entry.table}`, onclick: () => choose(entry) },
+                  'Use',
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     ),
   )
 }
@@ -227,6 +291,7 @@ export async function editFoodFacts(food) {
       h('p.soft', said, ' Changes count for every recipe.'),
       picked,
       box,
+      found.tables.length > 1 && sideBySide(found.tables, choose),
       referenceBox(food.name, choose),
       state.site.ai && !kind && h('div', h('button.btn', { type: 'button', onclick: askAi }, 'Fill in with AI')),
     ],

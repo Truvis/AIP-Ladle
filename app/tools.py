@@ -15,7 +15,7 @@ import logging
 import threading
 
 from . import ai, browser, config, db, download, images, importer, nutrition, upkeep
-from .importing import _copy_pictures, _dish_tags, _read_link
+from .importing import _copy_pictures, _dish_tags, _read_link, _who
 from .recipes import get_editable, get_visible, remember, visible, write
 from .vocab import FOOD_KINDS, Vocab
 from .web import Ctx, Fail, route
@@ -387,7 +387,7 @@ def fill_from_site(ctx, rid):
     says more, such as the amounts. Somebody's own changes aren't on the page, so those always stay.
     """
     data = upkeep.as_data(ctx.con, rid)
-    found = _read_link(data["source_url"], lambda page, address: importer.read_html(page, address))
+    found = _read_link(data["source_url"], lambda page, address: importer.read_html(page, address), _who(ctx))
     new = dict(data)
     for name in (
         "description",

@@ -307,7 +307,7 @@ main:focus {
   border-bottom: 1px solid var(--line);
   cursor: pointer;
 }
-.choice input {
+.choice input[type] {
   flex: none;
   width: 20px;
   height: 20px;
@@ -317,6 +317,7 @@ main:focus {
   accent-color: var(--green);
 }
 .choice .help,
+.food-facts td .help,
 .line .grow > .help {
   display: block;
 }
@@ -2108,6 +2109,23 @@ details > * + * {
   border-radius: var(--radius);
   background: var(--mist);
 }
+/* A page of the browser container, see js/remote.js */
+.remote {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  background: #fff;
+  cursor: default;
+}
+.remote-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.flipped svg {
+  transform: rotate(180deg);
+}
 .batch-options {
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
 }
@@ -2806,6 +2824,9 @@ td select {
 @media (max-width: 600px) {
   .food-facts :is(th, td):is(:nth-child(3), :nth-child(4)) {
     display: none;
+  }
+  .side-by-side :is(th, td):nth-child(7) {
+    display: none; /* sodium: there is no room for it on a phone */
   }
   .substitutes :is(th, td):last-child {
     width: 84px;

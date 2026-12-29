@@ -5,6 +5,7 @@ addresses, follows redirects with care, limits size and time, and explains probl
 """
 
 import ipaddress
+import re
 import socket
 import time
 from urllib.parse import urljoin, urlparse
@@ -43,6 +44,19 @@ BROWSERS = (
         "Accept-Language": "en-US,en;q=0.9",
     },
 )
+CHROME_VERSION = "148"  # in the first of them
+
+
+def follow_version(name):
+    """Name the version of the browser that runs beside Ladle ("Chrome/152.0.1.2"), so that ours doesn't grow old."""
+    global CHROME_VERSION
+    found = re.match(r"(?:Headless)?Chrom(?:e|ium)/(\d{2,3})\.", name or "")
+    if found and found[1] != CHROME_VERSION:
+        for header in ("sec-ch-ua", "User-Agent"):
+            BROWSERS[0][header] = BROWSERS[0][header].replace(CHROME_VERSION, found[1])
+        CHROME_VERSION = found[1]
+
+
 MAX_PAGE, MAX_IMAGE = 8_000_000, 25_000_000  # bytes
 MAX_REDIRECTS, MAX_SECONDS = 6, 60
 

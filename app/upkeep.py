@@ -13,7 +13,7 @@ from .vocab import Vocab
 
 # Goes up when a new version of the code would read the same recipe differently. Every recipe is then read again
 # once, when the app starts (see db.init).
-VERSION = 4
+VERSION = 5
 
 COLUMNS = (
     "pos",

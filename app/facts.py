@@ -10,7 +10,7 @@ import json
 import logging
 import threading
 
-from . import ai, db, nutrition, reference, upkeep
+from . import ai, db, nutrition, reference, tables, upkeep
 from .ingredients import parse_block
 from .recipes import get_editable, get_visible, remember
 from .vocab import Vocab
@@ -181,6 +181,7 @@ def table(ctx):
 @route("/api/names/food/{id:int}/facts", need="admin")
 def food_facts(ctx):
     """What 100 g of a food contains: "values" as they are used now, their "source", and what is "built_in".
+    "tables" is what each official table says about it, for those that have it.
 
     With ?kind= it is about one kind of the food, named by its words as /api/nutrition has them.
     """
@@ -198,6 +199,7 @@ def food_facts(ctx):
         source, origin_of = kept["source"] if kept else "table" if built_in else "", kept
     return {
         "name": food["name"],
+        "tables": [] if words else [_entry(entry) for entry in tables.entries_of(food["name"])],
         "values": values,
         "source": source,
         "built_in": built_in,
@@ -280,24 +282,25 @@ def _origin(code, values):
     return f"{code} {entry.name}" if entry and same else ""
 
 
+def _entry(entry):
+    """An entry of an official table, as the page needs it."""
+    return {
+        "code": entry.code,
+        "name": entry.name,
+        "group": entry.group,
+        "table": tables.name_of(entry.code),
+        "values": {
+            name: round(number, 1) if number is not None else None
+            for name, number in zip(nutrition.IN_TABLE, entry.numbers, strict=True)
+        },
+        "portions": entry.portions,
+    }
+
+
 @route("/api/reference", need="admin")
 def find_reference(ctx):
-    """Search the official tables: ?q=onions raw. "foods" have a "code", "name", "group", "values" and "portions"."""
-    return {
-        "foods": [
-            {
-                "code": entry.code,
-                "name": entry.name,
-                "group": entry.group,
-                "values": {
-                    name: round(number, 1) if number is not None else None
-                    for name, number in zip(nutrition.IN_TABLE, entry.numbers, strict=True)
-                },
-                "portions": entry.portions,
-            }
-            for entry in reference.search(ctx.query.get("q", "")[:100])
-        ]
-    }
+    """Search the official tables: ?q=onions raw. "foods" have a "code", "name", "group", "table", "values" and "portions"."""
+    return {"foods": [_entry(entry) for entry in reference.search(ctx.query.get("q", "")[:100])]}
 
 
 def _keep(con, food_id, source, values):

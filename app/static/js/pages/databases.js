@@ -22,7 +22,7 @@ function contents({ foods, nutrition, substitutes, reference }) {
     ],
     [
       'Nutrition',
-      `${count(nutrition.foods)} entries. ${percent(nutrition.own, nutrition.foods)} are an official entry for that very food, and ${count(nutrition.two)} of those were confirmed with a second table. The rest are taken from the closest food, or worked out from what is in it.${nutrition.changed ? ` ${plural(nutrition.changed, 'food')} changed here.` : ''}`,
+      `${count(nutrition.foods)} foods and kinds of them. ${percent(nutrition.own, nutrition.foods)} have an official entry of their own. The rest are taken from the closest food, or worked out from what is in it.${nutrition.changed ? ` ${plural(nutrition.changed, 'food')} changed here.` : ''}`,
       '/settings/nutrition',
     ],
     [
@@ -32,9 +32,76 @@ function contents({ foods, nutrition, substitutes, reference }) {
     ],
     [
       'Official tables',
-      `${count(reference.usda)} foods of the USDA and ${count(reference.ciqual)} of CIQUAL, complete, to choose from when you change a food.`,
+      `${count(reference)} foods in the tables of seven countries, to choose from when you change a food.`,
     ],
   ]
+}
+
+/** The official tables with what to know about each, and which one comes first. */
+function chooseTable({ tables, nutrition }) {
+  let chosen = tables.find((table) => table.chosen).key
+  const count = (number) => number.toLocaleString()
+  const about = (table) =>
+    h(
+      'span.grow',
+      h('b', table.name),
+      h('span.help', table.note),
+      h(
+        'span.help',
+        table.key === 'all'
+          ? `${count(table.entries)} foods in nine tables. Ladle has values for ${count(table.covers)}.`
+          : `${count(table.entries)} foods, and ${count(table.covers)} of the ${count(tables[0].covers)} that Ladle knows. ${table.edition}.`,
+      ),
+    )
+  const use = guard(async (event) => {
+    const button = event.currentTarget
+    button.disabled = true
+    try {
+      await api('/api/databases/table', 'PUT', { table: chosen })
+      toast('The recipes are being worked out again.')
+      reload()
+    } finally {
+      button.disabled = false
+    }
+  })
+  const button = h('button.btn.main', { type: 'button', disabled: true, onclick: use }, 'Use this table')
+  const now = chosen
+  const choice = (table) =>
+    h(
+      'label.choice',
+      h('input', {
+        type: 'radio',
+        name: 'table',
+        value: table.key,
+        checked: table.chosen,
+        onchange: () => {
+          chosen = table.key
+          button.disabled = chosen === now
+        },
+      }),
+      about(table),
+    )
+  return h(
+    'div.stack',
+    h(
+      'div',
+      { role: 'radiogroup', 'aria-label': 'Table that comes first' },
+      tables.filter((t) => t.can_choose).map(choice),
+    ),
+    h(
+      'p.help',
+      `A food that the table hasn’t got keeps the value of “${tables[0].name}”, so nothing goes missing.${nutrition.changed ? ' Values that you changed yourself stay too.' : ''} Nutrition that a recipe site gives is never replaced.`,
+    ),
+    h('div', button),
+    h(
+      'details',
+      h('summary', 'Tables that only fill gaps'),
+      h(
+        'div',
+        tables.filter((t) => !t.can_choose).map((table) => h('div.line', about(table))),
+      ),
+    ),
+  )
 }
 
 /** What an update would do, with the foods that change most. */
@@ -165,6 +232,7 @@ export default async function databasesPage(root) {
       'Everything is on this server, so all of it works without internet.',
       h('div', contents(found).map(line)),
     ),
+    section('Nutrition table', 'Which official table comes first for nutrition facts.', chooseTable(found)),
     section(
       'Update',
       'Load a newer official table, or the databases of another Ladle.',

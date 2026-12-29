@@ -24,6 +24,7 @@ FILES = (
     "vocab_seed.txt",
     "tag_seed.txt",
     "nutrition_seed.txt",
+    "nutrition_tables.txt",
     "substitutes_seed.txt",
     "substitutes_sources.txt",
     "reference.txt.gz",

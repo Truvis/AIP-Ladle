@@ -110,7 +110,7 @@ export async function foodFactsPage(root) {
       'section.stack',
       h(
         'p.soft.measure',
-        'What 100 g of every food contains. A recipe without numbers of its own is added up from these, by what is in it and how much. They are from the official tables of the United States (USDA) and France (CIQUAL), and all of them can be changed. ',
+        'What 100 g of every food contains. A recipe without numbers of its own is added up from these, by what is in it and how much. They are from the official tables of seven countries, and all of them can be changed. ',
         h('a', { href: '/settings/databases' }, 'Sources and updates'),
       ),
       tools(

@@ -254,7 +254,7 @@ def seed(con):
     con.execute("INSERT INTO settings(key, value) VALUES('vocab_version', ?)", (str(newest()),))
 
 
-VERSION = 5  # of the dictionary. Goes up when foods marked with a newer version are added to vocab_seed.txt.
+VERSION = 6  # of the dictionary. Goes up when foods marked with a newer version are added to vocab_seed.txt.
 FOOD_KINDS = ("ingredient", "staple")  # the kinds of tags that come from the ingredients
 STAPLE, UNTAGGED = "-", "none"  # what a line in vocab_seed.txt can have in place of a tag
 
