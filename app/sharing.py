@@ -213,7 +213,10 @@ def mail_people(ctx):
         ctx.uid,
     )
     home = ctx.all(
-        "SELECT email FROM users WHERE household_id=? AND email<>'' AND active=1 AND id<>?", ctx.hid, ctx.uid
+        "SELECT DISTINCT u.email FROM users u JOIN members m ON m.user_id=u.id WHERE m.household_id IN "
+        "(SELECT household_id FROM members WHERE user_id=?) AND u.email<>'' AND u.active=1 AND u.id<>?",
+        ctx.uid,
+        ctx.uid,
     )
     names = [*(row["address"] for row in before), *(row["email"] for row in home), ctx.user["email"]]
     return {"people": list(dict.fromkeys(filter(None, names)))}

@@ -118,9 +118,63 @@ export async function editNutrition(recipe) {
   return Boolean(saved) || changed
 }
 
-/** Where the built-in values of a food are from. */
-export const originText = (from) =>
-  from ? `USDA: ${from.replace(/^\d+ /, '')}` : 'Reference values. The USDA database has no entry that fits.'
+/** Where the values of a food are from, in words. The text is explained at the top of app/nutrition_seed.txt. */
+export function originText(from) {
+  const table = (code) => (code === 'c' ? 'CIQUAL' : 'USDA')
+  const name = (entry) => entry.replace(/^[ucf]\d+ /, '').replace(/ x [\d.]+$/, '')
+  if (!from) return ''
+  if (from.startsWith('mix ')) {
+    const parts = from.slice(4).split(/ \+ (?=[\d.]+% )/)
+    const names = parts.map((part) => part.replace(/^[\d.]+% ([ucf]\d+ )?/, ''))
+    return `Worked out from what is in it: ${names.join('; ')}`
+  }
+  const [first, ...others] = from.split(/ \/ (?=[ucf]\d+ )/)
+  if (first.startsWith('~')) return `${table(first[1])}, the closest there is: ${name(first.slice(1))}`
+  const also = [...new Set(others.map((other) => table(other[0])))].filter((one) => one !== table(first[0]))
+  return `${table(first[0])}: ${name(first)}${also.length ? `. ${also.join(' and ')} agrees` : ''}`
+}
+
+/**
+ * The box to look something up in the official tables.
+ * @param {(entry: {code: string, name: string, values: object, portions: object}) => void} choose Called with the entry.
+ */
+function referenceBox(start, choose) {
+  const list = h('div.reference')
+  let asked = 0
+  const find = guard(async (text) => {
+    const now = ++asked
+    const { foods } = await api(`/api/reference?${new URLSearchParams({ q: text })}`)
+    if (now !== asked) return // a later answer is on its way
+    fill(
+      list,
+      foods.map((entry) =>
+        h(
+          'button.pick',
+          { type: 'button', onclick: () => choose(entry) },
+          h('span.grow', entry.name, h('span.help', `${entry.code[0] === 'c' ? 'CIQUAL' : 'USDA'}, ${entry.group}`)),
+          h('b', `${Math.round(entry.values.calories ?? 0)} cal`),
+        ),
+      ),
+      text.trim() && !foods.length && h('p.soft', 'Nothing with all those words.'),
+    )
+  })
+  let timer
+  const type = (event) => {
+    const text = event.target.value
+    clearTimeout(timer)
+    timer = setTimeout(() => find(text), 250)
+  }
+  find(start)
+  return h(
+    'details',
+    h('summary', 'Take the values of an official entry'),
+    h(
+      'div.stack',
+      h('input', { type: 'search', value: start, 'aria-label': 'Search the official tables', oninput: type }),
+      list,
+    ),
+  )
+}
 
 /**
  * Changes what 100 g of a food contains, which every recipe with it is worked out with. For admins.
@@ -133,6 +187,7 @@ export async function editFoodFacts(food) {
   const found = await api(`${path}?${new URLSearchParams({ kind })}`)
   const { source, built_in: builtIn } = found
   const now = { ...found.values }
+  let chosen = null // the entry that was picked from an official table
   const box = h('div')
   const weights = [
     ['cup', '1 cup weighs', 'g'],
@@ -141,11 +196,20 @@ export async function editFoodFacts(food) {
   const draw = () => fill(box, numberFields([...FOOD_FACTS, ...weights], now))
   draw()
   const said = {
-    table: `These are the built-in values. ${originText(found.from)}.`.replace('..', '.'),
-    person: 'Somebody here filled these in.',
+    table: `These are the built-in values. ${originText(found.from)}.`,
+    person: found.from ? `Somebody here chose these. ${originText(found.from)}.` : 'Somebody here filled these in.',
     ai: 'AI filled these in. Check them against a package if it matters.',
     '': 'Nothing is known about this food yet. The label on a package has the values for 100 g.',
   }[source]
+  const picked = h('p.help', { role: 'status' })
+  const choose = (entry) => {
+    chosen = entry
+    for (const [name] of FOOD_FACTS) now[name] = entry.values[name] ?? 0
+    const cup = Object.entries(entry.portions).find(([what]) => /^1 cup\b/.test(what))
+    if (cup) now.cup = cup[1]
+    fill(picked, `Filled in from ${originText(`${entry.code} ${entry.name}`)}. Save to use it.`)
+    draw()
+  }
   const askAi = guard(async (event) => {
     const button = event.currentTarget
     button.disabled = true
@@ -161,11 +225,14 @@ export async function editFoodFacts(food) {
     () => [
       kind && h('p', h('b', `Only for lines with: ${kind}`)),
       h('p.soft', said, ' Changes count for every recipe.'),
+      picked,
       box,
+      referenceBox(food.name, choose),
       state.site.ai && !kind && h('div', h('button.btn', { type: 'button', onclick: askAi }, 'Fill in with AI')),
     ],
     (close) => {
-      const send = (body) => guard(async () => (await api(path, 'PUT', { values: body, kind }), close(true)))
+      const send = (body) =>
+        guard(async () => (await api(path, 'PUT', { values: body, kind, code: chosen?.code }), close(true)))
       return [
         builtIn &&
           source !== 'table' &&

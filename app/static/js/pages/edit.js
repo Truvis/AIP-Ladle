@@ -4,24 +4,13 @@
  * Ingredients and steps are typed as plain text, one per line, because that is quicker than filling in a row
  * of boxes for each. A line ending in a colon starts a group ("For the sauce:").
  */
-import { nameList, VISIBILITIES } from '../actions.js'
+import { nameList, seenByControl, seenByValues } from '../actions.js'
 import { api, state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
 import { plural } from '../format.js'
 import { go, guardLeaving } from '../router.js'
 import { FACTS } from '../label.js'
-import {
-  chip,
-  completing,
-  confirmAction,
-  field,
-  guard,
-  lineSource,
-  picture,
-  segmented,
-  toast,
-  wholeSource,
-} from '../widgets.js'
+import { chip, completing, confirmAction, field, guard, lineSource, picture, toast, wholeSource } from '../widgets.js'
 
 /** Rows with a section and text, back to the text shown in the form. */
 export function rowsToText(rows, separator) {
@@ -300,7 +289,9 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
 
   /* saving */
 
-  let visibility = recipe.visibility || state.user.prefs.visibility || 'public'
+  let seenBy = recipe.visibility || state.user.prefs.visibility || 'public'
+  const left = recipe.id && seenBy === 'household' && !recipe.household // it is for one that this person is no longer in
+  if (seenBy === 'household' && !left) seenBy += `:${recipe.household?.id ?? state.site.household_id}`
   const release = guardLeaving(() => changed)
   const saveButton = h('button.btn.main', saveLabel)
   const save = guard(async (event) => {
@@ -318,7 +309,7 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
         tags,
         hidden_tags: hidden,
         images,
-        visibility,
+        ...seenByValues(seenBy),
         nutrition,
         published: recipe.published || '',
         ...(recipe.details && { details: recipe.details }),
@@ -371,11 +362,17 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
         nameList(tags, { onchange: touch, placeholder: 'Dinner, Mexican, slow cooker' }),
         foundBox,
       ),
-      h(
-        'div.field',
-        h('span.label', 'Who can see it'),
-        segmented(VISIBILITIES, visibility, (value) => ((visibility = value), touch()), 'Who can see it'),
-      ),
+      (!recipe.id || recipe.can_decide) &&
+        h(
+          'div.field',
+          h('span.label', 'Who can see it'),
+          seenByControl(
+            seenBy,
+            (value) => ((seenBy = value), touch()),
+            'Who can see it',
+            left ? [['household', 'A household you left']] : [],
+          ),
+        ),
       field('Source link', simple.source_url),
       field('Site or book', completing(simple.source_name, wholeSource('source'))),
       field('Author', completing(simple.author, wholeSource('author'))),

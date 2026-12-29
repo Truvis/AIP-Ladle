@@ -10,7 +10,7 @@ import json
 import logging
 import threading
 
-from . import ai, db, nutrition, upkeep
+from . import ai, db, nutrition, reference, upkeep
 from .ingredients import parse_block
 from .recipes import get_editable, get_visible, remember
 from .vocab import Vocab
@@ -138,11 +138,11 @@ def table(ctx):
     """The whole table that nutrition is worked out with: every food with its "values" for 100 g.
 
     "source" says where the values are from: table (built in), person, ai, or "" if nothing is known. "from" is the entry of
-    the USDA database behind the built-in ones, or "" for reference values of our own. "as" is the food it is counted as,
+    an official table behind them, as nutrition_seed.txt writes it. "as" is the food it is counted as,
     when it isn't in the table itself. "kinds" are the kinds that have values of their own, "uses" the number of recipes.
     """
-    kept = {row["food_id"]: row["source"] for row in ctx.all("SELECT * FROM food_facts WHERE source<>'none'")}
-    changed = {(row["food_id"], row["words"]) for row in ctx.all("SELECT food_id, words FROM kind_facts")}
+    kept = {row["food_id"]: row for row in ctx.all("SELECT * FROM food_facts WHERE source<>'none'")}
+    changed = {(row["food_id"], row["words"]): row["origin"] for row in ctx.all("SELECT * FROM kind_facts")}
     foods = []
     for food in ctx.all(
         "SELECT f.id, f.name, f.aisle, t.name AS tag, "
@@ -157,19 +157,20 @@ def table(ctx):
                 "words": words,
                 "values": _shown(nutrition.own_kinds.get((name, words), row)),
                 "source": "person" if (food["id"], words) in changed else "table",
-                "from": nutrition.source_of(name, kind=words),
+                "from": changed.get((food["id"], words), nutrition.source_of(name, kind=words)),
             }
             for words, row in nutrition.kinds_of(name)
         ]
+        mine = kept.get(food["id"])
         foods.append(
             {
                 "id": food["id"],
                 "name": food["name"],
                 "aisle": food["aisle"],
                 "uses": food["uses"],
-                "values": _shown(nutrition.own.get(name) if food["id"] in kept else built_in),
-                "source": kept.get(food["id"]) or ("table" if built_in else ""),
-                "from": nutrition.source_of(name, tag),
+                "values": _shown(nutrition.own.get(name) if mine else built_in),
+                "source": mine["source"] if mine else "table" if built_in else "",
+                "from": mine["origin"] if mine else nutrition.source_of(name, tag),
                 "as": counted if counted != name else "",
                 "kinds": kinds,
             }
@@ -183,23 +184,26 @@ def food_facts(ctx):
 
     With ?kind= it is about one kind of the food, named by its words as /api/nutrition has them.
     """
-    food, words = _food(ctx), ctx.query.get("kind", "")
+    food, words, origin_of = _food(ctx), ctx.query.get("kind", ""), None
     if words:
         built_in = _shown(_kind(food, words))
         changed = nutrition.own_kinds.get((food["name"].lower(), words))
         source = "person" if changed else "table"
         values = _shown(changed) or built_in
+        origin_of = ctx.one("SELECT origin FROM kind_facts WHERE food_id=? AND words=?", food["id"], words)
     else:
         kept = ctx.one("SELECT * FROM food_facts WHERE food_id=? AND source<>'none'", food["id"])
         built_in = _shown(nutrition.built_in(food["name"], food["tag"] or ""))
         values = _shown(nutrition.own.get(food["name"].lower()) if kept else None) or built_in
-        source = kept["source"] if kept else "table" if built_in else ""
+        source, origin_of = kept["source"] if kept else "table" if built_in else "", kept
     return {
         "name": food["name"],
         "values": values,
         "source": source,
         "built_in": built_in,
-        "from": nutrition.source_of(food["name"], food["tag"] or "", words),
+        "from": (
+            origin_of["origin"] if origin_of else nutrition.source_of(food["name"], food["tag"] or "", words)
+        ),
     }
 
 
@@ -229,7 +233,8 @@ def _read_values(said):
 def food_facts_save(ctx):
     """Change what 100 g of a food contains, for every recipe: {"values": {...}}, or {"values": null} for the built-in ones.
 
-    With "kind" it is about one kind of the food.
+    With "kind" it is about one kind of the food. "code" is the entry of an official table that the values were filled in
+    from (see /api/reference). It is remembered as their source, unless a number was changed afterwards.
     """
     food, said, words = _food(ctx), ctx.data.get("values"), ctx.text("kind", 300)
     if words:
@@ -239,8 +244,9 @@ def food_facts_save(ctx):
         ctx.con.execute("DELETE FROM food_facts WHERE food_id=?", (food["id"],))
     if said is not None:
         values = _read_values(said)
+        values["origin"] = _origin(ctx.text("code", 20), values)
         if words:
-            columns = [*nutrition.IN_TABLE, "cup", "each"]
+            columns = [*nutrition.IN_TABLE, "cup", "each", "origin"]
             ctx.con.execute(
                 f"INSERT INTO kind_facts(food_id, words, {', '.join(columns)}) VALUES(?,?{',?' * len(columns)})",
                 (food["id"], words, *(values[name] for name in columns)),
@@ -266,9 +272,38 @@ def food_facts_ai(ctx):
     return {"values": found[food["name"]]}
 
 
+def _origin(code, values):
+    """An entry of an official table by its code, "u11282 Onions, raw", when these are its values. Otherwise ""."""
+    entry = reference.table().get(code)
+    pairs = zip(nutrition.IN_TABLE, entry.numbers, strict=True) if entry else ()
+    same = all(abs((values[name] or 0) - (number or 0)) < 0.051 for name, number in pairs)
+    return f"{code} {entry.name}" if entry and same else ""
+
+
+@route("/api/reference", need="admin")
+def find_reference(ctx):
+    """Search the official tables: ?q=onions raw. "foods" have a "code", "name", "group", "values" and "portions"."""
+    return {
+        "foods": [
+            {
+                "code": entry.code,
+                "name": entry.name,
+                "group": entry.group,
+                "values": {
+                    name: round(number, 1) if number is not None else None
+                    for name, number in zip(nutrition.IN_TABLE, entry.numbers, strict=True)
+                },
+                "portions": entry.portions,
+            }
+            for entry in reference.search(ctx.query.get("q", "")[:100])
+        ]
+    }
+
+
 def _keep(con, food_id, source, values):
     """Write down what a food contains."""
-    columns = [*nutrition.IN_TABLE, "cup", "each"]
+    values = {"origin": "", **values}
+    columns = [*nutrition.IN_TABLE, "cup", "each", "origin"]
     con.execute(
         f"INSERT OR REPLACE INTO food_facts(food_id, source, {', '.join(columns)}) VALUES(?,?{',?' * len(columns)})",
         (food_id, source, *(values.get(name) for name in columns)),

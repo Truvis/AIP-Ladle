@@ -200,7 +200,7 @@ def test_proportions_from_the_charts(food, amount, instead):
         ("1 lb ground beef", "1 lb ground turkey"),
         ("2 tbsp fresh basil", "2 tsp dried basil"),
         ("1 tsp dried basil", "1 tbsp basil"),
-        ("4 cloves garlic", "1 tsp garlic powder"),
+        ("4 cloves garlic", "0.5 tsp garlic powder"),
         ("8 oz cream cheese", "8 oz mascarpone"),
     ],
 )
@@ -362,10 +362,10 @@ def test_the_table_of_foods(people, bread):
     boss, ana = people["admin"], people["ana"]
     foods = {food["name"]: food for food in boss.get("/api/nutrition")["foods"]}
     assert len(foods) > 750
-    assert foods["butter"]["from"].endswith("Butter, salted") and foods["butter"]["source"] == "table"
+    assert foods["butter"]["from"].startswith("u1001 Butter, salted") and foods["butter"]["source"] == "table"
     assert foods["milk"]["uses"] >= 1 and foods["milk"]["values"]["cup"] == 244
-    from_usda = sum(bool(food["from"]) for food in foods.values())
-    assert from_usda > 0.6 * len(foods)
+    sourced = sum(bool(food["from"]) for food in foods.values())
+    assert sourced > 0.95 * len(foods)
     before = ana.get(f"/api/recipes/{bread}")["facts"]["facts"]["calories"]
     path = f"/api/names/food/{foods['milk']['id']}/facts"
     values = boss.get(path)["values"]
@@ -414,3 +414,76 @@ def test_weighed_ingredients_get_weighed_substitutes(v):
     assert not any(" g " in text or " oz " in text for text in cream + little), (cream, little)
     # Ounces of a liquid could be taken for fluid ounces
     assert any(re.match(r"0\.8\d+ cup vegetable oil", text) for text in butter), butter
+
+
+# --- searching for recipes in which something works as a substitute ------------------------------
+
+
+@pytest.fixture(scope="module")
+def grains(people):
+    """Recipes without rice in which rice could be used, one with it, and one of somebody else that is private."""
+    ana, ben = people["ana"], people["ben"]
+    recipes = [
+        (ana, "Couscous bowl", ["1 cup couscous", "1 can chickpeas"], "public"),
+        (ana, "Risotto of old", ["4 cups water", "1 cup rice"], "public"),
+        (ana, "Quinoa and beef", ["1 cup quinoa", "1 lb ground beef"], "public"),
+        (ben, "Hidden couscous", ["1 cup couscous"], "private"),
+        (ana, "Meringue shells", ["3 egg whites", "1 cup sugar"], "public"),
+        (ana, "Plain cakes", ["2 eggs", "1 cup flour"], "public"),
+    ]
+    made = []
+    for who, title, ingredients, visibility in recipes:
+        sent = {"title": title, "ingredients": ingredients, "steps": ["Cook."], "visibility": visibility}
+        made.append((who, who("POST", "/api/recipes", sent)["id"]))
+    yield people
+    for who, rid in made:
+        who("DELETE", f"/api/recipes/{rid}")
+
+
+def found(who, query):
+    """What a search gives, as ({title: what would be replaced}, the whole answer)."""
+    answer = who.get(f"/api/recipes?limit=200&{query}")
+    said = {recipe["title"]: recipe.get("instead") for recipe in answer["recipes"]}
+    return said, answer
+
+
+def test_recipes_in_which_rice_could_be_used(grains):
+    plain, answer = found(grains["ana"], "with=rice")
+    assert "Risotto of old" in plain and "Couscous bowl" not in plain
+    wide, more = found(grains["ana"], "with=rice&subs=1")
+    assert (
+        wide["Couscous bowl"] == [{"use": "rice", "for": "couscous"}]
+        or wide["Couscous bowl"][0]["for"] == "couscous"
+    )
+    assert wide["Risotto of old"] is None and "Quinoa and beef" in wide
+    assert "Hidden couscous" not in wide and "Plain cakes" not in wide
+    assert answer["with_subs"] == more["total"] - answer["total"] > 0 == more["with_subs"]
+    titles = [recipe["title"] for recipe in more["recipes"]]
+    having = [title for title in titles if wide[title] is None]
+    assert titles[: len(having)] == having  # those that have it themselves come first
+    assert "Hidden couscous" in found(grains["ben"], "with=rice&subs=1")[0]
+
+
+def test_typing_the_ingredient_in_the_search_does_the_same(grains):
+    plain, answer = found(grains["ana"], "q=rice")
+    wide, more = found(grains["ana"], "q=rice&subs=1")
+    assert "Couscous bowl" in wide and "Couscous bowl" not in plain
+    assert answer["with_subs"] == more["total"] - answer["total"]
+    assert found(grains["ana"], "q=meringue")[1]["with_subs"] == 0  # not a food
+
+
+def test_a_substitute_for_one_kind_only(grains):
+    """Applesauce replaces an egg, but not the whites of a meringue. Something for whites isn't offered for whole eggs."""
+    wide, _ = found(grains["ana"], "with=applesauce&subs=1")
+    assert "Plain cakes" in wide and "Meringue shells" not in wide
+    wide, _ = found(grains["ana"], "with=egg substitute&subs=1")
+    assert "Meringue shells" in wide and "Plain cakes" in wide
+
+
+def test_substitutes_together_with_other_filters(grains):
+    wide, answer = found(grains["ana"], "with=rice&with=ground beef&without=chickpeas&subs=1")
+    assert "Quinoa and beef" in wide and "Couscous bowl" not in wide
+    both, _ = found(grains["ana"], "with=rice&with=ground turkey&subs=1")
+    assert {swap["for"] for swap in both["Quinoa and beef"]} == {"quinoa", "ground beef"}
+    pages = [found(grains["ana"], f"with=rice&subs=1&sort=title&limit=1&offset={n}")[1] for n in range(2)]
+    assert pages[0]["recipes"][0]["id"] != pages[1]["recipes"][0]["id"]

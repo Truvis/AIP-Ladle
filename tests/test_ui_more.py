@@ -397,9 +397,8 @@ def test_the_pantry(visit, add, people):  # noqa: F811
     page.goto("/pantry")
     box = page.get_by_label("Add to pantry")
     box.press_sequentially("salt, 3 cans black b")
-    expect(page.locator(".suggest li:visible")).to_have_text(
-        ["black beans", "black bean sauce", "refried beans"]
-    )
+    expect(page.locator(".suggest li:visible").first).to_have_text("black beans")
+    expect(page.locator(".suggest li:visible", has_text="black bean sauce")).to_be_visible()
     page.keyboard.press("Tab")
     page.keyboard.type(", 2 lb rice")
     press(page, "Add")
@@ -591,10 +590,11 @@ def test_substitutes_change_the_page_and_the_label(visit, add, people):  # noqa:
     )
     page = visit("ana")
     page.goto(f"/recipe/{rid}")
-    assert page.locator(".swap").count() == 0  # nothing to see until somebody asks
+    assert page.get_by_role("button", name="Substitutes", exact=True).count() == 0
+    expect(page.get_by_role("button", name="Substitutes for butter")).to_be_visible()  # without asking for it
+    assert page.locator(".subs").count() == 0
     unfold(page, "Nutrition")
     before = calories(page)
-    press(page, "Substitutes")
     press(page, "Substitutes for butter")
     offered = page.locator(".subs tbody tr")
     expect(offered.first).to_contain_text("½ cup butter")
@@ -634,7 +634,6 @@ def test_substitutes_change_the_page_and_the_label(visit, add, people):  # noqa:
     expect(page.locator(".swapped-line")).to_be_hidden()
     assert calories(page) == before
     # The recipe was edited: a choice for a line that is gone doesn't come back at another one
-    press(page, "Substitutes")
     press(page, "Substitutes for butter")
     page.locator(".subs tbody tr", has_text="margarine").get_by_role("radio").check()
     recipe = people["ana"].get(f"/api/recipes/{rid}")
@@ -648,7 +647,6 @@ def test_substitutes_for_a_visitor_on_a_phone(visit, add):  # noqa: F811
     rid = add("Plain Pancakes", ["1 cup milk", "1 egg", "1 cup flour"], servings=2)
     page = visit(phone=True)
     page.goto(f"/recipe/{rid}")
-    page.get_by_role("button", name="Substitutes", exact=True).tap()
     page.get_by_role("button", name="Substitutes for milk").tap()
     page.locator(".subs label", has_text="oat milk").tap()
     expect(page.locator(".ingredient", has_text="oat milk")).to_contain_text("Instead of 1 cup milk")
@@ -716,7 +714,6 @@ def test_the_substitutes_in_settings(visit, add):  # noqa: F811
     page.locator("dialog").last.get_by_role("button", name="Remove").click()
     expect(first.locator("tr", has_text="soy milk")).to_contain_text("Removed")
     page.goto(f"/recipe/{rid}")
-    press(page, "Substitutes")
     press(page, "Substitutes for milk")
     expect(page.locator(".subs")).to_contain_text("hazelnut milk")
     expect(page.locator(".subs")).not_to_contain_text("soy milk")
@@ -724,6 +721,56 @@ def test_the_substitutes_in_settings(visit, add):  # noqa: F811
     press(page, "Changed here")
     press(page, "Put back")
     toast(page, "Back to the built-in one")
+
+
+def test_the_databases_in_settings(visit, people):  # noqa: F811
+    """What there is, what an update would change, using it and going back."""
+    import test_databases as made
+
+    page = visit("boss")
+    page.goto("/settings/databases")
+    for words in (
+        "ways of writing them",
+        "Colorado State University",
+        "Open Licence 2.0",
+        "of CIQUAL, complete",
+    ):
+        expect(page.locator(".settings")).to_contain_text(words)
+    wrong = {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"Buy onions"}
+    page.get_by_label("Choose a file").set_input_files(wrong)
+    toast(page, "a file of FoodData Central")
+    update = {"name": "foundation_2025-12-18.zip", "mimeType": "application/zip", "buffer": made.usda_csv()}
+    page.get_by_label("Choose a file").set_input_files(update)
+    expect(page.locator("h3", has_text="FoodData Central, Foundation Foods 2025-12-18")).to_be_visible()
+    expect(page.locator(".food-facts tr", has_text="onion").first).to_contain_text("33")
+    press(page, "Use this")
+    toast(page, "The new databases are in use")
+    expect(page.get_by_text("In use since")).to_be_visible()
+    made.settled(people["admin"])
+    press(page, "Go back")
+    page.locator("dialog").get_by_role("button", name="Go back").click()
+    toast(page, "Back to the databases from before")
+    expect(page.get_by_text("In use since")).to_be_hidden()
+    made.settled(people["admin"])
+
+
+def test_an_official_entry_for_a_food(visit):  # noqa: F811
+    page = visit("boss")
+    page.goto("/settings/nutrition")
+    page.get_by_label("Find a food").fill("shallot")
+    press(page, "Change shallot")
+    dialog = page.locator("dialog")
+    dialog.locator("summary").click()
+    dialog.get_by_label("Search the official tables").fill("onions sweet raw")
+    dialog.locator(".pick", has_text="Onions, sweet, raw").click()
+    expect(dialog.get_by_label("Calories")).to_have_value("32")
+    dialog.get_by_role("button", name="Save").click()
+    toast(page, "Saved")
+    row = page.locator("tr", has=page.get_by_text("shallot", exact=True))
+    expect(row).to_contain_text("Chosen here. USDA: Onions, sweet, raw")
+    press(page, "Change shallot")
+    press(page, "Use the built-in values")
+    expect(row).to_contain_text("CIQUAL agrees")
 
 
 def test_the_camera_on_a_phone(visit):  # noqa: F811
@@ -808,3 +855,116 @@ def test_cooking_with_a_long_title_on_a_phone(visit, add):  # noqa: F811
     for part in (".cook header button", ".cook .segments", ".cook footer .btn"):
         box = page.locator(part).last.bounding_box()
         assert box["x"] >= 0 and box["x"] + box["width"] <= page.viewport_size["width"], part
+
+
+# --- households ----------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def cabin(people):  # noqa: F811
+    """A second household, in which Ana manages and Ben isn't yet."""
+    ana = people["ana"]
+    new = ana("POST", "/api/households", {"name": "The cabin"})["id"]
+    first = next(one["id"] for one in ana.get("/api/households")["households"] if one["id"] != new)
+    yield new
+    for person in ana.get("/api/households")["households"]:
+        if person["id"] == new:
+            for one in person["people"]:
+                if one["name"] != "Ana":
+                    ana("DELETE", f"/api/households/{new}/people/{one['id']}")
+    ana("PUT", "/api/households/here", {"id": first})
+    ana("DELETE", f"/api/households/{new}")
+
+
+def test_a_household_of_your_own(visit, add, people):  # noqa: F811
+    """Start one, add somebody, make them a manager, take them out, rename it and delete it again."""
+    page = visit("ana")
+    dialog = page.locator("dialog")
+    expect(page.locator(".household")).to_have_count(0)  # nothing to choose with only one
+    page.goto("/settings/households")
+    press(page, "New household")
+    dialog.get_by_label("Name").fill("The cabin")
+    press(page, "Create household")
+    block = page.locator(".setting", has_text="The cabin")
+    expect(block).to_contain_text("Ana (you)")
+    block.get_by_label("Add somebody to The cabin").fill("nobody")
+    block.get_by_role("button", name="Add", exact=True).click()
+    toast(page, "Nobody on this site has that user name")
+    block.get_by_label("Add somebody to The cabin").fill("boss")
+    page.keyboard.press("Enter")
+    toast(page, "Boss is in The cabin now")
+    person = block.locator(".person", has_text="Boss")
+    person.get_by_role("button", name="Actions for Boss").click()
+    person.get_by_role("button", name="Make a manager").click()
+    expect(person).to_contain_text("Manager")
+    person.get_by_role("button", name="Actions for Boss").click()
+    person.get_by_role("button", name="Take out of the household").click()
+    dialog.get_by_role("button", name="Take out").click()
+    expect(person).to_have_count(0)
+    choose = lambda action: (
+        press(page, "Actions for The cabin"),
+        block.get_by_role("button", name=action, exact=True).click(),
+    )
+    choose("Rename")
+    dialog.get_by_label("Name").fill("The old cabin")
+    press(page, "Save")
+    expect(page.get_by_role("heading", name="The old cabin")).to_be_visible()
+    press(page, "Actions for The old cabin")
+    page.locator(".menu:visible").get_by_role("button", name="Delete").click()
+    dialog.get_by_role("button", name="Delete").click()
+    expect(page.get_by_role("heading", name="The old cabin")).to_have_count(0)
+
+
+def test_recipes_for_a_household(visit, add, people, cabin):  # noqa: F811
+    """Choose who sees a recipe, search by household, and go from one to the other in the menu."""
+    rid = add("Cabin stew")
+    add("For everybody")
+    page = visit("ana")
+    cards = page.locator(".card")
+    page.goto(f"/recipe/{rid}/edit")
+    page.get_by_label("Who can see it").select_option(label="The cabin")
+    press(page, "Save changes")
+    expect(page.locator("main")).to_contain_text("Only The cabin can see this")
+    people["boss"].get(f"/api/recipes/{rid}", 404)
+    page.goto(f"/recipe/{rid}/edit")
+    expect(page.get_by_label("Who can see it")).to_have_value(f"household:{cabin}")
+
+    page.goto("/")
+    expect(cards).to_have_count(2)
+    expect(page.locator(".card", has_text="Cabin stew").locator(".badge")).to_have_text("The cabin")
+    press(page, "Household", exact=True)
+    page.locator(".panel:visible").get_by_role("button", name="The cabin").click()
+    expect(cards).to_have_count(1)
+    expect(page.locator(".chips").first).to_contain_text("From The cabin")
+    page.reload()  # it is in the address
+    expect(cards.locator("h3")).to_have_text("Cabin stew")
+    press(page, "Household", exact=True)
+    page.locator(".panel:visible").get_by_role("button", name="Public recipes").click()
+    expect(cards.locator("h3")).to_have_text("For everybody")
+    press(page, "Remove Public recipes")
+    expect(cards).to_have_count(2)
+
+    # The lists are those of the household you are in
+    page.goto("/shopping")
+    page.locator("#side .household").click()
+    page.locator("#side .menu").get_by_role("button", name="The cabin").click()
+    toast(page, "You’re in The cabin now")
+    expect(page.locator("#side .household")).to_contain_text("The cabin")
+    assert people["ana"].get("/api/boot")["household_id"] == cabin
+
+
+def test_choosing_a_household_for_many(visit, add, people, cabin):  # noqa: F811
+    """For a selection, and for everything that is imported at once."""
+    one, two = add("One"), add("Two")
+    page = visit("ana")
+    page.goto("/")
+    for title in ("One", "Two"):
+        page.locator(".card", has_text=title).hover()
+        page.get_by_label(f"Select {title}").check()
+    page.locator(".selection").get_by_role("button", name="More").click()
+    page.locator(".selection").get_by_role("button", name="Change who can see them").click()
+    page.locator("dialog").get_by_label("Who can see these").select_option(label="The cabin")
+    press(page, "Save")
+    toast(page, "Saved")
+    for rid in (one, two):
+        assert people["ana"].get(f"/api/recipes/{rid}")["household"]["name"] == "The cabin"

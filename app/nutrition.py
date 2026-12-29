@@ -15,8 +15,8 @@ The numbers of each recipe are kept in the nutrition table. They can be worked o
 import json
 import re
 from functools import cache
-from pathlib import Path
 
+from . import data
 from .ingredients import VOL, WEIGHT, every_food
 
 # Our name -> (the name in schema.org's standard, its unit). In the order of the label.
@@ -137,6 +137,7 @@ FRYING = re.compile(
 )
 FAT_KEPT = 0.12  # the part of the oil in a deep pan that ends up in the food
 MUCH_OIL = 400  # grams: nobody eats that much, whatever the line says
+MUCH_SPRAY = 5  # grams: what half a minute of spraying gives
 FOR_WATER = re.compile(
     r"for (?:the )?(?:pasta |boiling |cooking )*water|\bbrin(?:e|ing)\b|for boiling|for the pasta", re.I
 )
@@ -231,20 +232,35 @@ def numbers(said):
 
 @cache
 def _read_table():
-    """nutrition_seed.txt as four dicts.
+    """The table in use, which is kept in memory. See read_table()."""
+    return read_table(data.path("nutrition_seed.txt").read_text("utf-8"))
+
+
+def forget_table():
+    """Read the table again the next time, because other files are in use now (see databases.py)."""
+    _read_table.cache_clear()
+
+
+def sources():
+    """{food, or (food, words of a kind): where its facts are from} for everything in the table."""
+    return _read_table()[3]
+
+
+def read_table(text):
+    """The text of nutrition_seed.txt as four dicts.
 
     foods:    {food: (facts for 100 g, grams in a cup, grams of one)}
     kinds:    {food: [(words, that same tuple), ...]}
     packages: {(word, food or ""): grams}
-    sources:  {food: "11282 Onions, raw"}, the entry of the USDA database that a food's facts are from, or "". For a kind:
-              {(food, words)}
+    sources:  {food: "u11282 Onions, raw / c20034 Onion, raw"}: where a food's facts are from, as that file writes it (see
+              its first lines). For a kind: {(food, words)}
     """
     foods: dict[str, tuple] = {}
     kinds: dict[str, list] = {}
     packages: dict[tuple, float] = {}
     sources: dict[str, str] = {}
     section = ""
-    for line in Path(__file__).with_name("nutrition_seed.txt").read_text("utf-8").splitlines():
+    for line in text.splitlines():
         if line.startswith("## "):
             section = line[3:].strip()
         if not line or line.startswith("#"):
@@ -265,10 +281,10 @@ def _read_table():
         for food in names.split(","):
             if listed:
                 kinds.setdefault(food.strip(), []).append((listed, (values, *weights)))
-                sources[food.strip(), ", ".join(listed)] = source.strip().removeprefix("-")
+                sources[food.strip(), ", ".join(listed)] = source.strip()
             else:
                 foods[food.strip()] = (values, *weights)
-                sources[food.strip()] = source.strip().removeprefix("-")
+                sources[food.strip()] = source.strip()
     return foods, kinds, packages, sources
 
 
@@ -323,7 +339,7 @@ def counted_as(food, tag=""):
 
 
 def source_of(food, tag="", kind=""):
-    """The entry of the USDA database that the built-in facts of a food, or of a kind of it, are from. "" for none."""
+    """Where the built-in facts of a food, or of a kind of it, are from, as nutrition_seed.txt says it. "" for none."""
     sources = _read_table()[3]
     return sources.get((food.lower(), kind), "") if kind else sources.get(counted_as(food, tag), "")
 
@@ -352,21 +368,23 @@ def _is_cooked(text, unit):
     return not after or unit in VOL and unit != ""
 
 
-def _is_dried(text, unit):
-    """Whether beans are the dried ones: when it says so, or when they are bought by the pound."""
+def _is_dried(text, unit, aisle):
+    """Whether beans or herbs are the dried ones: when it says so. By the pound, beans are too, and herbs are fresh."""
     if re.search(r"\bcans?\b|canned|\btins?\b|drained|\bcooked\b(?! (?:according|until))", text, re.I):
         return False
-    return bool(re.search(r"\bdried\b|\bdry\b|soaked|picked over|\bsorted\b", text, re.I)) or unit == "lb"
+    return bool(re.search(r"\bdried\b|\bdry\b|soaked|picked over|\bsorted\b", text, re.I)) or (
+        unit == "lb" and aisle != "Produce"
+    )
 
 
 def facts_of(item):
     """The row of the table for a line of a recipe: the kind it names ("skim milk"), or else the food in general."""
     text = f"{item.get('about') or ''} {item.get('rest') or ''}{' canned' if item['unit'] == 'can' else ''}"
-    cooked, dried = _is_cooked(text, item["unit"]), _is_dried(text, item["unit"])
+    cooked, dried = _is_cooked(text, item["unit"]), _is_dried(text, item["unit"], item.get("aisle"))
     for words, row in _read_table()[1].get(item["food"], ()):
         row = own_kinds.get((item["food"], ", ".join(words)), row)
         if "dried" in words:
-            if dried:
+            if dried or any(_says(word).search(text) for word in words if word != "dried"):  # "rubbed sage"
                 return row
             continue
         if "cooked" in words and cooked:
@@ -436,7 +454,9 @@ def grams(item, row):
 def _eaten(item, weight):
     """The part of an ingredient that ends up on the plate: little of the oil for frying, or the salt in the water."""
     text = item.get("rest") or ""
-    if item.get("tag", "").endswith("oil") or item["food"] in ("lard", "shortening", "ghee"):
+    if item["food"] == "cooking spray":
+        return min(weight, MUCH_SPRAY)  # "1 can cooking spray" is what to have at hand, not what goes in
+    if (item.get("tag") or "").endswith("oil") or item["food"] in ("lard", "shortening", "ghee"):
         if weight > MUCH_OIL or (weight > 60 and FRYING.search(text)):
             return min(110, max(40, weight * FAT_KEPT))
     if re.search(r"\bzest", text, re.I) and not re.search(r"juice", text, re.I) and item["unit"] not in VOL:

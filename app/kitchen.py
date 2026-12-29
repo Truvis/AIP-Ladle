@@ -31,13 +31,17 @@ def _day(value):
 # --- calendar ------------------------------------------------------------------------------------
 
 
+# What the people of a household can all see
+FEED = "(r.visibility<>'private' OR (r.household_only=1 AND r.household_id=p.household_id))"
+
+
 def _entries(ctx, household, start, end):
     """The calendar from one day to another, both included.
 
     Someone may plan their own private recipe on the shared calendar. Others then see that something is
     planned, but not what: the condition below is repeated for every column that would give it away.
     """
-    allowed = visible(ctx) if ctx.user else "r.visibility<>'private'"  # the calendar feed has no user
+    allowed = visible(ctx) if ctx.user else FEED  # the calendar feed has no user
     return ctx.all(
         f"""SELECT p.id, p.day, p.meal, p.note, p.servings, p.made, u.display_name AS by,
         CASE WHEN r.id IS NULL THEN p.title WHEN {allowed} THEN r.title ELSE 'Private recipe' END AS title,
@@ -71,6 +75,8 @@ def idea_foods(vocab, title):
     """
     found = []
     for piece in re.split(r"\s*(?:\+|&|,|/|\band\b|\bwith\b)\s*", title, flags=re.I):
+        if re.match(r"left-?over", piece, re.I):  # it is there already, so there is nothing to get
+            continue
         for food in vocab.exactly(piece) or []:
             if food not in found:
                 found.append(food)
@@ -290,7 +296,9 @@ def _needed(ctx, picks):
         else:
             factor = as_number(pick.get("scale")) or 1
         # Other people on the list only get to see the names of recipes they may read.
-        source = {"id": recipe["id"], "title": recipe["title"] if recipe["visibility"] != "private" else ""}
+        is_ours = recipe["household_only"] and recipe["household_id"] == ctx.hid
+        shown = recipe["visibility"] != "private" or is_ours
+        source = {"id": recipe["id"], "title": recipe["title"] if shown else ""}
         for row in ctx.all(
             "SELECT i.*, f.name AS food, f.aisle FROM ingredients i LEFT JOIN foods f ON f.id=i.food_id "
             "WHERE recipe_id=? AND part<>'or' ORDER BY pos, i.id",

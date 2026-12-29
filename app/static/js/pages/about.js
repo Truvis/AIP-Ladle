@@ -24,9 +24,20 @@ function installedLines(found) {
   ]
 }
 
+/** Whose work this is, where the code is and where to report a bug. Nothing is opened until somebody follows a link. */
+function ownerLines({ owner, years, contact, repository, issues }) {
+  const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text)
+  return h(
+    'div',
+    h('p', `© ${years} ${owner}`),
+    h('p', h('a', { href: `mailto:${contact}` }, contact)),
+    repository && h('p', link(repository, 'Source code'), ' · ', link(issues, 'Report a bug')),
+  )
+}
+
 /** /settings/about */
 export default async function aboutPage(root) {
-  const { version, releases, installed } = await api('/api/about')
+  const { version, releases, installed, copyright } = await api('/api/about')
   const now = releases.find((release) => release.version === version)
   const lines = installed ? installedLines(installed) : []
   const copy = guard(async () => {
@@ -53,6 +64,7 @@ export default async function aboutPage(root) {
           h('p.help', 'Ladle doesn’t look for new versions by itself. The README says how to update.'),
       ),
     ),
+    section('Copyright', '', ownerLines(copyright)),
     installed &&
       section(
         'This installation',

@@ -106,7 +106,9 @@ function sourceLink(recipe) {
 /** One quiet line under the buttons: the source, who can see it, and when it was made. */
 function summaryLine(recipe) {
   const site = sourceLink(recipe)
-  const seenBy = { private: 'Only you can see this. ', members: 'Members only. ' }[recipe.visibility]
+  const names = { private: 'Only you can see this. ', members: 'Members only. ' }
+  const home = recipe.household ? `Only ${recipe.household.name} can see this. ` : 'Only a household can see this. '
+  const seenBy = recipe.visibility === 'household' ? home : names[recipe.visibility]
   return h(
     'p.soft.small',
     site && ['From ', site, '. '],
@@ -209,7 +211,6 @@ export default async function recipePage(root, params, id, token) {
   let system = preferredUnits()
   const progress = progressOf(recipe.id) // what is checked off
   const swaps = substitutesOf(recipe, token)
-  let offering = false // whether the substitutes are shown
   let opened = null // the ingredient whose substitutes are open
   if (swaps.count()) await swaps.load().catch(() => {}) // offline: then the recipe as it is written
 
@@ -246,7 +247,7 @@ export default async function recipePage(root, params, id, token) {
     )
   }
 
-  /** One line of the checklist. While the substitutes are shown it has a button that opens those for this ingredient. */
+  /** One line of the checklist. If something can be used instead, it ends in a button that opens the choices. */
   function ingredientRow(ingredient, index) {
     const factor = wanted / written
     const { amount, text, hint } = showIngredient(ingredient, factor, system)
@@ -265,7 +266,7 @@ export default async function recipePage(root, params, id, token) {
         sub && h('span.help', `Instead of ${`${amount} ${text}`.trim()}`),
       ),
     )
-    if (!offering || !swaps.options(index).length) return line
+    if (!swaps.options(index).length) return h('div.with-swap', line)
     const isOpen = opened === index
     const toggle = () => ((opened = isOpen ? null : index), draw())
     const pick = (id) => (swaps.pick(index, id), draw())
@@ -329,21 +330,6 @@ export default async function recipePage(root, params, id, token) {
 
   /* substitutes and nutrition */
 
-  const offer = h('button.btn.show-subs.no-print', {
-    type: 'button',
-    'aria-pressed': 'false',
-    onclick: guard(async () => {
-      await swaps.load()
-      offering = !offering
-      opened = null
-      offer.setAttribute('aria-pressed', String(offering))
-      if (offering && !recipe.ingredients.some((_, index) => swaps.options(index).length))
-        toast('There are no substitutes on the list for these ingredients')
-      draw()
-    }),
-  })
-  fill(offer, icon('swap'), 'Substitutes')
-
   const nutritionBox = h('div.nutrition')
   const calories = h('span')
   const nutritionFold =
@@ -362,6 +348,7 @@ export default async function recipePage(root, params, id, token) {
     swaps.load().then(show, () => {}) // without them there still is the label
   }
   draw()
+  if (recipe.ingredients.length && !swaps.count()) swaps.load().then(draw, () => {}) // the buttons follow a moment later
 
   const changeUnits = (value) => {
     system = value
@@ -452,7 +439,7 @@ export default async function recipePage(root, params, id, token) {
           ),
         menuItem('print', 'Print', () => setTimeout(print, 50)), // after the menu has closed
         menuItem('copy', 'Copy as text', () => copyText(asText())),
-        recipe.can_edit && menuItem('link', 'Share a link', () => shareRecipe(recipe)),
+        recipe.can_decide && menuItem('link', 'Share a link', () => shareRecipe(recipe)),
         member && menuItem('copy', 'Make my own version', makeCopy),
         recipe.can_edit && [
           menuLink('edit', 'Edit', `/recipe/${recipe.id}/edit`),
@@ -463,7 +450,7 @@ export default async function recipePage(root, params, id, token) {
           ),
           member && state.site.ai && menuItem('spark', 'Improve with AI', () => improve(recipe.id, reload)),
           member && menuItem('clock', 'Earlier versions', () => showVersions(recipe.id, reload)),
-          menuItem('trash', 'Delete', remove, true),
+          recipe.can_decide && menuItem('trash', 'Delete', remove, true),
         ],
       ]),
     ),
@@ -541,7 +528,6 @@ export default async function recipePage(root, params, id, token) {
               ),
             ),
           ),
-          recipe.ingredients.length > 0 && offer,
           swappedLine,
           checkedLine,
           ingredientList,

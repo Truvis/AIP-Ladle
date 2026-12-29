@@ -22,18 +22,27 @@ from .steps import explain
 from .vocab import Vocab, key
 from .web import Fail, as_id, as_number, route
 
-VISIBILITIES = ("public", "members", "private")
+VISIBILITIES = ("public", "members", "household", "private")
 
 # --- who may see what ----------------------------------------------------------------------------
 #
-# Every query that returns recipes goes through visible(). Private recipes are hidden from admins too: the
-# app only shows them to their owner.
+# Every query that returns recipes goes through visible(). Private recipes are hidden from admins too: the app only shows
+# them to their owner. One for a household is kept as a private recipe with "household_only", and shown to its people.
+
+FOR_HOUSEHOLD = "({0}.household_only=1 AND {0}.household_id IS NOT NULL)"  # with the name of the table
+# Who may see a recipe, as the app names it (one of VISIBILITIES)
+SEEN_BY = (
+    f"CASE WHEN r.visibility='private' AND {FOR_HOUSEHOLD.format('r')} THEN 'household' ELSE r.visibility END"
+)
 
 
 def visible(ctx, alias="r"):
     """An SQL condition for the recipes this visitor may read. `alias` is the table's name in the query."""
     if ctx.user:
-        return f"({alias}.visibility<>'private' OR {alias}.owner_id={int(ctx.uid)})"
+        return (
+            f"({alias}.visibility<>'private' OR {alias}.owner_id={int(ctx.uid)} OR ({FOR_HOUSEHOLD.format(alias)} "
+            f"AND {alias}.household_id IN (SELECT household_id FROM members WHERE user_id={int(ctx.uid)})))"
+        )
     return f"{alias}.visibility='public'" if ctx.settings["public_browsing"] else "0"
 
 
@@ -49,12 +58,33 @@ def get_visible(ctx, rid):
     return recipe
 
 
+def may_edit(ctx, recipe):
+    """Whether this person may change a recipe that they can see: their own, one of a household they are in, or any for
+    an admin."""
+    return bool(ctx.user) and (recipe["owner_id"] == ctx.uid or ctx.admin or _is_for_household(recipe))
+
+
+def _is_for_household(recipe):
+    """Whether only the people of a household can see a recipe."""
+    return bool(recipe["visibility"] == "private" and recipe["household_only"] and recipe["household_id"])
+
+
 def get_editable(ctx, rid):
-    """A recipe's row, if this person may change it: their own, or any they can see for an admin."""
+    """A recipe's row, if this person may change it. See may_edit()."""
     recipe = get_visible(ctx, rid)
-    if recipe["owner_id"] != ctx.uid and not ctx.admin:
+    if not may_edit(ctx, recipe):
         text = "Only the person who added this recipe can change it. You can save your own copy instead."
         raise Fail(text, 403)
+    return recipe
+
+
+def get_own(ctx, rid):
+    """A recipe's row, if this person may decide what happens to it: delete it, share it, or choose who sees it. Those of
+    a household can be edited by all its people, but this is for whoever added it, and for an admin who can see it.
+    """
+    recipe = get_editable(ctx, rid)
+    if recipe["owner_id"] != ctx.uid and not ctx.admin:
+        raise Fail("Only the person who added this recipe can do that.", 403)
     return recipe
 
 
@@ -106,9 +136,19 @@ def full(ctx, recipe):
     ratings = [review["rating"] for review in recipe["reviews"] if review["rating"]]
     recipe["rating"] = round(sum(ratings) / len(ratings), 1) if ratings else None
     recipe["mine"] = recipe["owner_id"] == ctx.uid
-    recipe["can_edit"] = recipe["mine"] or ctx.admin
-    if not recipe["can_edit"]:
+    recipe["can_edit"] = may_edit(ctx, recipe)
+    recipe["can_decide"] = recipe["mine"] or ctx.admin  # see get_own()
+    if not recipe["can_decide"]:
         recipe.pop("share_token", None)  # knowing it would let them pass a private recipe on
+    if _is_for_household(recipe):
+        recipe["visibility"] = "household"
+    del recipe["household_only"]
+    belongs = ctx.user and ctx.one(  # the names of other households are nobody's business
+        "SELECT h.id, h.name FROM households h JOIN members m ON m.household_id=h.id WHERE h.id=? AND m.user_id=?",
+        recipe.pop("household_id"),
+        ctx.uid,
+    )
+    recipe["household"] = belongs or None
     if ctx.user:
         recipe.update(_history(ctx, rid))
     return recipe
@@ -202,6 +242,64 @@ def ingredient_clause(vocab, text):
     return condition, [f"%{escaped}%"], text.strip()
 
 
+def fits(words, text):
+    """Whether a line of a recipe has one of the words of a substitute: "yolk, yolks" and "3 egg yolks"."""
+    return any(
+        re.search(rf"(?<!\w){re.escape(word.strip())}s?(?!\w)", text, re.I)
+        for word in words.split(",")
+        if word.strip()
+    )
+
+
+def stands_in(ctx, vocab, text):
+    """An SQL condition for lines of recipes in which an ingredient works as a substitute, or None if there are none.
+
+    text: the ingredient, as for ingredient_clause(). A general word counts for everything with that tag.
+
+    The condition is about a row "x" of the ingredients table. It goes by the same rules as the choices on a recipe's page:
+    a list for one kind of a food ("egg yolks") goes before the general one, and a line with two foods has no choices.
+    Returns (condition, its values, {food id: name of the substitute}).
+    """
+    typed = key(text)
+    tag, _ = vocab.tag_for(text)
+    food = vocab.foods.get(vocab.food_keys.get(typed))
+    if food and not (tag and key(food["name"]) == key(tag["name"])) and typed not in vocab.tag_names:
+        wanted = {food["id"]}
+    elif tag:
+        wanted = {one["id"] for one in vocab.foods.values() if one["tag_id"] == tag["id"]}
+    else:
+        return None
+    special: dict[int, set[str]] = {}
+    found: list[dict] = []
+    for row in ctx.all(
+        "SELECT food_id, words, main_food_id FROM substitutes WHERE state<>'removed' ORDER BY pos, id"
+    ):
+        if row["words"]:
+            special.setdefault(row["food_id"], set()).add(row["words"])
+        if row["main_food_id"] in wanted and row["food_id"] not in wanted:
+            found.append(row)
+    if not found:
+        return None
+    ctx.con.create_function("fits", 2, lambda words, line: fits(words or "", line or ""), deterministic=True)
+    plain = {row["food_id"] for row in found if not row["words"] and row["food_id"] not in special}
+    parts = [f"x.food_id IN ({','.join(map(str, plain))})"] if plain else []
+    values = []
+    for row in found:
+        if row["food_id"] in plain:
+            continue
+        if row["words"]:
+            parts.append(f"x.food_id={row['food_id']} AND fits(?, x.original)")
+            values.append(row["words"])
+        else:  # the general list, for lines that no list for one kind goes with
+            parts.append(f"x.food_id={row['food_id']} AND NOT fits(?, x.original)")
+            values.append(",".join(special[row["food_id"]]))
+    alone = "x.part='' AND NOT EXISTS(SELECT 1 FROM ingredients y WHERE y.recipe_id=x.recipe_id AND y.pos=x.pos AND y.part IN ('+','&'))"
+    names: dict[int, str] = {}
+    for row in found:
+        names.setdefault(row["food_id"], vocab.foods[row["main_food_id"]]["name"])
+    return f"({alone} AND ({' OR '.join(f'({part})' for part in parts)}))", values, names
+
+
 # How the list can be sorted. Recipes without a value go last, and equal ones are put in a fixed order so
 # that "show more" never skips or repeats any.
 SORTS = {
@@ -238,12 +336,17 @@ class _Filter:
     """Collects the conditions of a search and their values, in the same order."""
 
     def __init__(self, condition):
-        self.conditions, self.values = [condition], []
+        self.conditions, self.each = [condition], [()]
 
     def add(self, condition, *values):
         """One more condition that has to hold."""
         self.conditions.append(condition)
-        self.values += values
+        self.each.append(values)
+
+    @property
+    def values(self):
+        """All values together."""
+        return [value for values in self.each for value in values]
 
     @property
     def sql(self):
@@ -262,16 +365,23 @@ def search(ctx):
     min_protein, max_carbs …  the least or most of a nutrition fact in one serving (see nutrition.FACTS). Recipes
                              whose nutrition isn't known are left out.
     favorites, mine, never_made   "1" to show only those (signed in)
+    household                the id of one of your households, for the recipes that its people added there. "public" for
+                             those that everyone can see.
     collection               a collection's id
+    subs                     "1" to also find recipes in which an ingredient works as a substitute: for each "with", and for
+                             "q" when it names a food. Recipes that have it themselves go first, and the others say in
+                             "instead" what it would replace: [{"use": "rice", "for": "couscous"}].
     have, pantry             "what can I make?": foods at hand, and "1" to include the pantry
     sort                     one of SORTS, or "random" with a seed
     limit, offset            which part of the list
 
-    Returns the number of matches, this part of the list, and the standard names of the ingredients asked for.
+    Returns the number of matches, this part of the list, and the standard names of the ingredients asked for. Without
+    "subs", "with_subs" says how many more recipes there would be with it (0 when that makes no difference).
     """
     query, vocab = ctx.query, Vocab(ctx.con)
     where = _Filter(visible(ctx))
     resolved: dict[str, list[str]] = {"with": [], "without": []}
+    swaps = _Swaps(ctx, vocab, query.get("subs") == "1")
     sort = query.get("sort")
     order = SORTS.get(sort, SORTS["newest"])
     if sort == "random":
@@ -281,12 +391,14 @@ def search(ctx):
 
     text = (query.get("q") or "").strip()[:200]
     if text:
-        by_relevance = _filter_text(ctx, vocab, where, text)
+        by_relevance = _filter_text(ctx, vocab, where, text, swaps)
         order = order if sort else by_relevance
     for name, prefix in (("with", ""), ("without", "NOT ")):
         for typed in query.getlist(name)[:20]:
             if typed.strip():
                 condition, values, label = ingredient_clause(vocab, typed[:100])
+                if name == "with":
+                    condition, values = swaps.widen(typed[:100], condition, values, len(where.conditions))
                 where.add(prefix + condition, *values)
                 resolved[name].append(label)
     for typed in query.getlist("tag")[:20]:
@@ -327,25 +439,93 @@ def search(ctx):
         order = _order_list(list(missing))
         where.add("r.id IN (%s)" % (",".join(map(str, missing)) or "0"))
 
+    first, first_values = swaps.first()
+    if first and missing is None:
+        order = f"{first}, {order}"
     limit = _whole(query.get("limit"), 48, MOST_AT_ONCE)
     offset = _whole(query.get("offset"), 0)
-    recipes = _list_rows(ctx, where, order, limit, offset)
+    recipes = _list_rows(ctx, where, order, limit, offset, first_values if first and missing is None else [])
+    swaps.explain(recipes)
     for recipe in recipes if missing is not None else ():
         recipe["missing"] = missing[recipe["id"]]
     total = ctx.con.execute(f"SELECT COUNT(*) FROM recipes r WHERE {where.sql}", where.values).fetchone()[0]
-    return {"total": total, "recipes": recipes, "resolved": resolved}
+    more = swaps.others(where, total) if not offset and missing is None else 0
+    return {"total": total, "recipes": recipes, "resolved": resolved, "with_subs": more}
 
 
-def _filter_text(ctx, vocab, where, text):
+class _Swaps:
+    """The part of a search that is about substitutes. See stands_in()."""
+
+    def __init__(self, ctx, vocab, on):
+        self.ctx, self.vocab, self.on = ctx, vocab, on
+        self.found = (
+            []
+        )  # (place in the conditions, the condition and values for "has it", the answer of stands_in)
+
+    def widen(self, text, condition, values, place):
+        """The condition for "uses this ingredient", with the recipes added in which it can replace something."""
+        found = stands_in(self.ctx, self.vocab, text)
+        if not found:
+            return condition, values
+        self.found.append((place, condition, values, found))
+        return self._either(condition, values, found) if self.on else (condition, values)
+
+    @staticmethod
+    def _either(condition, values, found):
+        """Has it, or has something it can replace."""
+        exists = f"EXISTS(SELECT 1 FROM ingredients x WHERE x.recipe_id=r.id AND {found[0]})"
+        return f"({condition} OR {exists})", [*values, *found[1]]
+
+    def first(self):
+        """SQL that puts recipes which have everything themselves before the others, and its values."""
+        if not self.on or not self.found:
+            return "", []
+        has = " AND ".join(condition for _, condition, _, _ in self.found)
+        return f"NOT ({has})", [value for _, _, values, _ in self.found for value in values]
+
+    def explain(self, recipes):
+        """Add to each recipe what the ingredient would replace, where it isn't in the recipe itself."""
+        ids = ",".join(str(recipe["id"]) for recipe in recipes)
+        if not self.on or not ids:
+            return
+        by_id = {recipe["id"]: recipe for recipe in recipes}
+        for _, condition, values, (swap, swap_values, names) in self.found:
+            for row in self.ctx.all(
+                "SELECT x.recipe_id, x.food_id, f.name FROM ingredients x JOIN foods f ON f.id=x.food_id "
+                f"JOIN recipes r ON r.id=x.recipe_id WHERE r.id IN ({ids}) AND {swap} AND NOT {condition} "
+                "GROUP BY x.recipe_id ORDER BY x.recipe_id, x.pos",
+                *swap_values,
+                *values,
+            ):
+                by_id[row["recipe_id"]].setdefault("instead", []).append(
+                    {"use": names[row["food_id"]], "for": row["name"]}
+                )
+
+    def others(self, where, total):
+        """How many more recipes there would be with substitutes, when they weren't asked for."""
+        if self.on or not self.found:
+            return 0
+        conditions, values = list(where.conditions), []
+        wide = {place: self._either(condition, own, found) for place, condition, own, found in self.found}
+        for place, own in enumerate(where.each):
+            conditions[place], more = wide.get(place, (conditions[place], own))
+            values += more
+        sql = f"SELECT COUNT(*) FROM recipes r WHERE {' AND '.join(conditions)}"
+        return self.ctx.con.execute(sql, values).fetchone()[0] - total
+
+
+def _filter_text(ctx, vocab, where, text, swaps):
     """Keep recipes that contain all the words. Returns SQL that puts the best matches first."""
     words = re.findall(r"\w+", text)[:12]
     # Each word is quoted, so nothing in it is taken as a search command. The * also finds longer words,
     # which makes results appear while someone is still typing.
     match = " AND ".join(f'"{word}"*' for word in words) or '""'
     condition, values = "r.id IN (SELECT rowid FROM recipe_fts WHERE recipe_fts MATCH ?)", [match]
+    place = len(where.conditions)
     if vocab.food_keys.get(key(text)) or vocab.tag_for(text)[0]:  # "scallions" also finds "green onion"
         uses, uses_values, _ = ingredient_clause(vocab, text)
         condition, values = f"({condition} OR {uses})", values + uses_values
+        condition, values = swaps.widen(text, condition, values, place)
     where.add(condition, *values)
     # A match in the title counts most, then tags, then ingredients.
     ranked = ctx.con.execute(
@@ -357,6 +537,15 @@ def _filter_text(ctx, vocab, where, text):
 
 def _filter_member(ctx, where):
     """The filters that only make sense for someone who is signed in."""
+    household = ctx.query.get("household")
+    if household == "public":
+        where.add("r.visibility='public'")
+    elif household:
+        where.add(
+            "r.household_id=? AND r.household_id IN (SELECT household_id FROM members WHERE user_id=?)",
+            _whole(household, 0),
+            ctx.uid,
+        )
     if ctx.query.get("mine"):
         where.add("r.owner_id=?", ctx.uid)
     if ctx.query.get("favorites"):
@@ -368,11 +557,12 @@ def _filter_member(ctx, where):
         )
 
 
-def _list_rows(ctx, where, order, limit, offset):
+def _list_rows(ctx, where, order, limit, offset, order_values=()):
     """The rows for the recipe list, each with its first picture, rating, tags and history."""
     uid, hid = ctx.uid or 0, ctx.hid if ctx.user else 0
     rows = ctx.all(
-        f"""SELECT r.id, r.title, r.total_min, r.servings, r.visibility, r.owner_id={int(uid)} AS mine,
+        f"""SELECT r.id, r.title, r.total_min, r.servings, {SEEN_BY} AS visibility, r.owner_id={int(uid)} AS mine,
+        CASE WHEN {SEEN_BY}='household' THEN (SELECT name FROM households h WHERE h.id=r.household_id) END AS household,
         (SELECT id FROM images i WHERE i.recipe_id=r.id ORDER BY pos LIMIT 1) AS image,
         (SELECT ROUND(AVG(rating),1) FROM reviews v WHERE v.recipe_id=r.id) AS rating,
         EXISTS(SELECT 1 FROM favorites f WHERE f.recipe_id=r.id AND f.user_id={int(uid)}) AS favorite,
@@ -381,6 +571,7 @@ def _list_rows(ctx, where, order, limit, offset):
         n.calories, n.protein, n.fiber, n.carbs, n.sodium, n.source AS nutrition_source
         FROM recipes r LEFT JOIN nutrition n ON n.recipe_id=r.id WHERE {where.sql} ORDER BY {order} LIMIT ? OFFSET ?""",
         *where.values,
+        *order_values,
         limit,
         offset,
     )
@@ -618,12 +809,15 @@ def _read_steps(data):
 
 def _read_values(ctx, data, rid, title, steps):
     """The columns of the recipes table, from the editor's data."""
-    visibility = data.get("visibility")
-    if visibility not in VISIBILITIES:
-        if rid is None:  # the person's own default for new recipes
-            visibility = json.loads(ctx.user["prefs"] or "{}").get("visibility", "public")
-        else:
-            visibility = ctx.one("SELECT visibility FROM recipes WHERE id=?", rid)["visibility"]
+    old = (
+        ctx.one("SELECT owner_id, visibility, household_id, household_only FROM recipes WHERE id=?", rid)
+        if rid
+        else None
+    )
+    if old and not (old["owner_id"] == ctx.uid or ctx.admin):  # see get_own()
+        seen_by = {name: old[name] for name in ("visibility", "household_id", "household_only")}
+    else:
+        seen_by = _seen_by(ctx, data.get("visibility"), data.get("household_id"), old)
     nutrition = data.get("nutrition") if isinstance(data.get("nutrition"), dict) else {}
     if rid is not None and "details" not in data:  # an editor that doesn't know about them mustn't erase them
         details = ctx.one("SELECT details FROM recipes WHERE id=?", rid)["details"]
@@ -647,8 +841,41 @@ def _read_values(ctx, data, rid, title, steps):
         "published": _published(data.get("published")),
         "notes": _text(data, "notes", 10_000),
         "steps": json.dumps(steps),
-        "visibility": visibility,
+        **seen_by,
         "nutrition": json.dumps({str(k)[:40]: str(v)[:60] for k, v in list(nutrition.items())[:20]}),
+    }
+
+
+def _seen_by(ctx, wanted, household_id, old=None):
+    """The columns for who can see a recipe: {"visibility", "household_id", "household_only"}.
+
+    wanted: one of VISIBILITIES. Anything else keeps it as it was, or takes the person's own choice for new recipes.
+    household_id: which of their households it is for. By default the one it was for already, or the one they are in now.
+    old: the recipe as it was
+    """
+    if wanted not in VISIBILITIES:
+        if old:
+            wanted = "household" if _is_for_household(old) else old["visibility"]
+        else:
+            wanted = json.loads(ctx.user["prefs"] or "{}").get("visibility", "public")
+    allowed = {
+        row["household_id"] for row in ctx.all("SELECT household_id FROM members WHERE user_id=?", ctx.uid)
+    }
+    before = old["household_id"] if old else None
+    if as_id(household_id) in allowed:
+        belongs = as_id(household_id)
+    elif household_id and wanted == "household":
+        raise Fail("You aren't in that household.")
+    else:
+        belongs = (
+            before
+            if before and (before in allowed or wanted != "household" or _is_for_household(old))
+            else ctx.hid
+        )
+    return {
+        "visibility": "private" if wanted == "household" else wanted,
+        "household_id": belongs,
+        "household_only": int(wanted == "household"),
     }
 
 
@@ -732,7 +959,8 @@ def remove(ctx, rid):
     for picture in ctx.all("SELECT id FROM images WHERE recipe_id=?", rid):
         images.delete(picture["id"])
     ctx.con.execute(
-        "UPDATE plan SET title=COALESCE((SELECT title FROM recipes WHERE id=? AND visibility<>'private'), "
+        "UPDATE plan SET title=COALESCE((SELECT title FROM recipes r WHERE id=? AND (visibility<>'private' "
+        f"OR ({FOR_HOUSEHOLD.format('r')} AND r.household_id=plan.household_id))), "
         "'Deleted recipe') WHERE recipe_id=? AND title=''",
         (rid, rid),
     )
@@ -743,7 +971,7 @@ def remove(ctx, rid):
 @route("/api/recipes/{id:int}", "DELETE", "user")
 def delete(ctx):
     """Delete a recipe."""
-    remove(ctx, get_editable(ctx, ctx.path["id"])["id"])
+    remove(ctx, get_own(ctx, ctx.path["id"])["id"])
 
 
 @route("/api/recipes/{id:int}/copy", "POST", "user")
@@ -774,11 +1002,12 @@ def copy(ctx):
 
 @route("/api/recipes/bulk", "POST", "user")
 def bulk(ctx):
-    """Change several recipes at once: {"ids": [...]} with "tag", "visibility" or "delete": true.
+    """Change several recipes at once: {"ids": [...]} with "tag", "visibility" (and "household_id") or "delete": true.
 
     If one of them can't be changed by this person, none are.
     """
-    recipes = [get_editable(ctx, rid) for rid in ctx.ids("ids")]
+    decides = ctx.data.get("visibility") in VISIBILITIES or ctx.data.get("delete") is True
+    recipes = [(get_own if decides else get_editable)(ctx, rid) for rid in ctx.ids("ids")]
     notes: list[str] = []
     tag = ctx.text("tag", 50)
     if tag:
@@ -794,8 +1023,10 @@ def bulk(ctx):
             upkeep.index(ctx.con, recipe["id"])
     if ctx.data.get("visibility") in VISIBILITIES:
         for recipe in recipes:
+            seen_by = _seen_by(ctx, ctx.data["visibility"], ctx.data.get("household_id"), recipe)
             ctx.con.execute(
-                "UPDATE recipes SET visibility=? WHERE id=?", (ctx.data["visibility"], recipe["id"])
+                "UPDATE recipes SET visibility=?, household_id=?, household_only=? WHERE id=?",
+                (*seen_by.values(), recipe["id"]),
             )
     if ctx.data.get("delete") is True:
         for recipe in recipes:
@@ -835,7 +1066,7 @@ def review(ctx):
 @route("/api/recipes/{id:int}/share", "POST", "user")
 def share(ctx):
     """Switch a recipe's secret link on or off. Switching it on again makes a new one; the old stays dead."""
-    recipe = get_editable(ctx, ctx.path["id"])
+    recipe = get_own(ctx, ctx.path["id"])
     token = (recipe["share_token"] or secrets.token_urlsafe(16)) if ctx.data.get("on") else None
     ctx.con.execute("UPDATE recipes SET share_token=? WHERE id=?", (token, recipe["id"]))
     return {"token": token}

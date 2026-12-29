@@ -437,6 +437,7 @@ def test_the_table_of_foods_adds_up():
         "powder",
         "gum",
         "bran",
+        "cocoa",
     }
     for name, (facts, _, _) in table.items():
         assert facts["saturated_fat"] <= facts["fat"], name
@@ -458,7 +459,7 @@ def _seed_foods():
 
     names = set()
     for _, line in vocab._sections("vocab_seed.txt"):
-        names |= {vocab._known_since(name)[0] for name, _ in vocab._split(line.partition(":")[2])}
+        names |= {vocab.known_since(name)[0] for name, _ in vocab.split_foods(line.partition(":")[2])}
     return names
 
 
@@ -520,7 +521,7 @@ def test_earlier_versions(ana, people):
         ("1/2 cup chopped cila", "cila", "cilantro"),
         ("salt + 2 tbsp but", "but", "butter"),
         ("olive oil or avo", "avo", "avocado"),
-        ("boneless skinless chicken br", "chicken br", "chicken broth"),
+        ("boneless skinless chicken br", "boneless skinless chicken br", "chicken breast"),
         ("3 ", "", None),
         ("2 cups xyzzy", "xyzzy", None),
     ],
@@ -646,7 +647,7 @@ def test_what_a_step_is_about(v, lines, step, uses):
     "line,calories",
     [
         ("2 cups cooked brown rice", 480),
-        ("1 cup brown rice", 688),
+        ("1 cup brown rice", 697),
         ("8 oz pasta, cooked and drained", 841),
         ("2 cups cooked pasta", 442),
         ("1 lb dried black beans", 1547),
@@ -658,19 +659,19 @@ def test_what_a_step_is_about(v, lines, step, uses):
         ("1 lb 95% lean ground beef", 621),
         ("1 lb 80/20 ground beef", 1152),
         ("1/2 cup light mayonnaise", 262),
-        ("1 cup light coconut milk", 149),
+        ("1 cup light coconut milk", 142),
         ("8 small flour tortillas", 685),
         ("1 large onion", 59),
         ("1 small onion", 29),
         ("zest of 1 orange", 3),
         ("2 quarts vegetable oil, for frying", 972),
-        ("1 baguette", 665),
+        ("1 baguette", 718),
         ("1 package cream cheese", 791),
         ("1 sheet puff pastry", 1348),
         ("1 head cauliflower", 150),
         ("chicken seasoning, 1 tsp", 8),
         ("Flour - 2 cups (240 g)", 874),
-        ("4 duck breasts", 1360),
+        ("4 duck breasts", 3370),
     ],
 )
 def test_calories_of_a_line(v, line, calories):
@@ -739,7 +740,7 @@ def test_against_published_nutrition(v, title, servings, lines, published):
         ("1, 14 oz can of sweetened condensed milk", 1, None, "can", "sweetened condensed milk"),
         ("1 3 lb pork shoulder (boneless)", 1, None, "", "pork shoulder"),
         ("2 x 7g sachets dried yeast", 2, None, "package", "yeast"),
-        ("3 cups* sweet rice flour", 3, None, "cup", "rice flour"),
+        ("3 cups* sweet rice flour", 3, None, "cup", "sweet rice flour"),
         ("1/2-3/4 cup sugar", 0.5, 0.75, "cup", "sugar"),
         ("1 large red, yellow, or orange bell pepper", 1, None, "", "bell pepper"),
         ("½ cup shredded red and green cabbage", 0.5, None, "cup", "cabbage"),
@@ -748,7 +749,7 @@ def test_against_published_nutrition(v, title, servings, lines, published):
         ("2 tbsp no salt added tomato paste", 2, None, "tbsp", "tomato paste"),
         ("1 breaded chicken fillet", 1, None, "", "chicken breast"),
         ("1/4 cup pineapple juice", 0.25, None, "cup", "pineapple juice"),
-        ("2 packages ground Portuguese linguica", 2, None, "package", "chorizo"),
+        ("2 packages ground Portuguese linguica", 2, None, "package", "linguica"),
     ],
 )
 def test_lines_as_sites_write_them(v, line, qty, qty_max, unit, food):
@@ -782,7 +783,7 @@ def test_headings_without_a_colon(v):
 def test_too_general_to_learn(v):
     for name in ("sauce", "seasoning", "room", "red", "greens", "to serve"):
         assert v.new_tag(name) is None, name
-    assert v.new_tag("umeboshi") == "umeboshi"
+    assert v.new_tag("cupuacu") == "cupuacu"
 
 
 def test_weights_nobody_can_know(v):

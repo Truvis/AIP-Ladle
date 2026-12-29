@@ -2,7 +2,7 @@
 
 The list starts out as substitutes_seed.txt and is kept in the table "substitutes", where an admin can change it. A recipe
 page asks for it only when somebody wants to see it, and what they pick stays in their browser: a substitute is never part
-of the recipe, its tags, the search or a shopping list.
+of the recipe, its tags or a shopping list. The search only looks at it when somebody asks for that (recipes.stands_in).
 
 for_items() does the work. For every line of a recipe it says what the line adds in nutrition, and which substitutes there
 are with the amount for this recipe. "1 cup butter = 7/8 cup oil" becomes "7 tbsp oil" for "1 stick butter", because amounts
@@ -12,16 +12,14 @@ are compared by what they weigh.
 import json
 import re
 import zlib
-from pathlib import Path
-
-from . import nutrition
+from functools import cache
+from . import data, nutrition
 from .facts import origin
 from .ingredients import VOL, WEIGHT, parse_block, read_line
-from .recipes import get_visible
+from .recipes import fits, get_visible
 from .vocab import Vocab, key
 from .web import Fail, route
 
-SEED = Path(__file__).with_name("substitutes_seed.txt")
 LONGEST = 200  # letters in any part of a substitute
 SPOONFUL = 28  # grams: less than an ounce is measured with a spoon, not weighed
 LIQUID = re.compile(
@@ -33,10 +31,13 @@ LIQUID = re.compile(
 # --- the list ------------------------------------------------------------------------------------
 
 
-def read_seed():
-    """The built-in list, as (food, words, amount, instead, note) for each food and substitute, in order."""
+def read_seed(text=None):
+    """The built-in list, as (food, words, amount, instead, note) for each food and substitute, in order.
+
+    text: that of another substitutes_seed.txt than the one in use
+    """
     out, heads = [], []
-    for line in SEED.read_text("utf-8").splitlines():
+    for line in (text or data.path("substitutes_seed.txt").read_text("utf-8")).splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
@@ -50,12 +51,48 @@ def read_seed():
     return out
 
 
+@cache
+def backing():
+    """Where the built-in substitutes are from, kept in memory. See read_backing()."""
+    return read_backing(data.path("substitutes_sources.txt").read_text("utf-8"))
+
+
+def read_backing(text):
+    """The text of substitutes_sources.txt: {(food, substitute): {"charts": [key], "recipes": n, "alike": bool}}.
+
+    charts:  the published lists that have it, by their key in sources.txt
+    recipes: how many published recipes offer the two as alternatives
+    alike:   the recipes are about other foods of the same two kinds, such as another shape of pasta
+    """
+    out = {}
+    for line in text.splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        pair, _, said = line.rpartition(" : ")
+        food, _, instead = pair.partition(" = ")
+        charts, _, count = (part.strip() for part in said.partition("|"))
+        out[food, instead] = {
+            "charts": [] if charts == "-" else charts.split(),
+            "recipes": 0 if count == "-" else int(count.lstrip("~")),
+            "alike": count.startswith("~"),
+        }
+    return out
+
+
+def _backed(food, row):
+    """Where a row of the table is from, for the page. An admin's own, or a changed one, has no source."""
+    if row["state"] == "changed" or not row["seed"]:
+        return None
+    found = backing().get((food.lower(), row["instead"]))
+    return found or {"charts": [], "recipes": 0, "alike": False, "mix": " + " in row["instead"]}
+
+
 def load(con):
     """Bring the table up to date with the built-in list. Does nothing if that list is the same as last time.
 
     What an admin changed or removed stays that way, and so do substitutes of their own.
     """
-    version = str(zlib.crc32(SEED.read_bytes()))
+    version = str(zlib.crc32(data.path("substitutes_seed.txt").read_bytes()))
     kept = con.execute("SELECT value FROM settings WHERE key='substitutes_version'").fetchone()
     if kept and kept["value"] == json.dumps(version):
         return
@@ -88,11 +125,31 @@ def load(con):
     for place, row in there.items():
         if place not in wanted and not row["state"]:
             con.execute("DELETE FROM substitutes WHERE id=?", (row["id"],))
+    name_main_foods(con)
     con.execute(
         "INSERT INTO settings(key, value) VALUES('substitutes_version', ?) "
         "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
         (json.dumps(version),),
     )
+
+
+def name_main_foods(con):
+    """Write down for every substitute which food it mostly is. Needed again when names of foods have changed."""
+    vocab = Vocab(con)
+    main = {}
+    for row in con.execute("SELECT id, instead, main_food_id FROM substitutes").fetchall():
+        if row["instead"] not in main:
+            main[row["instead"]] = _main_food(row["instead"], vocab)
+        if main[row["instead"]] != row["main_food_id"]:
+            con.execute("UPDATE substitutes SET main_food_id=? WHERE id=?", (main[row["instead"]], row["id"]))
+
+
+def _main_food(instead, vocab):
+    """The food that a substitute is mostly made of: broth in "1 cup chicken broth + 1 tsp soy sauce". Or None."""
+    parts = [part for part in _pieces(instead, vocab) if part["food_id"] and part["food"] != "water"]
+    if not parts:
+        return None
+    return max(parts, key=lambda part: _weight(part) or 0)["food_id"]
 
 
 def of_foods(con, food_ids):
@@ -166,11 +223,7 @@ def _as_weighed(part, item):
 
 def _fits(row, text):
     """Whether a substitute for one kind of a food goes with a line: "yolk" with "3 egg yolks"."""
-    return any(
-        re.search(rf"(?<!\w){re.escape(word.strip())}s?(?!\w)", text, re.I)
-        for word in row["words"].split(",")
-        if word.strip()
-    )
+    return fits(row["words"], text)
 
 
 def _choose(rows, item):
@@ -297,7 +350,12 @@ def shared_ingredients(ctx):
 
 @route("/api/substitutes", need="admin")
 def listing(ctx):
-    """The whole list: "foods", each with its "subs". "state" is "", "changed", "removed" or "own"."""
+    """The whole list: "foods", each with its "subs". "state" is "", "changed", "removed" or "own".
+
+    "backed" says where a built-in one is from: the "charts" that have it (keys of "sources"), and how many published
+    "recipes" offer the two as alternatives, or are about foods "alike". With neither it is a "mix" of what the food is made
+    of, or usual practice.
+    """
     rows = ctx.all(
         "SELECT s.id, s.food_id, f.name AS food, f.aisle, s.words, s.amount, s.instead, s.note, s.seed, s.state "
         "FROM substitutes s JOIN foods f ON f.id=s.food_id ORDER BY f.name COLLATE NOCASE, s.pos, s.id"
@@ -309,9 +367,13 @@ def listing(ctx):
         )
         state = row["state"] or ("" if row["seed"] else "own")
         food["subs"].append(
-            {**{name: row[name] for name in ("id", "words", "amount", "instead", "note")}, "state": state}
+            {
+                **{name: row[name] for name in ("id", "words", "amount", "instead", "note")},
+                "state": state,
+                "backed": _backed(row["food"], row),
+            }
         )
-    return {"foods": list(foods.values())}
+    return {"foods": list(foods.values()), "sources": {one["key"]: one for one in data.sources()}}
 
 
 @route("/api/substitutes", "POST", "admin")
@@ -338,15 +400,16 @@ def save(ctx):
     if ctx.data.get("id") and not old:
         raise Fail("That substitute was already removed.", 404)
     if old:
+        state = "changed" if old["seed"] else ""
         ctx.con.execute(
-            "UPDATE substitutes SET food_id=?, words=?, amount=?, instead=?, note=?, state=? WHERE id=?",
-            (food["id"], words, amount, instead, note, "changed" if old["seed"] else "", old["id"]),
+            "UPDATE substitutes SET food_id=?, words=?, amount=?, instead=?, note=?, state=?, main_food_id=? WHERE id=?",
+            (food["id"], words, amount, instead, note, state, _main_food(instead, vocab), old["id"]),
         )
         return {"id": old["id"]}
     last = ctx.one("SELECT COALESCE(MAX(pos), 0) AS pos FROM substitutes")["pos"]
     made = ctx.con.execute(
-        "INSERT INTO substitutes(food_id, words, amount, instead, note, pos) VALUES(?,?,?,?,?,?)",
-        (food["id"], words, amount, instead, note, last + 1),
+        "INSERT INTO substitutes(food_id, words, amount, instead, note, pos, main_food_id) VALUES(?,?,?,?,?,?,?)",
+        (food["id"], words, amount, instead, note, last + 1, _main_food(instead, vocab)),
     )
     return {"id": made.lastrowid}
 
@@ -380,6 +443,6 @@ def reset(ctx):
     if not found:
         raise Fail("This one isn't built in, so there is nothing to go back to.")
     ctx.con.execute(
-        "UPDATE substitutes SET words=?, amount=?, instead=?, note=?, state='' WHERE id=?",
-        (words, found[0][2], instead, found[0][4], row["id"]),
+        "UPDATE substitutes SET words=?, amount=?, instead=?, note=?, state='', main_food_id=? WHERE id=?",
+        (words, found[0][2], instead, found[0][4], _main_food(instead, Vocab(ctx.con)), row["id"]),
     )

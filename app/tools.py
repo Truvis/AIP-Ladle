@@ -80,19 +80,24 @@ def job_start(ctx):
     kind = ctx.data.get("kind")
     if kind not in KINDS:
         raise Fail("Choose what to do.")
-    if ctx.one("SELECT 1 FROM jobs WHERE state='running'"):
-        raise Fail("Something is running already. Wait until it is done, or stop it.")
     if kind == "ai" and not ai.enabled(ctx.settings):
         raise Fail("AI isn't set up. Turn it on in Settings first.")
     options = {
         "only": "all" if ctx.data.get("only") == "all" else "gaps",
         "apply": ctx.data.get("apply") is True,
     }
+    return {"id": begin(ctx, kind, options)}
+
+
+def begin(ctx, kind, options=None):
+    """Put a job to work and return its id. Refuses while another one is running."""
+    if ctx.one("SELECT 1 FROM jobs WHERE state='running'"):
+        raise Fail("Something is running already. Wait until it is done, or stop it.")
     row = ctx.con.execute(
-        "INSERT INTO jobs(user_id, kind, options) VALUES(?,?,?)", (ctx.uid, kind, json.dumps(options))
+        "INSERT INTO jobs(user_id, kind, options) VALUES(?,?,?)", (ctx.uid, kind, json.dumps(options or {}))
     )
     _new_work.set()
-    return {"id": row.lastrowid}
+    return row.lastrowid
 
 
 @route("/api/tools/jobs/{id:int}", need="admin")

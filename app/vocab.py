@@ -24,6 +24,8 @@ import re
 import unicodedata
 from pathlib import Path
 
+from . import data
+
 HERE = Path(__file__).parent
 
 # Words that describe a food without changing what it is. They are ignored when looking a food up, so
@@ -157,7 +159,7 @@ def strip_descriptors(words):
 # --- loading the built-in dictionary -------------------------------------------------------------
 
 
-def _split(line):
+def split_foods(line):
     """Read "chicken (whole chicken, roasting chicken), chicken breast" as (name, [other spellings]) pairs."""
     for item in re.split(r",(?![^(]*\))", line):  # at commas that aren't inside brackets
         m = re.match(r"\s*([^(]+?)\s*(?:\((.*)\))?\s*$", item)
@@ -168,11 +170,25 @@ def _split(line):
 def _sections(file):
     """The lines of a seed file, each with the "## Heading" above it. Comments are left out."""
     heading = ""
-    for line in (HERE / file).read_text("utf-8").splitlines():
+    path = data.path(file) if data.HERE == HERE else HERE / file  # a test can bring its own
+    for line in path.read_text("utf-8").splitlines():
         if line.startswith("## "):
             heading = line[3:].strip()
         elif line and not line.startswith("#"):
             yield heading, line
+
+
+def _built_in_foods():
+    """Everything in vocab_seed.txt, as (aisle, tag, name, version that brought it, other spellings).
+
+    "## Produce @5" says for all foods below it that version 5 brought them. "+" signs say it for a single one.
+    """
+    for heading, line in _sections("vocab_seed.txt"):
+        aisle, _, since_all = heading.partition(" @")
+        tag, _, foods = line.partition(":")
+        for signed, others in split_foods(foods):
+            name, since = known_since(signed)
+            yield aisle, tag.strip(), name, max(since, int(since_all or 1)), others
 
 
 def add_alias(con, label, food_id=None, tag_id=None, replace=False):
@@ -190,7 +206,7 @@ def add_alias(con, label, food_id=None, tag_id=None, replace=False):
     )
 
 
-def _known_since(name):
+def known_since(name):
     """Split the "+" signs off a name in the seed file: "++tahini dressing" gives ("tahini dressing", 3).
 
     The number is the version of the dictionary that brought it. Without a sign that is 1.
@@ -214,36 +230,38 @@ def seed(con):
 
     spellings: list[tuple[str, int]] = []
     food_ids: dict[str, int] = {}
-    for aisle, line in _sections("vocab_seed.txt"):
-        tag, _, foods = line.partition(":")
-        for signed, others in _split(foods):
-            name, _ = _known_since(signed)
-            if name in food_ids:  # a later line with more spellings of it
-                spellings += [(other, food_ids[name]) for other in others]
-                continue
-            its_tag = {STAPLE: lambda name=name: tag_id(name, "staple"), UNTAGGED: lambda: None}.get(
-                tag.strip(), lambda tag=tag: tag_id(tag.strip(), "ingredient")
-            )()
-            food_id = con.execute(
-                "INSERT INTO foods(name, aisle, tag_id) VALUES(?,?,?)", (name, aisle, its_tag)
-            ).lastrowid
-            food_ids[name] = food_id
-            add_alias(con, name, food_id=food_id)
-            spellings += [(other, food_id) for other in others]
+    for aisle, tag, name, _, others in _built_in_foods():
+        if name in food_ids:  # a later line with more spellings of it
+            spellings += [(other, food_ids[name]) for other in others]
+            continue
+        its_tag = {STAPLE: lambda name=name: tag_id(name, "staple"), UNTAGGED: lambda: None}.get(
+            tag, lambda tag=tag: tag_id(tag, "ingredient")
+        )()
+        food_id = con.execute(
+            "INSERT INTO foods(name, aisle, tag_id) VALUES(?,?,?)", (name, aisle, its_tag)
+        ).lastrowid
+        food_ids[name] = food_id
+        add_alias(con, name, food_id=food_id)
+        spellings += [(other, food_id) for other in others]
     for other, food_id in spellings:  # after all the names, so a name always wins over another spelling
         add_alias(con, other, food_id=food_id)
 
     for kind, line in _sections("tag_seed.txt"):
-        for name, others in _split(line):
+        for name, others in split_foods(line):
             for label in (name, *others):
                 add_alias(con, label.lstrip("+"), tag_id=tag_id(name.lstrip("+"), kind))
     con.execute("INSERT INTO settings(key, value) VALUES('vocab_seeded', '1')")
-    con.execute("INSERT INTO settings(key, value) VALUES('vocab_version', ?)", (str(VERSION),))
+    con.execute("INSERT INTO settings(key, value) VALUES('vocab_version', ?)", (str(newest()),))
 
 
-VERSION = 4  # of the dictionary. Goes up when foods marked with more "+" signs are added to vocab_seed.txt.
+VERSION = 5  # of the dictionary. Goes up when foods marked with a newer version are added to vocab_seed.txt.
 FOOD_KINDS = ("ingredient", "staple")  # the kinds of tags that come from the ingredients
 STAPLE, UNTAGGED = "-", "none"  # what a line in vocab_seed.txt can have in place of a tag
+
+
+def newest():
+    """The version of the dictionary in use, which can be newer than the app's own (see data.py)."""
+    return max(VERSION, (data.loaded() or {}).get("vocab", 0))
 
 
 def upgrade(con):
@@ -254,16 +272,13 @@ def upgrade(con):
     """
     row = con.execute("SELECT value FROM settings WHERE key='vocab_version'").fetchone()
     had = int(row[0]) if row else 1
-    if had >= VERSION:
+    if had >= newest():
         return
     built_in, added = {}, []
-    for aisle, line in _sections("vocab_seed.txt"):
-        tag, _, foods = line.partition(":")
-        for signed, others in _split(foods):
-            name, since = _known_since(signed)
-            built_in[name] = tag.strip()
-            if since > had:
-                added.append((aisle, tag.strip(), name, others))
+    for aisle, tag, name, since, others in _built_in_foods():
+        built_in.setdefault(name, tag)
+        if since > had:
+            added.append((aisle, tag, name, others))
     for aisle, tag, name, others in added:
         food = con.execute("SELECT id, needs_review FROM foods WHERE name=?", (name,)).fetchone()
         if food:
@@ -304,13 +319,13 @@ def upgrade(con):
                 (key(label),),
             )
     for kind, line in _sections("tag_seed.txt"):
-        for signed, others in _split(line):
-            name, since = _known_since(signed)
+        for signed, others in split_foods(line):
+            name, since = known_since(signed)
             if since > had:
                 tag_id = _tag_id(con, name, kind)
                 for label in (name, *others):
                     add_alias(con, label, tag_id=tag_id)
-    con.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('vocab_version', ?)", (str(VERSION),))
+    con.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('vocab_version', ?)", (str(newest()),))
     con.execute(
         "DELETE FROM settings WHERE key='data_version'"
     )  # so every recipe is read again (see db.init)
@@ -331,8 +346,8 @@ def _tag_id(con, name, kind="ingredient"):
             "SELECT a.tag_id, t.kind FROM aliases a JOIN tags t ON t.id=a.tag_id WHERE scope='tag' AND key=?",
             (key(name),),
         ).fetchone()
-        if row and kind == "staple" and row["kind"] not in FOOD_KINDS:
-            row = None  # "cookies" as an ingredient isn't the course "baking"
+        if row and row["kind"] not in FOOD_KINDS:
+            row = None  # "cake" as an ingredient isn't the course "dessert"
     if row:
         return row[0]
     return con.execute("INSERT INTO tags(name, kind) VALUES(?, ?)", (name, kind)).lastrowid
@@ -350,7 +365,8 @@ LABEL_NOISE = re.compile(
 # An ingredient's name usually ends where one of these begins: "chicken or turkey", "limes, cut in half"
 HEAD_ENDS = re.compile(
     r",|\(|;|\+|\bor\b|\bfor\b|\bsuch as\b|\bwith\b|\bplus\b|\bto taste\b|\bcut\b|\bpreferably\b"
-    r"|(?<=\s)in(?=\s+(?!adobo))"  # "tuna in water" is tuna, but "chipotle in adobo" is a food of its own
+    # "tuna in water" is tuna, but "chipotle in adobo" and "sun-dried tomatoes in oil" are foods of their own
+    r"|(?<=\s)in(?<!dried tomatoes in)(?=\s+(?!adobo))"
 )
 HERB_WORDS = re.compile(
     r"\b(fresh|chopped|leaf|leaves|stems?|stalks?|torn|bunch(es)?|handfuls?|sprigs?|roughly|garnish)\b"
@@ -362,6 +378,20 @@ serving choice any other favorite equipment method time minute hour oven pan bow
 parchment twine total each such like it this that these those same item click here link processor saucepan
 thermometer mandoline knife assembly
 """.split())
+# What a line ends with when it is about something to cook with: "12 paper muffin cup liners", "a meat thermometer"
+TOOLS = re.compile(
+    r"\b(?:liners?|skewers?|toothpicks?|cocktail (?:picks?|sticks?)|(?:kitchen|butcher'?s?|cooking) (?:twine|string)|twine"
+    r"|cheesecloth|thermometers?|(?:cookie|biscuit|pastry|dough) cutters?|(?:pepper|spice|coffee|meat) (?:grinders?|mills?)"
+    r"|(?:lollipop|popsicle|craft|wooden|bamboo|candy|cake ?pop|ice cream|caramel apple|paper) sticks?"
+    r"|(?:plastic|zip[ -]?(?:top|lock)?|ziploc|pastry|piping|freezer|oven|roasting|resealable|cooking|brining|paper|storage) bags?"
+    r"|(?:parchment|waxed?|baking|greaseproof|butcher|tissue) paper|parchment|foil|paper (?:towels?|cups?|plates?|muffin cups?)"
+    r"|(?:pizza|baking) stones?|(?:cedar|grilling) planks?|(?:pancake|egg|pastry|ring) rings?|(?:taco|cone) holders?"
+    r"|(?:baking|sheet|loaf|cake|muffin|pie|tart|bundt|springform|roasting|frying|jelly[ -]roll|tube) (?:pans?|tins?|dish(?:es)?)"
+    r"|baking sheets?|cookie sheets?|skillets?|saucepans?|ramekins?|bread machines?|food processors?|blenders?|stand mixers?"
+    r"|slow cookers?|pressure cookers?|waffle irons?|ice cream (?:makers?|machines?|scoops?)|wood chips?|charcoal)\W*$"
+)
+# "butter to grease the baking dish" and "twists of the pepper mill" aren't about the tool, so only what is before these
+TOOL_ENDS = re.compile(r",|\(|;|\b(?:for|to|in|into|from|with|or|on|of|by|as|and|tied)\b")
 # "red, yellow or orange bell pepper", "shredded red and green cabbage": the colors to choose from say nothing more
 COLOR = r"(?:red|green|yellow|orange|white|purple|black|brown|golden)"
 COLORS = re.compile(
@@ -434,12 +464,11 @@ class Vocab:
                 if not food_id:
                     continue
                 end = start + size
-                if (
-                    self.foods[food_id]["kind"] != "staple"
-                    and end < len(words)
-                    and words[end] in FLAVOUR_WORDS
+                after = words[end] if end < len(words) else ""
+                if after.startswith("flavo") or (
+                    after in FLAVOUR_WORDS and self.foods[food_id]["kind"] != "staple"
                 ):
-                    continue  # "chicken seasoning" isn't chicken
+                    continue  # "chicken seasoning" isn't chicken, and a "caramel-flavored shake" isn't caramel
                 match = (end >= last, size, food_id)
                 best = match if not best or match[:2] > best[:2] else best
         return best
@@ -476,6 +505,8 @@ class Vocab:
         text = NO_SALT.sub(" ", TEMPERATURE.sub(" ", COLORS.sub(" ", str(text).lower())))
         first_part = HEAD_ENDS.split(text, maxsplit=1)[0]
         without_brackets = re.sub(r"\([^)]*\)", " ", text)
+        if TOOLS.search(TOOL_ENDS.split(text, maxsplit=1)[0]):
+            return None
         found = None
         shared = self._shared_ending(text)
         if shared:
@@ -538,7 +569,7 @@ class Vocab:
 
     def new_tag(self, name):
         """The tag that a food the dictionary doesn't have will get: its own name. None if it isn't a likely food."""
-        if key(name) in self.not_foods or not is_worth_learning(name):
+        if key(name) in self.not_foods or not is_worth_learning(name) or TOOLS.search(name.lower()):
             return None
         tag, _ = self.tag_for(name)
         return tag["name"] if tag and tag["kind"] in FOOD_KINDS else name

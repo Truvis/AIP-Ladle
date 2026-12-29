@@ -73,7 +73,7 @@ const MEMBER_SORTS = [
 
 /** Filters that hold several values, and those that hold one. These are also the names used in the address. */
 const LISTS = ['with', 'without', 'tag', 'have']
-const SINGLES = ['q', 'max_min', 'sort', 'favorites', 'mine', 'never_made', 'pantry']
+const SINGLES = ['q', 'max_min', 'sort', 'favorites', 'mine', 'never_made', 'pantry', 'subs', 'household']
 
 /**
  * What a serving should have, as [name in the address, label, unit, usual limits]. "min_" asks for at least that much
@@ -112,7 +112,8 @@ export function recipeCard(recipe, onselect, facts = []) {
   const card = h('article.card', { class: isSelected() ? 'selected' : '' })
   const photo = picture(recipe)
   if (recipe.visibility !== 'public') {
-    const [iconName, label] = recipe.visibility === 'private' ? ['lock', 'Only you'] : ['people', 'Members']
+    const names = { private: ['lock', 'Only you'], household: ['people', recipe.household || 'A household'] }
+    const [iconName, label] = names[recipe.visibility] || ['people', 'Members']
     photo.append(h('span.badge', icon(iconName), label))
   }
 
@@ -162,8 +163,17 @@ export function recipeCard(recipe, onselect, facts = []) {
       ),
     ),
     recipe.missing && missingLine(recipe.missing),
+    recipe.instead && insteadLine(recipe.instead),
   ])
 }
+
+/** For a search with substitutes: what the ingredient would replace in this recipe. */
+const insteadLine = (swaps) =>
+  h(
+    'p.instead',
+    icon('swap'),
+    swaps.map(({ use, for: food }) => `${use[0].toUpperCase()}${use.slice(1)} instead of ${food}`).join(', '),
+  )
 
 /** For "what can I make?": what else would have to be bought. */
 function missingLine(missing) {
@@ -272,6 +282,7 @@ export default async function browsePage(root, params) {
   let before = { ...params.place } // what was on screen when the person left, if they came back with the Back button
   let shown = [] // recipes on screen
   let total = 0
+  let withSubs = 0 // how many more there would be if substitutes counted
   let request = 0
   let seed = 1
   let marks = [] // functions that color the filter buttons in use
@@ -281,7 +292,8 @@ export default async function browsePage(root, params) {
   const chips = h('div.chips')
   const bar = h('div.filter-bar')
   const comingUp = h('div')
-  const isFiltered = () => Object.entries(filters).some(([name, value]) => name !== 'sort' && value.length > 0)
+  const isFiltered = () =>
+    Object.entries(filters).some(([name, value]) => name !== 'sort' && name !== 'subs' && value.length > 0)
 
   /* loading */
 
@@ -308,6 +320,7 @@ export default async function browsePage(root, params) {
     if (mine !== request || !params.isOpen()) return
     shown = more ? [...shown, ...answer.recipes] : answer.recipes
     total = answer.total
+    if (!more) withSubs = answer.with_subs
     Object.assign(params.place, { count: shown.length, seed })
     // The server answers with standard names, so "coriander leaves" turns into "cilantro" on the chip.
     filters.with = answer.resolved.with
@@ -331,13 +344,30 @@ export default async function browsePage(root, params) {
     comingUp.hidden = isFiltered()
     const redraw = () => load()
     drawSelectionBar(redraw)
-    if (!shown.length) return fill(results, emptyMessage())
+    if (!shown.length) return fill(results, withSubs ? offerSubs() : emptyMessage())
     const facts = Object.keys(ON_CARD).filter(
       (name) => filters.sort === name || filters[`min_${name}`] || filters[`max_${name}`],
     )
     const cards = shown.map((recipe) => recipeCard(recipe, () => drawSelectionBar(redraw), facts))
     const moreButton = h('button.btn', { type: 'button', onclick: () => load({ more: true }) }, 'Show more')
-    return fill(results, h('div.grid', cards), total > shown.length && h('p.center', moreButton))
+    return fill(
+      results,
+      withSubs > 0 && offerSubs(),
+      h('div.grid', cards),
+      total > shown.length && h('p.center', moreButton),
+    )
+  }
+
+  /** Says how many recipes the ingredient would fit in as a substitute, with a button to see those too. */
+  function offerSubs() {
+    const what = filters.with.length ? filters.with.join(' and ') : filters.q
+    const them = shown.length ? `${plural(withSubs, 'more recipe')}` : plural(withSubs, 'recipe')
+    return h(
+      shown.length ? 'div.offer-subs' : 'div.empty',
+      !shown.length && h('h2', `No recipes with ${what}`),
+      h('p', `${them} where ${what} can replace something else.`),
+      h('button.btn', { type: 'button', onclick: () => ((filters.subs = '1'), load()) }, icon('swap'), 'Show them'),
+    )
   }
 
   function emptyMessage() {
@@ -377,13 +407,15 @@ export default async function browsePage(root, params) {
       favorites: 'Favorites',
       mine: 'Added by me',
       never_made: 'Not made yet',
+      household: filters.household === 'public' ? 'Public recipes' : `From ${householdName()}`,
+      subs: (filters.with.length > 0 || filters.q) && 'Substitutes too',
     }
     fill(
       chips,
       filters.with.map((name) => chip(`With ${name}`, { onremove: dropFrom('with', name) })),
       filters.without.map((name) => chip(`No ${name}`, { onremove: dropFrom('without', name), kind: 'no' })),
       filters.tag.map((name) => chip(name, { onremove: dropFrom('tag', name) })),
-      Object.keys(single).map((name) => filters[name] && chip(single[name], { onremove: clear(name) })),
+      Object.keys(single).map((name) => filters[name] && single[name] && chip(single[name], { onremove: clear(name) })),
       NUTRITION.map(
         ([name, label, unit]) =>
           filters[name] && chip(`${label.replace(',', '')} ${filters[name]} ${unit}`.trim(), { onremove: clear(name) }),
@@ -395,6 +427,16 @@ export default async function browsePage(root, params) {
   }
 
   /* filters */
+
+  const homes = member ? state.site.households || [] : []
+  const householdName = () => homes.find((home) => String(home.id) === filters.household)?.name || 'another household'
+  const households = () => [
+    ['', 'All that I can see'],
+    ...homes.map((home) => [String(home.id), home.name]),
+    ['public', 'Public recipes'],
+  ]
+  /** Recipes that were added in one of your households, or those that everyone can see. */
+  const householdFilter = () => choices(households(), 'household')
 
   const ingredientFilter = (name, label) =>
     suggestBox({
@@ -410,24 +452,32 @@ export default async function browsePage(root, params) {
       'div.stack',
       h('h3', 'Ingredients'),
       ingredientFilter('with', 'Must have'),
+      checkbox(
+        'Also where it works as a substitute',
+        Boolean(filters.subs),
+        (on) => ((filters.subs = on ? '1' : ''), load()),
+      ),
       ingredientFilter('without', 'Must not have'),
     )
 
-  const timeFilter = () =>
+  /** A menu to choose one value for a filter. */
+  const choices = (options, name) =>
     h(
       'div.menu',
-      TIMES.map(([value, label]) =>
+      options.map(([value, label]) =>
         h(
           'button',
           {
             type: 'button',
-            'aria-pressed': String(filters.max_min === value),
-            onclick: () => ((filters.max_min = value), load()),
+            'aria-pressed': String(filters[name] === value),
+            onclick: () => ((filters[name] = value), load()),
           },
           label,
         ),
       ),
     )
+
+  const timeFilter = () => choices(TIMES, 'max_min')
 
   /** Limits for what a serving contains: three usual ones to press, or any number typed. */
   const nutritionFilter = () => {
@@ -547,6 +597,14 @@ export default async function browsePage(root, params) {
             'aria-label': 'Longest total time',
           }),
         ),
+        member &&
+          h(
+            'div.stack.tight',
+            h('h3', 'Household'),
+            select(households(), filters.household, (value) => ((filters.household = value), load()), {
+              'aria-label': 'Household',
+            }),
+          ),
         nutritionFilter(),
         memberFilter(),
         [...MAIN_KINDS, ...MORE_KINDS].map(([kind, title]) => tagFilter(kind, title)),
@@ -573,6 +631,7 @@ export default async function browsePage(root, params) {
               () => kindIsOn(kind),
             ),
         ),
+        member && dropDown('Household', householdFilter, () => filters.household),
         hasMore &&
           dropDown(
             'More',

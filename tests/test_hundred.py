@@ -334,7 +334,7 @@ def test_what_kind_of_dish_it_is():
 
 def test_every_dish_tag_exists():
     """dish_seed.txt may only use tags that are in tag_seed.txt."""
-    known = {name for _, line in vocab._sections("tag_seed.txt") for name, _ in vocab._split(line)}
+    known = {name for _, line in vocab._sections("tag_seed.txt") for name, _ in vocab.split_foods(line)}
     known = {name.lstrip("+") for name in known}
     for words in dishes._words().values():
         assert set(words.values()) - {"none"} <= known, set(words.values()) - known
@@ -345,7 +345,7 @@ def test_hundreds_of_dishes_by_name():
     kinds = {
         name.lstrip("+"): kind
         for kind, line in vocab._sections("tag_seed.txt")
-        for name, _ in vocab._split(line)
+        for name, _ in vocab.split_foods(line)
     }
     wrong, dishes_seen = {"course": [], "cuisine": []}, 0
     for line in (ROOT / "tests" / "fixtures" / "dishes.txt").read_text("utf-8").splitlines():
@@ -477,6 +477,6 @@ def test_an_older_library_learns_better_names(ana):
         assert con.execute("SELECT needs_review FROM foods WHERE name='grapefruit juice'").fetchone()[0] == 0
     got = ana.get(f"/api/recipes/{rid}")["ingredients"]
     assert [(line["section"], line["food"]) for line in got] == [
-        ("For the sauce", "chorizo"),
+        ("For the sauce", "linguica"),
         ("For the sauce", "eggs"),
     ]

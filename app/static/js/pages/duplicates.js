@@ -42,7 +42,7 @@ export default async function duplicatesPage(root) {
           recipe.favorite && 'A favorite of yours. ',
           recipe.rating && rating(recipe.rating),
         ),
-        recipe.can_edit &&
+        recipe.can_decide &&
           h('div', h('button.link.bad', { type: 'button', onclick: remove(recipe) }, 'Delete this one')),
       ),
     )

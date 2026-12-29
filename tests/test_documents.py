@@ -297,15 +297,20 @@ def test_answers_that_cant_be_true(changes, sure):
 
 
 def test_the_built_in_table_is_believable():
-    """The same check for our own table, except for alcohol and things that are nearly all fiber."""
+    """The same check for our own table, except for alcohol, whose calories aren't in the other values.
+
+    In two of the official entries that are used, the sugar was measured apart and is a little more than the carbs.
+    """
     odd = [
         name for name, (row, _, _) in nutrition._read_table()[0].items()
         if not ai.believable({key: row[key] for key in ("calories", "fat", "saturated_fat", "carbs", "sugar", "protein")})
     ]  # fmt: skip
     alcohol = re.compile(
         r"extract|wine|champagne|vodka|rum|bourbon|tequila|brandy|gin|sherry|vermouth|sake|mirin|liqueur|aperol|bitters|irish cream|amaretto|menthe|ouzo"
+        r"|whiskey|mezcal|calvados|cognac|port$|madeira|chartreuse|limoncello|schnapps|creme de|campari|pimm|jagermeister|kirsch|grappa"
+        r"|cachaca|southern comfort|everclear|absinthe|vanilla bean"
     )
-    assert [name for name in odd if not alcohol.search(name)] == ["sweetener"]
+    assert [name for name in odd if not alcohol.search(name)] == ["deli turkey", "fry sauce"]
 
 
 # --- links to the recipe -------------------------------------------------------------------------

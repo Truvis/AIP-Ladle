@@ -23,12 +23,14 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
    ├─ app/companion.py   the browser extension in app/extension, and what it sends
    ├─ app/tools.py       jobs over all recipes: read again, fetch again, AI, check
    ├─ app/duplicates.py  finds recipes that are already here
+   ├─ app/households.py  who is in which household, and which one they are in now
    ├─ app/kitchen.py     calendar, shopping lists, pantry, collections
    ├─ app/sharing.py     downloading and mailing ─┬─ app/documents.py    PDF, Word, web page, Markdown, text
    │                                              └─ app/mail.py         talks to the mail server
    ├─ app/accounts.py    invitations and forgotten passwords
    ├─ app/facts.py       looking into nutrition, and changing it
    ├─ app/substitutes.py what can be used instead of an ingredient
+   ├─ app/databases.py   what the databases hold, their sources, and updates from a file
    ├─ app/about.py       the version and what is installed; what changed is in app/changes.md
    └─ app/manage.py      accounts, settings, standard names, backups
              │
@@ -37,6 +39,8 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
              ├─ app/upkeep.py        everything worked out from a recipe: tags, search, nutrition, hints, versions
              ├─ app/steps.py         which ingredients a step means
              ├─ app/nutrition.py     nutrition of a site, or estimated
+             ├─ app/reference.py     the official food tables, and working our own table out from them
+             ├─ app/data.py          which data files are used: the built-in ones or an update
              ├─ app/images.py        shrinking and storing pictures
              ├─ app/auth.py          passwords, sessions, limiting guesses
              └─ app/db.py            tables, settings, changes between versions
@@ -51,7 +55,9 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
 3. **Changes hold the database's write lock from start to finish**, so two people changing the same thing can't trip over each other. Functions that wait for something slow, such as another website, are marked `slow=True` and call `ctx.lock()` themselves when they start changing things.
 4. Everything is undone if the function fails halfway.
 
-**Privacy.** Every query that returns recipes includes `visible(ctx)` from `app/recipes.py`. If you write a new query, include it too. Private recipes are hidden from admins as well.
+**Privacy.** Every query that returns recipes includes `visible(ctx)` from `app/recipes.py`. If you write a new query, include it too. Private recipes are hidden from admins as well. `get_visible()`, `get_editable()` and `get_own()` give one recipe to somebody who may read it, change it, or decide about it.
+
+**Households.** The table `members` says who is in which. `users.household_id` is the one somebody is in now, and always one of those; `ctx.hid` is that number, and everything about the calendar, lists and pantry uses it. A recipe for a household is stored as a private one with `household_only=1` and the number of the household. So code that forgets about households shows too little, never too much. The API calls this visibility "household". `tests/test_households.py` tries every address that has a recipe's number in it, as somebody from outside.
 
 ## An import
 
@@ -82,9 +88,15 @@ Four rules hold everywhere: a recipe page shows only what the recipe says or mak
 
 ## Substitutes
 
-The list starts from `app/substitutes_seed.txt` and lives in the table `substitutes`, where an admin can change it. `for_items()` in `app/substitutes.py` compares the amount of a line with the amount a substitute is written for, by weight, and gives both with their nutrition. The page asks for this only when somebody presses Substitutes or opens Nutrition. What they pick stays in their browser (`app/static/js/substitutes.js`), so there is nothing on the server that could end up in tags or lists. The label is the recipe's own numbers plus the difference.
+The list starts from `app/substitutes_seed.txt` and lives in the table `substitutes`, where an admin can change it. `for_items()` in `app/substitutes.py` compares the amount of a line with the amount a substitute is written for, by weight, and gives both with their nutrition. The page asks for this only when somebody presses the arrows or opens Nutrition. What they pick stays in their browser (`app/static/js/substitutes.js`), so there is nothing on the server that could end up in tags or lists. The label is the recipe's own numbers plus the difference.
 
 New lines in the seed file reach existing sites at the next start. What an admin changed or removed stays that way.
+
+`app/substitutes_sources.txt` says what stands behind each: charts from `app/sources.txt`, and in how many published recipes the two are alternatives. A search with `subs=1` goes through the same table from the other side: `main_food_id` is the food that a substitute mainly consists of, and `stands_in` in `app/recipes.py` finds the recipes with an ingredient it could replace.
+
+## The databases
+
+Each food in `app/nutrition_seed.txt` names the entries of the official tables it is worked out from, and how: one entry, the closest one, or a mix. `app/reference.txt.gz` holds those tables as a whole. `recalculate()` in `app/reference.py` turns the two into the numbers, so a new release of a table only needs to be read (`read_release()`) and calculated again. An update is written to `databases/waiting` in the data folder, compared, and only used after somebody agrees; the one before is kept to go back to. `app/data.py` decides which files count, and everything that reads a data file asks it.
 
 ## Going out
 
@@ -130,12 +142,13 @@ A page is a function that draws into the element it is given and may return a cl
 
 | To | Change |
 |---|---|
-| Add a food or spelling | Settings, Standard names. For every new site: `app/vocab_seed.txt` |
+| Add a food or spelling | Settings, Standard names. For every site: `app/vocab_seed.txt`, below a heading with the new version, such as `## Produce @6` |
 | Support another recipe-card plugin | `LAYOUTS` in `app/page.py` |
 | Read headings in another language | `_INGREDIENTS`, `_METHOD` and `_NOTES` in `app/page.py` |
 | Read another app's export | `app/apps.py` |
 | Add or correct a substitute | Settings, Substitutes. For every site: `app/substitutes_seed.txt` |
 | Read another kind of file | A reader in `open_file()` in `app/files.py` that gives `Line`s |
+| Name a source | `app/sources.txt` |
 | Correct a food's nutrition, cup or piece weight | `app/nutrition_seed.txt`, then raise `VERSION` in `app/upkeep.py` |
 | Recognize another dish | `app/dish_seed.txt` |
 | Add another AI service | `_ASK`, `DEFAULT_URL` and `TIMEOUT` in `app/ai.py`, and `PROVIDERS` in `app/static/js/pages/settings.js` |
@@ -164,6 +177,9 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_apps.py` | Exports of other apps, many files at once |
 | `tests/test_files.py` | PDFs, documents and photos: whole, broken, scanned, tilted, locked, misnamed |
 | `tests/test_substitutes.py` | The list of substitutes, their amounts and nutrition, and that they show nowhere else |
+| `tests/test_reference.py` | The official food tables, reading a release, and that our table follows from them |
+| `tests/test_databases.py` | The sources, updates from a file, and going back |
+| `tests/test_households.py` | Who sees what, switching, managing, searching by household |
 | `tests/test_steps.py` | The ingredients below each step |
 | `tests/test_offline.py` | That nothing is contacted unless somebody asks for it |
 | `tests/test_tools.py` | Jobs over all recipes, AI suggestions, earlier versions |

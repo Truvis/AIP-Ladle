@@ -12,7 +12,7 @@ from functools import cache
 from importlib import metadata
 from pathlib import Path
 
-from . import VERSION, ai, browser, config, mail
+from . import CONTACT, OWNER, REPOSITORY, SINCE, VERSION, ai, browser, config, mail
 from .recipes import visible
 from .web import route
 
@@ -53,10 +53,25 @@ def _site_readers():
         return ""
 
 
+def owner():
+    """Whose work this is, and where to go with a bug: {"owner", "years", "contact", "repository", "issues"}.
+
+    The last two are "" as long as REPOSITORY isn't filled in.
+    """
+    year, code = int(releases()[0]["date"][:4]), REPOSITORY.rstrip("/").removesuffix(".git")
+    return {
+        "owner": OWNER,
+        "years": str(SINCE) if year <= SINCE else f"{SINCE}–{year}",
+        "contact": CONTACT,
+        "repository": code,
+        "issues": f"{code}/issues" if code else "",
+    }
+
+
 @route("/api/about", need="user", slow=True)
 def about(ctx):
-    """The version and what changed. For admins also "installed": what this site runs on and how much it holds."""
-    out = {"version": VERSION, "releases": releases()}
+    """The version, what changed and whose work it is ("copyright", see owner()). For admins also "installed": what this site runs on and how much it holds."""
+    out = {"version": VERSION, "releases": releases(), "copyright": owner()}
     if ctx.admin:
         out["installed"] = {
             "recipes": ctx.one(f"SELECT COUNT(*) AS n FROM recipes r WHERE {visible(ctx)}")["n"],

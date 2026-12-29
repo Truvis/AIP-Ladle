@@ -53,7 +53,7 @@ Only the first build needs a connection. To run Ladle on a machine that has none
 ```sh
 # on a computer with internet
 docker compose build ladle
-docker save ladle:1.6.0 | gzip > ladle-image.tar.gz
+docker save ladle:1.7.0 | gzip > ladle-image.tar.gz
 # on the server, in the folder with docker-compose.yml and an .env with OFFLINE=true
 docker load < ladle-image.tar.gz
 docker compose up -d --no-build ladle
@@ -111,17 +111,40 @@ Before saving, Ladle looks whether the recipe is already here, by its link and b
 
 - **Every ingredient gets a tag**, and so does the way of cooking (baked, grilled, simmered and so on), which is read from the steps. An ingredient the dictionary doesn't know is learned and tagged too, and listed under **Settings, Standard names, To check**. Staples such as salt and oil are tagged and can be searched for, but aren't shown among the main tags.
 - **A recipe page shows the recipe**, without guesses or remarks. Below a step are the amounts of what it uses, and the part of the notes it points to, but only where the recipe itself makes that certain: "mix the sauce ingredients" shows them if the list has a heading "Sauce". AI can put such headings on, see Tools.
-- **Nutrition** comes from the site when it has any. Otherwise it is added up from the ingredients, by what is in the recipe and how much, with a table of what 100 g of each food contains and what a cup or one of it weighs. Two thirds of the foods have the values of the National Nutrient Database of the US Department of Agriculture (release 28); the rest are reference values. It is a guide, not something to rely on for a medical diet. Recipes can be filtered and sorted by protein, fiber, calories and the rest.
+- **Nutrition** comes from the site when it has any. Otherwise it is added up from the ingredients, by what is in the recipe and how much, with a table of what 100 g of each food contains and what a cup or one of it weighs. The values are those of the National Nutrient Database of the US Department of Agriculture (release 28) and of CIQUAL, the table of the French agency for food safety (2025). Both are in the image as a whole, 12,273 entries. Most foods have an entry of their own; the others use the closest one or a mix of several, and say so. It is a guide, not something to rely on for a medical diet. Recipes can be filtered and sorted by protein, fiber, calories and the rest.
 - **Changing nutrition.** Under **Settings, Nutrition** an admin can look up every food, see where its values are from, and change them for all recipes. For one recipe, **Edit nutrition** in its menu chooses between the site's numbers, those from the ingredients, and your own. If AI is on, it looks up foods that the table doesn't have. Answers that can't be true, such as more than 100 g of fat in 100 g, are thrown away.
 - **What each ingredient adds** stands next to the label, in the section Nutrition under the recipe.
 
 ## Substitutes
 
-Press **Substitutes** above the ingredients of a recipe, and then the arrows next to one. You see what can be used instead, in the amount this recipe needs, what to look out for, and what it does to the calories. Pick one, and the list, the steps, the cooking view and the Nutrition Facts change.
+Press the arrows next to an ingredient. You see what can be used instead, in the amount this recipe needs, what to look out for, and what it does to the calories. Pick one, and the list, the steps, the cooking view and the Nutrition Facts change.
 
-A substitute is never part of the recipe. What you pick is kept in your browser only, and isn't used for tags, search, shopping lists or downloads.
+A substitute is never part of the recipe. What you pick is kept in your browser only, and isn't used for tags, shopping lists or downloads.
 
-The list has more than 1,350 substitutes for about 490 foods. The proportions follow the charts of university extension services (Colorado State, Nebraska-Lincoln, North Dakota State, Illinois and others) and of test kitchens, or usual practice where those say nothing. Notes such as "gluten free" are about the ingredient in general: with an allergy, read the package. An admin can change, add and remove them under **Settings, Substitutes**.
+**Searching with substitutes.** Tick **Also where it works as a substitute** under Ingredients to find recipes in which rice, say, could take the place of something else. Each says what it would replace. If only such recipes exist, the list offers to show them.
+
+The list has about 2,150 substitutes for 810 foods. Under **Settings, Substitutes** each says what stands behind it: charts of university extension services and test kitchens, how many of the published recipes that were read name the two as alternatives, or that it is usual practice where neither says anything. Notes such as "gluten free" are about the ingredient in general: with an allergy, read the package. An admin can change, add and remove them under **Settings, Substitutes**.
+
+## The databases
+
+**Settings, Databases** shows what is in the dictionary, the food tables and the list of substitutes, with every source, its edition and its terms.
+
+An update comes from a file, so it works without internet too:
+
+- **Food tables.** Download Foundation Foods, SR Legacy or FNDDS from USDA FoodData Central (JSON or CSV), or CIQUAL (Excel) on any computer, and choose the file. Ladle works out every food again from the same entries, and shows what would change before you say yes.
+- **Everything.** `ladle-databases.zip`, saved on the same page of another Ladle, or the download of a newer Ladle.
+
+What you changed yourself stays. **Go back** returns to what was there before.
+
+## Households
+
+The people in a household share a calendar, shopping lists and a pantry, and can have recipes that only they see. Somebody can be in several, such as their own and that of their parents.
+
+- **Settings, Households**: everybody can start one, and add people who have an account here by their user name or email address. Whoever starts it is its manager, and can make others that too.
+- With more than one, the menu shows which you are in, and switches. The calendar, lists and pantry are those of that one. Recipes of all your households are always in the list.
+- **Who can see it**, on a recipe, for a selection or for a whole import, has your households as a choice. Everybody in the household can then edit the recipe. Deleting it, or changing who sees it, is for whoever added it.
+- The **Household** filter shows the recipes of one household, or only the public ones.
+- Leaving a household takes its recipes out of sight. Those you added for it stay with it.
 
 ## Downloading and mailing
 
@@ -137,9 +160,9 @@ Under **Settings, People**, for admins:
 
 - **Invite** somebody by email, or copy a link and pass it on yourself. They choose their own name and password. An invitation works once, for a week.
 - **Add a person** yourself, with a password they can change.
-- Change someone's name, user name, email address, household or rights, sign them out everywhere, or switch the account off.
+- Change someone's name, user name, email address, households or rights, sign them out everywhere, or switch the account off.
 - **Link for a new password**, when mail isn't set up. When it is, people can use **Forgot your password?** themselves.
-- Delete an account, and choose who gets the recipes that others can see. Private ones are deleted with it.
+- Delete an account, and choose who gets the recipes that others can see. Private ones are deleted with it, and those for a household stay there.
 
 ## Tools
 
@@ -164,11 +187,13 @@ The version from before every change is kept, up to 20 for each recipe, under **
 |---|---|---|---|
 | Read public recipes | yes, can be switched off | yes | yes |
 | Read "Members" recipes | no | yes | yes |
+| Read recipes of a household | no | of those they are in | of those they are in |
 | Read "Only me" recipes | no | only their own | only their own |
 | Add recipes, rate, plan, shop | no | yes | yes |
-| Change a recipe | no | their own | any they can see |
+| Change a recipe | no | their own, and those of their households | any they can see |
+| Delete a recipe, share it, choose who sees it | no | their own | any they can see |
 
-The AI and web tools leave other people's "Only me" recipes alone. People in the same household share the calendar, shopping lists and pantry. Anyone who can open the server's data folder can read everything in it, private recipes included.
+The AI and web tools leave recipes alone that the admin who starts them can't see. Anyone who can open the server's data folder can read everything in it, private recipes included.
 
 ## AI (optional)
 
@@ -223,3 +248,10 @@ LADLE_UNTESTED=1 python -m pytest   # also lists every line no test ran
 `docs/ARCHITECTURE.md` explains how the parts fit together and where to make common changes. `docs/API.md` lists every address. `docs/PLAN.md` has the research and the reasons behind the design.
 
 Fonts: DM Sans and Source Sans 3, under the SIL Open Font License (see `app/static/fonts`).
+
+## Copyright and contact
+
+© 2026 TRUValue Information Security, [truvis.thornton@truv.is](mailto:truvis.thornton@truv.is).
+
+- Code: <https://github.com/Truvis/AIP-Ladle>
+- Bugs: [open an issue](https://github.com/Truvis/AIP-Ladle/issues). "Copy details" under Settings, About gives what to send along.

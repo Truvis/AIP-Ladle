@@ -31,7 +31,7 @@ def v():
         ("rotisserie chicken, shredded", "rotisserie chicken", "chicken"),
         ("chicken mince", "ground chicken", "chicken"),
         ("low-sodium chicken broth", "chicken broth", "chicken broth"),
-        ("chicken stock cube", "chicken broth", "chicken broth"),
+        ("chicken stock cube", "chicken bouillon", "chicken broth"),
         ("cream of chicken soup", "cream of chicken soup", "cream of chicken soup"),
         ("scallions, thinly sliced", "green onion", "green onion"),
         ("spring onions", "green onion", "green onion"),

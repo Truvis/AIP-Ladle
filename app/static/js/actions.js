@@ -30,11 +30,34 @@ export const MEALS = [
   ['snack', 'Snack'],
 ]
 
-export const VISIBILITIES = [
-  ['public', 'Everyone'],
-  ['members', 'Members'],
-  ['private', 'Only me'],
-]
+/**
+ * Who can see a recipe, as [value, text]. Somebody in several households can choose which one, so its id is in the value.
+ */
+export const seenByChoices = () => {
+  const { households = [] } = state.site
+  const names = (home) => [`household:${home.id}`, households.length > 1 ? home.name : 'My household']
+  return [['public', 'Everyone'], ['members', 'Members'], ...households.map(names), ['private', 'Only me']]
+}
+
+/** What the server takes for a value of seenByChoices(). */
+export const seenByValues = (choice) => {
+  const [visibility, household] = choice.split(':')
+  return { visibility, ...(household && { household_id: Number(household) }) }
+}
+
+/**
+ * The control for who can see a recipe: buttons, or a list when there are too many choices for that.
+ * @param {string} value One of the values of seenByChoices().
+ * @param {(value: string) => void} onchange
+ * @param {string} label Read out by screen readers.
+ * @param {Array} [more] Choices to put first.
+ */
+export function seenByControl(value, onchange, label, more = []) {
+  const choices = [...more, ...seenByChoices()]
+  return choices.length > 4
+    ? select(choices, value, onchange, { 'aria-label': label })
+    : segmented(choices, value, onchange, label)
+}
 
 const cancelButton = (close) => h('button.btn', { type: 'button', onclick: () => close() }, 'Cancel')
 const mainButton = (label, run) => h('button.btn.main', { type: 'button', onclick: guard(run) }, label)
@@ -362,14 +385,14 @@ export async function tagRecipes(ids) {
 
 /** Changes who can see several recipes. */
 export async function changeVisibility(ids) {
-  let visibility = 'private'
+  let choice = 'private'
   const done = await dialog(
     'Who can see these?',
-    () => segmented(VISIBILITIES, visibility, (value) => (visibility = value), 'Who can see these'),
+    () => seenByControl(choice, (value) => (choice = value), 'Who can see these'),
     (close) => [
       cancelButton(close),
       mainButton('Save', async () => {
-        await api('/api/recipes/bulk', 'POST', { ids, visibility })
+        await api('/api/recipes/bulk', 'POST', { ids, ...seenByValues(choice) })
         close(true)
       }),
     ],

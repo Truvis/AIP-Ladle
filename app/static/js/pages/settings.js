@@ -1,5 +1,4 @@
 /** Settings: your own (every member), and the site, people and standard names (admins). */
-import { VISIBILITIES } from '../actions.js'
 import { api, forgetPerson, loadSession, setTheme, state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
 import { capital, plural } from '../format.js'
@@ -11,7 +10,10 @@ import { bookmarkHelp, extensionHelp } from './import.js'
 
 /** Draws the title and tabs that all these pages share. */
 export function layout(root, current, ...sections) {
-  const tabs = [['/settings', 'You']]
+  const tabs = [
+    ['/settings', 'You'],
+    ['/settings/households', 'Households'],
+  ]
   if (state.user.admin)
     tabs.push(
       ['/settings/site', 'Site and AI'],
@@ -19,6 +21,7 @@ export function layout(root, current, ...sections) {
       ['/settings/names', 'Standard names'],
       ['/settings/nutrition', 'Nutrition'],
       ['/settings/substitutes', 'Substitutes'],
+      ['/settings/databases', 'Databases'],
       ['/settings/tools', 'Tools'],
     )
   tabs.push(['/settings/about', 'About'])
@@ -144,6 +147,12 @@ export default async function yourSettingsPage(root) {
     ['us', 'US'],
     ['metric', 'Metric'],
   ]
+  const seenBy = [
+    ['public', 'Everyone'],
+    ['members', 'Members'],
+    ['household', 'My household'],
+    ['private', 'Only me'],
+  ]
   layout(
     root,
     '/settings',
@@ -181,13 +190,8 @@ export default async function yourSettingsPage(root) {
       labelled('Amounts', segmented(systems, user.prefs.units || 'original', setPreference('units'), 'Amounts')),
       labelled(
         'New recipes can be seen by',
-        segmented(
-          VISIBILITIES,
-          user.prefs.visibility || 'public',
-          setPreference('visibility'),
-          'New recipes can be seen by',
-        ),
-        'You can still choose for each recipe.',
+        segmented(seenBy, user.prefs.visibility || 'public', setPreference('visibility'), 'New recipes can be seen by'),
+        `You can still choose for each recipe. Your household is ${state.site.household} now.`,
       ),
     ),
     section(

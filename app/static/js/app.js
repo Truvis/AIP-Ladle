@@ -10,11 +10,13 @@ import collectionsPage, { collectionPage } from './pages/collections.js'
 import cookPage from './pages/cook.js'
 import duplicatesPage from './pages/duplicates.js'
 import { editRecipePage, newRecipePage } from './pages/edit.js'
+import householdsPage, { householdSwitch } from './pages/households.js'
 import importPage from './pages/import.js'
 import recipePage from './pages/recipe.js'
 import toolsPage from './pages/tools.js'
 import peoplePage from './pages/people.js'
 import aboutPage from './pages/about.js'
+import databasesPage from './pages/databases.js'
 import { foodFactsPage, substitutesPage } from './pages/foods.js'
 import yourSettingsPage, { namesPage, siteSettingsPage } from './pages/settings.js'
 import listsPage, { listPage, pantryPage } from './pages/shopping.js'
@@ -49,11 +51,13 @@ const ROUTES = [
   { pattern: /^\/collections$/, page: collectionsPage },
   { pattern: /^\/collections\/(\d+)$/, page: collectionPage },
   { pattern: /^\/settings$/, page: yourSettingsPage, need: 'user' },
+  { pattern: /^\/settings\/households$/, page: householdsPage, need: 'user' },
   { pattern: /^\/settings\/site$/, page: siteSettingsPage, need: 'admin' },
   { pattern: /^\/settings\/people$/, page: peoplePage, need: 'admin' },
   { pattern: /^\/settings\/names$/, page: namesPage, need: 'admin' },
   { pattern: /^\/settings\/nutrition$/, page: foodFactsPage, need: 'admin' },
   { pattern: /^\/settings\/substitutes$/, page: substitutesPage, need: 'admin' },
+  { pattern: /^\/settings\/databases$/, page: databasesPage, need: 'admin' },
   { pattern: /^\/settings\/tools$/, page: toolsPage, need: 'admin' },
   { pattern: /^\/settings\/about$/, page: aboutPage, need: 'user' },
   { pattern: /^\/login$/, page: signInPage, open: true },
@@ -121,9 +125,10 @@ function drawMenus() {
     brand(),
     user && add(),
     h('nav', { 'aria-label': 'Main' }, links.map(link)),
+    householdSwitch('quiet household'),
     account,
   )
-  fill(document.getElementById('top'), brand(), account?.cloneNode(true))
+  fill(document.getElementById('top'), brand(), householdSwitch('quiet household'), account?.cloneNode(true))
   const half = Math.ceil(links.length / 2)
   fill(
     document.getElementById('tabs'),

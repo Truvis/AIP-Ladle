@@ -2,7 +2,7 @@
 
 Everything is in one SQLite file. How the tables relate:
 
-    households ─< users ─< recipes ─< ingredients >─ foods >─ tags
+    households >─< users ─< recipes ─< ingredients >─ foods >─ tags
          │                    ├─< recipe_tags >─────────────── tags
          │                    ├─< images, reviews, favorites
          │                    └─< collection_recipes >─ collections
@@ -12,7 +12,8 @@ Everything is in one SQLite file. How the tables relate:
 
     aliases: every other way of writing a food or a tag
 
-People in one household share its calendar, shopping lists and pantry. Recipes belong to a person.
+People in one household share its calendar, shopping lists and pantry, and can have recipes that only they see (see
+households.py). Somebody can be in several. A recipe was added by a person, for the household they were in.
 """
 
 import json
@@ -32,6 +33,7 @@ CREATE TABLE IF NOT EXISTS households(id INTEGER PRIMARY KEY, name TEXT NOT NULL
 
 -- password: a scrypt hash (see auth.py). prefs: JSON with visibility, units and theme.
 -- active: 0 means the account is kept but can't sign in
+-- household_id: where they are right now, one of those in the table members
 CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY,
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -44,6 +46,14 @@ CREATE TABLE IF NOT EXISTS users(
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   email TEXT NOT NULL DEFAULT '',
   last_seen TEXT NOT NULL DEFAULT '');
+
+-- Who is in which household. manager: may name it, and add and remove people
+CREATE TABLE IF NOT EXISTS members(
+  household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  manager INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(household_id, user_id));
+CREATE INDEX IF NOT EXISTS ix_members_user ON members(user_id);
 
 -- One row for each signed-in device. expires_at is in seconds since 1970.
 CREATE TABLE IF NOT EXISTS sessions(
@@ -85,6 +95,8 @@ CREATE TABLE IF NOT EXISTS aliases(
 -- unclear: how many steps leave the reader guessing (see steps.py)
 -- nutrition_site: what the site said, once somebody chose other numbers, so that they can go back to it
 -- visibility: public (everyone), members (signed in) or private (only the owner)
+-- household_id: the household it was added for. household_only: 1 on a private one that the people of that household can
+-- see too. It is a column of its own so that anything that doesn't know about it takes such a recipe as private.
 -- share_token: the secret part of the share link, or NULL while there is none
 CREATE TABLE IF NOT EXISTS recipes(
   id INTEGER PRIMARY KEY,
@@ -108,7 +120,9 @@ CREATE TABLE IF NOT EXISTS recipes(
   visibility TEXT NOT NULL DEFAULT 'public' CHECK(visibility IN ('public','members','private')),
   share_token TEXT UNIQUE,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  household_id INTEGER REFERENCES households(id) ON DELETE SET NULL,
+  household_only INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS ix_recipes_owner ON recipes(owner_id);
 
 -- One line of a recipe's ingredients. qty, qty_max, unit and rest come from ingredients.parse().
@@ -332,12 +346,14 @@ CREATE TABLE IF NOT EXISTS nutrition(
 -- What a food contains, where somebody or AI said so. It goes before the built-in table in nutrition_seed.txt.
 -- The facts are for 100 grams. cup and each: what a cup and what one of it weigh, in grams.
 -- source: person, ai, or none (AI was asked and didn't know, so it isn't asked again)
+-- origin: the entry of an official table that a person chose, "u11282 Onions, raw", or '' for numbers of their own
 CREATE TABLE IF NOT EXISTS food_facts(
   food_id INTEGER PRIMARY KEY REFERENCES foods(id) ON DELETE CASCADE,
   source TEXT NOT NULL,
   cup REAL, each REAL,
   calories REAL, fat REAL, saturated_fat REAL, cholesterol REAL, sodium REAL,
-  carbs REAL, fiber REAL, sugar REAL, protein REAL);
+  carbs REAL, fiber REAL, sugar REAL, protein REAL,
+  origin TEXT NOT NULL DEFAULT '');
 
 -- The same for a kind of a food that the built-in table has separately, such as lean ground beef. words: the words of that
 -- kind, as they are in nutrition_seed.txt.
@@ -347,11 +363,13 @@ CREATE TABLE IF NOT EXISTS kind_facts(
   cup REAL, each REAL,
   calories REAL, fat REAL, saturated_fat REAL, cholesterol REAL, sodium REAL,
   carbs REAL, fiber REAL, sugar REAL, protein REAL,
+  origin TEXT NOT NULL DEFAULT '',
   PRIMARY KEY(food_id, words)) WITHOUT ROWID;
 
 -- What can be used instead of a food (see substitutes.py): "amount" of it is replaced by "instead".
 -- words: only for lines of a recipe with one of these. seed: which built-in one it is, or '' for one that an admin added.
 -- state: '', changed or removed. The last two are kept, so that a new version doesn't undo them.
+-- main_food_id: the food that "instead" is mostly made of, for finding recipes in which it works (see recipes.stands_in)
 CREATE TABLE IF NOT EXISTS substitutes(
   id INTEGER PRIMARY KEY,
   food_id INTEGER NOT NULL REFERENCES foods(id) ON DELETE CASCADE,
@@ -361,7 +379,8 @@ CREATE TABLE IF NOT EXISTS substitutes(
   note TEXT NOT NULL DEFAULT '',
   pos INTEGER NOT NULL DEFAULT 0,
   seed TEXT NOT NULL DEFAULT '',
-  state TEXT NOT NULL DEFAULT '');
+  state TEXT NOT NULL DEFAULT '',
+  main_food_id INTEGER REFERENCES foods(id) ON DELETE SET NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS ix_substitutes_seed ON substitutes(food_id, seed) WHERE seed<>'';
 
 -- Pairs of recipes that somebody said are not the same. The smaller id is always first.
@@ -397,6 +416,11 @@ NEW_COLUMNS = [
     ("users", "email", "TEXT NOT NULL DEFAULT ''"),  # 1.4
     ("users", "last_seen", "TEXT NOT NULL DEFAULT ''"),  # 1.4
     ("recipes", "nutrition_site", "TEXT NOT NULL DEFAULT ''"),  # 1.4
+    ("recipes", "household_id", "INTEGER REFERENCES households(id) ON DELETE SET NULL"),  # 1.7
+    ("recipes", "household_only", "INTEGER NOT NULL DEFAULT 0"),  # 1.7
+    ("food_facts", "origin", "TEXT NOT NULL DEFAULT ''"),  # 1.7
+    ("kind_facts", "origin", "TEXT NOT NULL DEFAULT ''"),  # 1.7
+    ("substitutes", "main_food_id", "INTEGER REFERENCES foods(id) ON DELETE SET NULL"),  # 1.7
 ]
 
 # Settings an admin can change, and what they are until then. The type of the default decides the type kept.
@@ -489,16 +513,31 @@ def init():
 
 def _add_new_columns(con):
     """Bring the tables of an older version up to date. SCHEMA adds missing tables, but not missing columns."""
+    from . import households  # here, because that module needs this one
+
     for table, column, definition in NEW_COLUMNS:
         if column not in {row["name"] for row in con.execute(f"PRAGMA table_info({table})")}:
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+            if (
+                column == "household_id"
+            ):  # until then somebody was in one household, and every recipe is from there
+                con.execute(
+                    "UPDATE recipes SET household_id=(SELECT household_id FROM users WHERE id=owner_id)"
+                )
             if column == "source_key":
                 from .importer import same_page  # here, because importing it is slow and this happens once
 
                 for row in con.execute("SELECT id, source_url FROM recipes WHERE source_url<>''").fetchall():
                     changed = (same_page(row["source_url"]), row["id"])
                     con.execute("UPDATE recipes SET source_key=? WHERE id=?", changed)
+    if not con.execute("SELECT 1 FROM members").fetchone():  # 1.7: before, somebody was in one household
+        con.execute(
+            "INSERT INTO members(household_id, user_id, manager) SELECT household_id, id, is_admin FROM users ORDER BY id"
+        )
+        for row in con.execute("SELECT id FROM households").fetchall():
+            households.tidy(con, row["id"])
     # Here rather than in SCHEMA, because the column may only have been added just now.
+    con.execute("CREATE INDEX IF NOT EXISTS ix_recipes_household ON recipes(household_id)")
     con.execute("CREATE INDEX IF NOT EXISTS ix_recipes_source ON recipes(source_key)")
     con.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email COLLATE NOCASE) WHERE email<>''"

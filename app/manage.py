@@ -2,6 +2,7 @@
 
 import json
 import re
+import shutil
 import sqlite3
 import tempfile
 import time
@@ -13,7 +14,7 @@ from pathlib import Path
 from starlette.background import BackgroundTask
 from starlette.responses import FileResponse
 
-from . import VERSION, ai, auth, config, db, images, mail
+from . import VERSION, ai, auth, config, data, databases, db, households, images, mail
 from .recipes import VISIBILITIES, remove, visible
 from .upkeep import rebuild
 from .ingredients import UNIT_WORDS, UNITS, parse
@@ -50,6 +51,7 @@ def boot(ctx):
         }
         household = ctx.one("SELECT * FROM households WHERE id=?", ctx.hid)
         out["household"], out["feed"] = household["name"], household["ical_token"]
+        out["household_id"], out["households"] = ctx.hid, households.of_person(ctx.con, ctx.uid)
     if ctx.admin:
         out["to_review"] = ctx.one("SELECT COUNT(*) AS n FROM tags WHERE needs_review=1")["n"]
     return out
@@ -89,15 +91,23 @@ def _email(ctx, user_id=0):
 
 
 def _new_user(ctx, admin=0, household=None):
-    """Create an account from username, name and password. Returns its id. The first household is the default."""
+    """Create an account from username, name and password. Returns its id.
+
+    household: the one they come into, or None for one of their own. The first account gets the one that is there already.
+    """
     username = _username(ctx)
     email = _email(ctx)
-    household = household or ctx.one("SELECT MIN(id) AS id FROM households")["id"]
+    name = ctx.text("name", 60) or username
+    if not household and not ctx.one("SELECT 1 FROM users"):
+        household = ctx.one("SELECT MIN(id) AS id FROM households")["id"]
+    household = household or households.make(ctx.con, f"{name}'s household"[:60])
     password = _password(ctx.data.get("password"))
-    return ctx.con.execute(
+    user_id = ctx.con.execute(
         "INSERT INTO users(username, display_name, password, is_admin, household_id, email) VALUES(?,?,?,?,?,?)",
-        (username, ctx.text("name", 60) or username, password, admin, household, email),
+        (username, name, password, admin, household, email),
     ).lastrowid
+    households.join(ctx.con, household, user_id)
+    return user_id
 
 
 def _sign_in(ctx, user_id):
@@ -187,19 +197,25 @@ def me(ctx):
 
 @route("/api/users", need="admin")
 def users(ctx):
-    """Everyone with an account, and the households."""
+    """Everyone with an account, each with the ids of their "households", and the households themselves."""
+    in_them: dict[int, list[int]] = {}
+    for row in ctx.all("SELECT user_id, household_id FROM members ORDER BY household_id"):
+        in_them.setdefault(row["user_id"], []).append(row["household_id"])
     return {
-        "users": ctx.all(
-            "SELECT u.id, u.username, u.display_name AS name, u.email, u.is_admin AS admin, u.active, u.household_id, "
-            "u.last_seen, u.created_at, (SELECT COUNT(*) FROM recipes r WHERE r.owner_id=u.id) AS recipes, "
-            "(SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.id AND s.expires_at>unixepoch()) AS devices "
-            "FROM users u ORDER BY u.id"
-        ),
+        "users": [
+            {**person, "households": in_them.get(person["id"], [])}
+            for person in ctx.all(
+                "SELECT u.id, u.username, u.display_name AS name, u.email, u.is_admin AS admin, u.active, u.household_id, "
+                "u.last_seen, u.created_at, (SELECT COUNT(*) FROM recipes r WHERE r.owner_id=u.id) AS recipes, "
+                "(SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.id AND s.expires_at>unixepoch()) AS devices "
+                "FROM users u ORDER BY u.id"
+            )
+        ],
         "invites": ctx.all(
             "SELECT id, email, created_at, expires_at FROM links WHERE kind='invite' AND expires_at>unixepoch() ORDER BY id DESC"
         ),
         "households": ctx.all(
-            "SELECT h.id, h.name, (SELECT COUNT(*) FROM users u WHERE u.household_id=h.id) AS people "
+            "SELECT h.id, h.name, (SELECT COUNT(*) FROM members m WHERE m.household_id=h.id) AS people "
             "FROM households h ORDER BY h.id"
         ),
     }
@@ -215,16 +231,19 @@ def _household(ctx, value):
 
 @route("/api/users", "POST", "admin")
 def user_add(ctx):
-    """Create an account for someone: {"username", "name", "password", "admin", "household_id"}."""
-    household = _household(ctx, ctx.data["household_id"]) if ctx.data.get("household_id") else None
+    """Create an account for someone: {"username", "name", "password", "admin", "household_id"}.
+
+    Without a household they come into the one that you are in now.
+    """
+    household = _household(ctx, ctx.data["household_id"]) if ctx.data.get("household_id") else ctx.hid
     return {"id": _new_user(ctx, int(bool(ctx.data.get("admin"))), household)}
 
 
 @route("/api/users/{id:int}", "PATCH", "admin")
 def user_edit(ctx):
-    """Change someone's account: "name", "username", "email", "admin", "active", "household_id" or "password".
+    """Change someone's account: "name", "username", "email", "admin", "active", "households" or "password".
 
-    Send only what changes. {"sign_out": true} signs them out on all their devices.
+    "households" has the ids of all the ones they are in. Send only what changes. {"sign_out": true} signs them out on all their devices.
     """
     user = ctx.one("SELECT * FROM users WHERE id=?", ctx.path["id"])
     if not user:
@@ -238,13 +257,20 @@ def user_edit(ctx):
         admins = ctx.one("SELECT COUNT(*) AS n FROM users WHERE is_admin=1 AND active=1")["n"]
         if admins < 2:  # nobody could change it back
             raise Fail("This is the only admin. Make someone else an admin first.")
-    household = _household(ctx, data["household_id"]) if data.get("household_id") else user["household_id"]
+    if "households" in data:
+        wanted = {_household(ctx, one) for one in ctx.items("households")[: households.MOST]}
+        if not wanted:
+            raise Fail("Choose at least one household.")
+        now = {one["id"] for one in households.of_person(ctx.con, user["id"])}
+        for one in wanted - now:
+            households.join(ctx.con, one, user["id"])
+        for one in now - wanted:
+            households.leave(ctx.con, one, user["id"])
     ctx.con.execute(
-        "UPDATE users SET is_admin=?, active=?, household_id=?, display_name=?, username=?, email=? WHERE id=?",
+        "UPDATE users SET is_admin=?, active=?, display_name=?, username=?, email=? WHERE id=?",
         (
             admin,
             active,
-            household,
             ctx.text("name", 60) or user["display_name"],
             _username(ctx, user["id"]) if "username" in data else user["username"],
             _email(ctx, user["id"]) if "email" in data else user["email"],
@@ -261,7 +287,8 @@ def user_edit(ctx):
 def user_delete(ctx):
     """Delete an account. Private recipes and lists go with it.
 
-    Recipes others can see move to this admin, or to {"to": id of somebody else}.
+    Recipes others can see move to this admin, or to {"to": id of somebody else}. Those of a household go to somebody in
+    it, so that they stay among those people.
     """
     user_id = ctx.path["id"]
     if user_id == ctx.uid:
@@ -269,37 +296,21 @@ def user_delete(ctx):
     heir = as_id(ctx.data.get("to")) or ctx.uid
     if heir == user_id or not ctx.one("SELECT 1 FROM users WHERE id=?", heir):
         raise Fail("Choose who gets the recipes.")
+    ctx.con.execute(
+        "UPDATE recipes SET owner_id=(SELECT m.user_id FROM members m WHERE m.household_id=recipes.household_id "
+        "AND m.user_id<>recipes.owner_id ORDER BY m.manager DESC, m.rowid LIMIT 1) WHERE owner_id=? AND visibility='private' "
+        "AND household_only=1 AND EXISTS(SELECT 1 FROM members m WHERE m.household_id=recipes.household_id AND m.user_id<>?)",
+        (user_id, user_id),
+    )
     for recipe in ctx.all("SELECT id FROM recipes WHERE owner_id=? AND visibility='private'", user_id):
         remove(ctx, recipe["id"])
     ctx.con.execute("UPDATE recipes SET owner_id=? WHERE owner_id=?", (heir, user_id))
     ctx.con.execute("UPDATE images SET owner_id=? WHERE owner_id=?", (heir, user_id))
     ctx.con.execute("DELETE FROM lists WHERE owner_id=? AND private=1", (user_id,))
+    homes = [one["id"] for one in households.of_person(ctx.con, user_id)]
     ctx.con.execute("DELETE FROM users WHERE id=?", (user_id,))
-
-
-@route("/api/households", "POST", "admin")
-def household_add(ctx):
-    """Make a household. People are put in it with user_edit()."""
-    name = ctx.text("name", 60, "Give the household a name.")
-    return {"id": ctx.con.execute("INSERT INTO households(name) VALUES(?)", (name,)).lastrowid}
-
-
-@route("/api/households/{id:int}", "PATCH", "admin")
-def household_edit(ctx):
-    """Give a household another name."""
-    name = ctx.text("name", 60, "Give the household a name.")
-    if not ctx.con.execute("UPDATE households SET name=? WHERE id=?", (name, ctx.path["id"])).rowcount:
-        raise Fail("That household no longer exists.", 404)
-
-
-@route("/api/households/{id:int}", "DELETE", "admin")
-def household_delete(ctx):
-    """Delete a household that nobody is in, with its calendar, shopping lists and pantry."""
-    if ctx.one("SELECT 1 FROM users WHERE household_id=?", ctx.path["id"]):
-        raise Fail("Move the people in it to another household first.")
-    if ctx.one("SELECT COUNT(*) AS n FROM households")["n"] < 2:
-        raise Fail("There has to be at least one household.")
-    ctx.con.execute("DELETE FROM households WHERE id=?", (ctx.path["id"],))
+    for one in homes:
+        households.tidy(ctx.con, one)
 
 
 # --- settings ------------------------------------------------------------------------------------
@@ -760,7 +771,7 @@ def tag_delete(ctx):
 
 
 def make_backup(destination: Path):
-    """Write one zip with the database and every picture. Works while the site is in use.
+    """Write one zip with the database, every picture and an update of the food tables. Works while the site is in use.
 
     Sign-ins, invitations, the AI key and the mail password are left out, so a lost backup can't be used to get in anywhere. Passwords are in
     it, but only as hashes.
@@ -789,6 +800,8 @@ def make_backup(destination: Path):
                     archive.write(file, "images/" + file.name)  # already compressed
                 except FileNotFoundError:  # deleted since the list was made
                     continue
+            for file in sorted(data.folder("current").glob("*")) if data.about() else ():  # see databases.py
+                archive.write(file, "databases/" + file.name, zipfile.ZIP_DEFLATED)
         unfinished.replace(destination)  # so a half-written file never looks like a backup
 
 
@@ -806,6 +819,12 @@ def restore_backup(source: Path):
         for name in files:
             if re.fullmatch(r"images/[\w-]+\.(full|card)\.webp", name):  # and nothing outside that folder
                 (config.IMAGE_DIR / Path(name).name).write_bytes(archive.read(name))
+        current = data.folder("current")
+        shutil.rmtree(current.parent, ignore_errors=True)
+        for name in (*data.FILES, data.ABOUT):
+            if f"databases/{name}" in files:
+                current.mkdir(parents=True, exist_ok=True)
+                (current / name).write_bytes(archive.read(f"databases/{name}"))
 
 
 @route("/api/backup", need="admin")
@@ -830,6 +849,8 @@ def housekeeping():
         make_backup(file)
         for old in sorted(config.BACKUP_DIR.glob("ladle-*.zip"))[: -config.KEEP_BACKUPS]:
             old.unlink()
+
+    databases.tidy()
 
     # Pictures that were uploaded or imported, but never saved with a recipe
     with db.session() as con:

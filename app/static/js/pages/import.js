@@ -5,7 +5,7 @@
  * and this page shows what became of each (see app/batch.py).
  */
 import { api, state } from '../api.js'
-import { VISIBILITIES } from '../actions.js'
+import { seenByChoices, seenByValues } from '../actions.js'
 import { fill, h, icon } from '../dom.js'
 import { plural, showDay, dayOf } from '../format.js'
 import { checkbox, confirmAction, field, guard, segmented, select, toast } from '../widgets.js'
@@ -286,10 +286,10 @@ async function followBatch(place, params, addMore, lookAt) {
 }
 
 /** Sends one file as it is, and tells how far it is. Resolves to the server's answer. */
-function sendFile(file, options, onprogress) {
+export function sendFile(file, options, onprogress, address = '/api/import/upload') {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest() // fetch() can't tell how much has been sent
-    request.open('POST', `/api/import/upload?${new URLSearchParams({ name: file.name, ...options })}`)
+    request.open('POST', `${address}?${new URLSearchParams({ name: file.name, ...options })}`)
     request.setRequestHeader('X-Ladle', '1')
     request.upload.onprogress = (event) => onprogress(event.loaded)
     request.onerror = () => reject(new Error(`${file.name} couldn’t be sent. Check the connection.`))
@@ -543,7 +543,10 @@ export default async function importPage(root, params) {
     title.textContent = 'Add recipes'
     choose(source)
   }
-  const chosenOptions = () => Object.fromEntries(Object.entries(options).filter(([, value]) => value))
+  const chosenOptions = () => {
+    const { visibility, collection_id } = options
+    return { ...(visibility && seenByValues(visibility)), ...(collection_id && { collection_id }) }
+  }
 
   /** Adds several links at once. The server reads them, so the page can be closed meanwhile. */
   async function readMany(links) {
@@ -586,7 +589,11 @@ export default async function importPage(root, params) {
       'div.fields.batch-options',
       field(
         'Who can see them',
-        select([['', 'My usual choice'], ...VISIBILITIES], options.visibility, (value) => (options.visibility = value)),
+        select(
+          [['', 'My usual choice'], ...seenByChoices()],
+          options.visibility,
+          (value) => (options.visibility = value),
+        ),
       ),
       mine.length > 0 &&
         field(

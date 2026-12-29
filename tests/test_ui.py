@@ -1007,6 +1007,8 @@ def test_search_and_filters(visit, add, people):
 
     search = page.get_by_label("Search recipes")
     search.fill("scallion")
+    expect(page.get_by_text("No recipes with scallion")).to_be_visible()  # it says where one would do instead
+    search.fill("nothing like this")
     expect(page.get_by_text("No recipes match")).to_be_visible()
     press(page, "Clear search and filters")
     expect(cards).to_have_count(3)
@@ -1618,12 +1620,13 @@ def test_people(visit, people):
     choose("Change")
     box("Name").fill("Dee Dee")
     box("Email").fill("dee@home.test")
-    dialog.get_by_label("Household").select_option(label="Next door")
+    dialog.get_by_label("Next door").check()
     dialog.get_by_label("Admin: can change").uncheck()
     dialog.get_by_label("Can sign in").uncheck()
     press(page, "Save")
     expect(page.locator(".line", has_text="Next door").last).to_contain_text("1 person")
     expect(row).to_contain_text("dee, dee@home.test")
+    expect(row).to_contain_text(", Next door")  # in both
     expect(row).to_contain_text("Can’t sign in")
     dee = next(user for user in people["boss"].get("/api/users")["users"] if user["username"] == "dee")
     assert not dee["admin"] and not dee["active"] and dee["name"] == "Dee Dee"
@@ -1759,7 +1762,7 @@ def test_standard_names(visit, people, add):
     press(page, re.compile("^To check"), exact=False)
     page.locator("tr", has_text="flumpet").get_by_role("button", name="Set").click()
     page.get_by_label("It’s the same as…").fill("sour cr")
-    page.locator(".suggest li", has_text="sour cream").click()
+    page.locator(".suggest li", has_text=re.compile("^sour cream$")).click()
     toast(page, "now means sour cream")
     # Saving stays on the same tab, so the next one can be done
     expect(page.locator("tr", has_text="zorble")).to_be_visible()
@@ -2010,10 +2013,10 @@ def test_about_page(visit):
     page.get_by_role("link", name="About").click()
     main = page.locator("main")
     expect(main).to_contain_text(f"Ladle {VERSION}")
-    expect(main).to_contain_text("Database")
+    expect(main).to_contain_text("MB, without pictures")
     page.get_by_text("1.4.0,").click()
     expect(page.get_by_text("Imports read the notes of a recipe")).to_be_visible()
     member = visit("ana")
     member.goto("/settings/about")
     expect(member.locator("main")).to_contain_text(f"Ladle {VERSION}")
-    expect(member.locator("main")).not_to_contain_text("Database")
+    expect(member.locator("main")).not_to_contain_text("MB, without pictures")

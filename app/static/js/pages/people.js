@@ -35,7 +35,7 @@ export default async function peoplePage(root) {
 
   const invite = guard(async () => {
     const email = emailBox()
-    const home = select(homes, state.user.household_id ?? homes[0][0])
+    const home = select(homes, state.site.household_id ?? homes[0][0])
     let admin = false
     const help = state.site.mail
       ? 'They get a link by email. Leave this empty to only get the link, and pass it on yourself.'
@@ -64,7 +64,7 @@ export default async function peoplePage(root) {
       nameBox(),
       emailBox(),
     ]
-    const home = select(homes, homes[0][0])
+    const home = select(homes, state.site.household_id)
     let admin = false
     const done = await form(
       'Add a person',
@@ -96,7 +96,7 @@ export default async function peoplePage(root) {
       h('input', { value: user.username, autocapitalize: 'none' }),
       emailBox(user.email),
     ]
-    const home = select(homes, user.household_id)
+    const inside = new Set(user.households)
     const values = { admin: Boolean(user.admin), active: Boolean(user.active) }
     const done = await form(
       user.name,
@@ -104,7 +104,14 @@ export default async function peoplePage(root) {
         field('Name', name),
         field('User name', username, 'What they type to sign in.'),
         field('Email', email),
-        homes.length > 1 && field('Household', home, 'Decides which calendar, shopping lists and pantry they see.'),
+        homes.length > 1 &&
+          h(
+            'fieldset.field',
+            h('legend.label', 'Households'),
+            homes.map(([id, name]) =>
+              checkbox(name, inside.has(id), (on) => (on ? inside.add(id) : inside.delete(id))),
+            ),
+          ),
         checkbox('Admin: can change settings, people and every recipe', values.admin, (on) => (values.admin = on)),
         checkbox('Can sign in', values.active, (on) => (values.active = on)),
       ],
@@ -115,7 +122,7 @@ export default async function peoplePage(root) {
           name: name.value,
           username: username.value,
           email: email.value,
-          household_id: Number(home.value),
+          households: [...inside],
         }),
     )
     if (done) (toast('Saved'), reload())
@@ -171,7 +178,11 @@ export default async function peoplePage(root) {
   ]
   const row = (user) => {
     const facts = [
-      homes.length > 1 && households.find((home) => home.id === user.household_id)?.name,
+      homes.length > 1 &&
+        homes
+          .filter(([id]) => user.households.includes(id))
+          .map(([, name]) => name)
+          .join(', '),
       plural(user.recipes, 'recipe'),
       user.last_seen && `Last here ${relativeDay(dayOf(user.last_seen))}`,
     ]
@@ -218,7 +229,11 @@ export default async function peoplePage(root) {
       home ? 'Rename household' : 'New household',
       field('Name', name),
       home ? 'Save' : 'Create household',
-      () => api(home ? `/api/households/${home.id}` : '/api/households', home ? 'PATCH' : 'POST', { name: name.value }),
+      () =>
+        api(home ? `/api/households/${home.id}` : '/api/households', home ? 'PATCH' : 'POST', {
+          name: name.value,
+          join: false,
+        }),
     )
     if (done) reload()
   })
@@ -250,7 +265,7 @@ export default async function peoplePage(root) {
     invites.length > 0 && section('Invitations', 'Not used yet.', h('div', invites.map(inviteRow))),
     section(
       'Households',
-      'People in the same household share the calendar, shopping lists and pantry.',
+      'The people in a household share a calendar, shopping lists and a pantry. They can also manage their own households.',
       h(
         'div',
         households.map((home) =>

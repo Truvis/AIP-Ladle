@@ -268,7 +268,7 @@ def test_tags_are_standard(people):
     }
     ana("PUT", f"/api/recipes/{rid}", body)
     assert names(ana.get(f"/api/recipes/{rid}")) == {"cilantro", "slow cooker", "chicken broth", "main dish"}
-    assert ana("POST", "/api/tags/check", {"text": "cilanto"})["suggestions"] == ["cilantro"]
+    assert ana("POST", "/api/tags/check", {"text": "cilanto"})["suggestions"][0] == "cilantro"
     ana("DELETE", f"/api/recipes/{rid}")
     ana.get(f"/api/recipes/{rid}", 404)
 

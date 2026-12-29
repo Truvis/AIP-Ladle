@@ -13,7 +13,7 @@ from .vocab import Vocab
 
 # Goes up when a new version of the code would read the same recipe differently. Every recipe is then read again
 # once, when the app starts (see db.init).
-VERSION = 3
+VERSION = 4
 
 COLUMNS = (
     "pos",
@@ -194,6 +194,9 @@ def rebuild(con, progress=lambda done, total: None):
     Returns {"recipes", "changed", "learned"}: how many were looked at, how many changed, and how many new foods came
     into the dictionary.
     """
+    from .substitutes import name_main_foods  # here, because that module needs this one
+
+    name_main_foods(con)
     vocab, known, changed = Vocab(con), {}, 0
     foods_before = len(vocab.foods)
     ids = [row["id"] for row in con.execute("SELECT id FROM recipes ORDER BY id")]

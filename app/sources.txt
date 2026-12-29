@@ -1,0 +1,19 @@
+# Where the databases of Ladle are from. Shown under Settings, Databases.
+#
+#   key | title | publisher | edition | terms | address | used for (nutrition, substitutes, foods)
+#
+# The addresses are for people who want to look something up. Ladle itself never opens them.
+
+usda | National Nutrient Database for Standard Reference | U.S. Department of Agriculture, Agricultural Research Service | Release 28, September 2015, revised May 2016 | Public domain | https://fdc.nal.usda.gov | nutrition
+ciqual | CIQUAL French food composition table | ANSES, the French agency for food safety | 2025, English edition | Open Licence 2.0 (Etalab) | https://ciqual.anses.fr | nutrition
+csu | Ingredient Substitutions | Colorado State University Extension, P. Kendall | Reviewed August 2025 | Facts only, no text taken over | https://extension.colostate.edu/resource/ingredient-substitutions | substitutes
+ndsu | Ingredient Substitutions, FN198 | North Dakota State University Extension, J. Garden-Robinson | Reviewed January 2023 | Facts only, no text taken over | https://www.ndsu.edu/agriculture/extension/publications/ingredient-substitutions | substitutes
+tamu | Quick Ingredient Substitutions | Texas A&M AgriLife Extension, J. Anding | March 2020 | Facts only, no text taken over | https://agrilifeextension.tamu.edu/wp-content/uploads/2025/04/Quick-Ingredient-Subs.pdf | substitutes
+msstate | Ingredient Substitutions and Equivalents, P1690 | Mississippi State University Extension, Q. Madkin | Current edition, read December 2026 | Facts only, no text taken over | https://extension.msstate.edu/publications/ingredient-substitutions-and-equivalents | substitutes
+uiuc | Substitutions for Common Ingredients | University of Illinois Extension | December 2024 | Facts only, no text taken over | https://extension.illinois.edu/media/5732/download | substitutes
+bmc | Substitution Guide of the Teaching Kitchen | Boston Medical Center | Read December 2026 | Facts only, no text taken over | https://www.bmc.org/node/171190 | substitutes
+atk | How to Adapt Recipes Like a Pro | America's Test Kitchen | Read December 2026 | Facts only, no text taken over | https://www.americastestkitchen.com/lessons/articles/100136-how-to-adapt-recipes-like-a-pro | substitutes
+milkstreet | Common Ingredient Substitutions | Christopher Kimball's Milk Street | July 2019 | Facts only, no text taken over | https://www.177milkstreet.com/2019/06/ingredient-swaps | substitutes
+cooksmarts | The Ultimate Guide to 50 Ingredient Substitutions | Cook Smarts, T. Isaac | February 2018 | Facts only, no text taken over | https://www.cooksmarts.com/?p=14291 | substitutes
+foodsubs | The Cook's Thesaurus: kinds of fish and vegetables | Food Subs | Read December 2026 | Facts only, no text taken over | https://foodsubs.com | substitutes
+recipes | 1.9 million ingredient lines of published recipes | New York Times Cooking, BBC Food, Allrecipes, Epicurious, Bon Appétit, Cookstr and Taste Cooking, in data sets for research | 2014 to 2025 | Only counted. No recipe is in Ladle | https://github.com/strangetom/ingredient-parser | substitutes, foods

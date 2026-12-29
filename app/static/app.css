@@ -436,6 +436,42 @@ main:focus {
 .account {
   margin-top: auto;
 }
+/* Which household you are in, for people who have several. In the side menu it stands above the account. */
+.household {
+  gap: 10px;
+  min-width: 0;
+  padding: 0 12px;
+  font-weight: 500;
+}
+.household > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#side .popover {
+  margin-top: auto;
+}
+#side .popover + .account {
+  margin-top: 0;
+}
+#side .household {
+  justify-content: flex-start;
+  width: 100%;
+}
+#side .household > span {
+  flex: 1;
+  text-align: left;
+}
+#side .popover > .panel {
+  width: 100%;
+  min-width: 0;
+}
+.menu > .menu-now,
+.menu > .menu-now:hover {
+  background: none;
+  color: var(--green);
+  font-weight: 600;
+}
 .initial {
   display: grid;
   place-items: center;
@@ -1463,17 +1499,31 @@ dialog > footer {
   color: var(--stone);
   text-decoration: line-through;
 }
-/* The substitutes of an ingredient. They only show after "Substitutes" was pressed. */
-.show-subs {
-  min-height: 34px;
-  margin-bottom: 6px;
-  padding: 0 12px;
+/* A search with substitutes: what would be replaced, and the offer to look for those */
+.instead {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--green);
   font-size: 0.92rem;
 }
-.show-subs[aria-pressed='true'] {
-  background: var(--leaf);
-  color: var(--green);
+.instead .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
+.offer-subs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--mist);
+}
+/* An ingredient, with room at the end for the button that opens its substitutes */
 .with-swap {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 40px;
@@ -1948,7 +1998,8 @@ details > * + * {
   background: var(--leaf);
   color: var(--green);
 }
-.take-photo:has(:focus-visible) {
+.take-photo:has(:focus-visible),
+.take-file:has(:focus-visible) {
   outline: 2px solid var(--green);
   outline-offset: 2px;
 }
@@ -2622,7 +2673,7 @@ input.round:checked::after {
 
 .tabs {
   display: flex;
-  gap: 24px;
+  gap: 17px; /* so that the ten an admin has fit on a wide screen */
   margin-bottom: 8px;
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
@@ -2667,7 +2718,7 @@ input.round:checked::after {
 .setting .help {
   margin-top: 4px;
 }
-/* Settings, Nutrition and Substitutes */
+/* Settings, Nutrition, Substitutes and Databases */
 .food-facts .number,
 .substitutes .number {
   text-align: right;
@@ -2678,6 +2729,27 @@ input.round:checked::after {
 }
 .food-facts .kind td:first-child {
   padding-left: 20px;
+}
+.reference {
+  max-height: 260px;
+  overflow-y: auto;
+}
+.reference .pick {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.reference .pick:hover {
+  background: var(--mist);
 }
 .substitutes table {
   table-layout: fixed;
@@ -2691,6 +2763,14 @@ input.round:checked::after {
 }
 .substitutes + .substitutes {
   margin-top: 16px;
+}
+legend {
+  padding: 0;
+}
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .tabs + section.stack {
   margin-top: 28px;
@@ -2859,8 +2939,19 @@ td select {
   #top .brand {
     font-weight: 700;
   }
+  #top .menu a {
+    gap: 12px;
+    font-weight: 500;
+  }
   #top .account {
     margin: 0;
+  }
+  #top .popover {
+    min-width: 0;
+    margin-left: auto;
+  }
+  #top .household {
+    max-width: 44vw;
   }
   #top .account .initial + span {
     display: none;

@@ -437,7 +437,7 @@ def test_households(people):
     admin("PATCH", f"/api/households/{hid}", {"name": "Lake cabin"})
     assert "Lake cabin" in [one["name"] for one in admin.get("/api/users")["households"]]
     full = next(one["id"] for one in admin.get("/api/users")["households"] if one["people"])
-    assert "Move the people" in admin("DELETE", f"/api/households/{full}", status=400)["error"]
+    assert "Take them out first" in admin("DELETE", f"/api/households/{full}", status=400)["error"]
     admin("DELETE", f"/api/households/{hid}")
     admin("PATCH", f"/api/households/{hid}", {"name": "Gone"}, status=404)
 

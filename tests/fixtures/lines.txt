@@ -7,7 +7,7 @@
 2 lbs chicken wingettes and drumettes|chicken wings|chicken
 1 pound chicken tenderloins|chicken breast|chicken
 4 cups low-sodium chicken stock|chicken broth|chicken broth
-1 Tbsp Better Than Bouillon chicken base|broth|broth
+1 Tbsp Better Than Bouillon chicken base|chicken bouillon|chicken broth
 1 lb 80/20 ground beef|ground beef|beef
 1 1/2 pounds flank steak, thinly sliced against the grain|flank steak|beef
 3 lb boneless beef chuck roast, cut into 2-inch cubes|chuck roast|beef
@@ -30,8 +30,8 @@
 4 slices prosciutto|prosciutto|ham
 1 lb ground turkey (93% lean)|ground turkey|turkey
 1 pound ground lamb|ground lamb|lamb
-1 1/2 lb leg of lamb, cubed|lamb|lamb
-4 duck breasts|duck|duck
+1 1/2 lb leg of lamb, cubed|leg of lamb|lamb
+4 duck breasts|duck breast|duck
 4 (6-ounce) skin-on salmon fillets|salmon|salmon
 1 lb large shrimp, peeled and deveined, tails on|shrimp|shrimp
 1 pound jumbo prawns|shrimp|shrimp
@@ -104,7 +104,7 @@
 1 butternut squash (about 2 lb), peeled and cubed|butternut squash|squash
 1 (15-ounce) can pumpkin purée (not pumpkin pie filling)|pumpkin|pumpkin
 2 lbs Yukon Gold potatoes, peeled|yukon gold potatoes|potato
-1 1/2 pounds baby red potatoes, halved|red potatoes|potato
+1 1/2 pounds baby red potatoes, halved|baby potatoes|potato
 4 russet potatoes, scrubbed|russet potatoes|potato
 2 large sweet potatoes|sweet potatoes|sweet potato
 1 pint cherry tomatoes, halved|cherry tomatoes|tomato
@@ -112,7 +112,7 @@
 1 (28 oz) can crushed San Marzano tomatoes|whole peeled tomatoes|tomato
 1 (14.5-ounce) can fire-roasted diced tomatoes, undrained|canned tomatoes|tomato
 2 Tbsp tomato paste|tomato paste|tomato paste
-1/2 cup sun-dried tomatoes in oil, drained|sun-dried tomatoes|tomato
+1/2 cup sun-dried tomatoes in oil, drained|sun-dried tomatoes in oil|tomato
 1 cup marinara sauce|marinara sauce|marinara sauce
 1 lb asparagus, woody ends trimmed|asparagus|asparagus
 12 oz green beans, trimmed|green beans|green beans
@@ -129,7 +129,7 @@
 1 fennel bulb, cored|fennel|fennel
 4 baby bok choy, halved|bok choy|bok choy
 1 cup bean sprouts|bean sprouts|bean sprouts
-1/2 cup pitted Kalamata olives|olives|olives
+1/2 cup pitted Kalamata olives|kalamata olives|olives
 2 Tbsp. capers, rinsed|capers|capers
 1 (14 oz) can artichoke hearts, quartered|artichoke|artichoke
 1 (15-oz.) can black beans, drained and rinsed|black beans|black beans
@@ -158,7 +158,7 @@
 1 cup orzo|orzo|pasta
 1 cup couscous|couscous|couscous
 2 cups old-fashioned rolled oats|oats|oats
-1 cup panko breadcrumbs|breadcrumbs|breadcrumbs
+1 cup panko breadcrumbs|panko|breadcrumbs
 2 1/4 cups all-purpose flour, spooned & leveled|all-purpose flour|all-purpose flour
 8 (6-inch) corn tortillas, warmed|corn tortillas|tortilla
 4 large burrito-size flour tortillas|flour tortillas|tortilla
@@ -187,7 +187,7 @@
 3 egg yolks|eggs|eggs
 1 large egg white|eggs|eggs
 1 (13.5 oz) can full-fat coconut milk|coconut milk|coconut
-1/2 cup sweetened shredded coconut|coconut|coconut
+1/2 cup sweetened shredded coconut|sweetened coconut|coconut
 1/4 cup extra-virgin olive oil, divided|olive oil|olive oil
 2 Tbsp. low-sodium soy sauce|soy sauce|soy sauce
 1 tablespoon Worcestershire sauce|worcestershire sauce|worcestershire sauce
@@ -207,7 +207,7 @@
 2 tsp. pure vanilla extract|vanilla extract|vanilla extract
 1 1/2 tsp baking powder|baking powder|baking powder
 1 cup semi-sweet chocolate chips|chocolate chips|chocolate
-6 oz bittersweet chocolate (70%), chopped|dark chocolate|chocolate
+6 oz bittersweet chocolate (70%), chopped|bittersweet chocolate|chocolate
 1/2 cup unsweetened cocoa powder|cocoa powder|chocolate
 Zest and juice of 1 lemon|lemon|lemon
 2 Tbsp. fresh lemon juice (from 1 lemon)|lemon juice|lemon
@@ -215,10 +215,10 @@ Juice of 2 limes|lime|lime
 1 lime, cut into wedges, for serving|lime|lime
 1 navel orange, zested|orange|orange
 2 ripe bananas, mashed|bananas|banana
-3 Granny Smith apples, peeled and sliced|apples|apple
+3 Granny Smith apples, peeled and sliced|green apples|apple
 1 pint fresh blueberries|blueberries|berries
 1 lb strawberries, hulled|strawberries|berries
-1 cup frozen raspberries|frozen berries|berries
+1 cup frozen raspberries|raspberries|berries
 2 ripe mangoes, diced|mango|mango
 1 cup pineapple chunks|pineapple|pineapple
 3 ripe peaches|peaches|peach
@@ -244,7 +244,7 @@ Cooking spray|cooking spray|cooking spray
 1/2 cup dry white wine, such as Sauvignon Blanc|white wine|wine
 2 Tbsp. cornstarch mixed with 2 Tbsp. water|cornstarch|cornstarch
 2 cups water|water|-
-Ice|water|-
+Ice|ice|-
 1 tbsp fish sauce|fish sauce|fish sauce
 1 stalk lemongrass, bruised|lemongrass|lemongrass
 1 tablespoon red curry paste|red curry paste|red curry paste
@@ -269,7 +269,7 @@ Salt|salt|salt
 1 tsp lemon extract|lemon extract|lemon extract
 1 cup buttermilk pancake mix|pancake mix|pancake mix
 1 package Jiffy cornbread mix|cornbread mix|cornbread mix
-1 box yellow cake mix|cake mix|cake mix
+1 box yellow cake mix|yellow cake mix|cake mix
 1 (3.4 oz) package instant vanilla pudding mix|pudding mix|pudding mix
 1 cup vanilla ice cream|ice cream|ice cream
 1 can cream of mushroom soup|cream of mushroom soup|cream of mushroom soup
@@ -295,7 +295,7 @@ Salt|salt|salt
 1 cup chocolate milk|chocolate milk|chocolate milk
 1 cup white chocolate chips|white chocolate|chocolate
 3 tbsp butter lettuce leaves|lettuce|lettuce
-4 butter crackers|crackers|crackers
+4 butter crackers|butter crackers|crackers
 1 can butter beans|butter beans|white beans
 2 tbsp peanut oil|peanut oil|peanut oil
 1 tbsp walnut oil|walnut oil|walnut oil
@@ -306,7 +306,7 @@ Salt|salt|salt
 1/4 cup potato starch|potato starch|potato starch
 1 bag tater tots|tater tots|potato
 1 cup tomato soup|tomato soup|tomato soup
-1 cup V8 or tomato juice|tomato juice|tomato juice
+1 cup V8 or tomato juice|vegetable juice cocktail|vegetable juice cocktail
 1 cup clam juice|clam juice|clam juice
 1 cup apple cider|apple cider|apple cider
 1 cup apple juice|apple juice|apple juice
@@ -315,11 +315,11 @@ Salt|salt|salt
 1/2 cup pumpkin seeds (pepitas)|pumpkin seeds|pumpkin seeds
 2 tbsp sunflower seeds|sunflower seeds|sunflower seeds
 1 cup orange juice|orange juice|orange
-1 cup grape jelly|jam|jam
-2 tbsp raspberry jam|jam|jam
-1 cup strawberry yogurt|yogurt|yogurt
+1 cup grape jelly|grape jelly|jam
+2 tbsp raspberry jam|raspberry jam|jam
+1 cup strawberry yogurt|fruit yogurt|yogurt
 1 tbsp chicken seasoning|chicken seasoning|chicken seasoning
-1 tbsp seafood seasoning, such as Old Bay|old bay|old bay
+1 tbsp seafood seasoning, such as Old Bay|seafood seasoning|old bay
 1 lb imitation crab|imitation crab|crab
 1 cup vegetable or chicken broth|vegetable broth|vegetable broth
 1/2 cup chicken or vegetable stock|chicken broth|chicken broth
@@ -416,9 +416,9 @@ Salt and pepper to taste|salt|salt
 1 lb smoked turkey sausage|turkey sausage|sausage
 2 cups leftover turkey, shredded|turkey|turkey
 1 bag coleslaw mix|coleslaw mix|cabbage
-1 cup guacamole|avocado|avocado
+1 cup guacamole|guacamole|guacamole
 2 tbsp everything bagel seasoning|everything bagel seasoning|everything bagel seasoning
-1/2 cup hot honey|honey|honey
+1/2 cup hot honey|hot honey|honey
 1 cup tzatziki|tzatziki|tzatziki
 1 cup kimchi|kimchi|kimchi
 1 tbsp doubanjiang|doubanjiang|doubanjiang
@@ -442,16 +442,16 @@ a small bunch of flat-leaf parsley|parsley|parsley
 1 thumb-sized piece of ginger, grated|ginger|ginger
 1 red chilli, deseeded and finely sliced|chili pepper|chili pepper
 100g mangetout|snow peas|peas
-1 tbsp tomato purée|tomato sauce|tomato
+1 tbsp tomato purée|passata|tomato sauce
 250g chestnut mushrooms, quartered|cremini mushrooms|mushroom
-2 vegetable stock cubes|vegetable broth|vegetable broth
+2 vegetable stock cubes|vegetable bouillon|vegetable broth
 300g minced beef|ground beef|beef
 500g chicken mince|ground chicken|chicken
 4 salmon steaks|salmon|salmon
 2 tuna steaks|tuna steaks|tuna
 1 cauliflower, sliced into 4 steaks|cauliflower|cauliflower
 2 lamb shanks|lamb shanks|lamb
-1 rack of lamb, frenched|lamb chops|lamb
+1 rack of lamb, frenched|rack of lamb|lamb
 juice of 1/2 lemon|lemon|lemon
 zest of 1 orange|orange|orange
 1 tbsp lemon zest|lemon|lemon
@@ -471,7 +471,7 @@ Nonstick cooking spray|cooking spray|cooking spray
 1 bag stir-fry vegetables|mixed vegetables|mixed vegetables
 1 (16 oz) package frozen cheese tortellini|tortellini|pasta
 1 package refrigerated spinach ravioli|ravioli|pasta
-8 oz whole wheat rotini|fusilli|pasta
+8 oz whole wheat rotini|whole wheat pasta|pasta
 12 oz gluten-free spaghetti|spaghetti|pasta
 2 cups cauliflower rice|cauliflower rice|cauliflower
 1 cup unsweetened almond milk|almond milk|almond milk
@@ -479,40 +479,40 @@ Nonstick cooking spray|cooking spray|cooking spray
 1/2 cup natural creamy peanut butter|peanut butter|peanut butter
 2 tbsp almond butter|almond butter|almond
 1 cup unsweetened applesauce|applesauce|applesauce
-1/2 cup canola or vegetable oil|vegetable oil|vegetable oil
+1/2 cup canola or vegetable oil|canola oil|vegetable oil
 1 lb chicken breasts or thighs|chicken breast|chicken
 1 lb ground beef or turkey|ground beef|beef
 1 cup kale or spinach|kale|kale
 2 lb chicken wings, split at the joint|chicken wings|chicken
 1 cooked rotisserie chicken, meat shredded|rotisserie chicken|chicken
 1 lb thinly sliced deli ham|ham|ham
-6 oz thinly sliced deli turkey breast|turkey breast|turkey
+6 oz thinly sliced deli turkey breast|deli turkey|turkey
 4 hard-boiled eggs, halved|eggs|eggs
 1 lb raw shrimp (31-40 count)|shrimp|shrimp
 2 cans clams, juice reserved|clams|clams
 8 oz crab meat|crab|crab
-1 cup crushed pineapple with juice|pineapple|pineapple
+1 cup crushed pineapple with juice|canned pineapple|pineapple
 1 (20 oz) can pineapple chunks in juice|pineapple|pineapple
-1 can mandarin oranges in light syrup|clementines|orange
+1 can mandarin oranges in light syrup|mandarin oranges|orange
 1 can sliced peaches in heavy syrup|peaches|peach
-1 can cherry pie filling|pie filling|pie filling
+1 can cherry pie filling|cherry pie filling|pie filling
 1 can sweet corn, drained|corn|corn
 1 cup corn, fresh or frozen|corn|corn
-1 can cream-style corn|corn|corn
+1 can cream-style corn|creamed corn|corn
 1 packet ranch dressing mix|ranch dressing|ranch dressing
-1 tbsp balsamic glaze|balsamic vinegar|balsamic vinegar
+1 tbsp balsamic glaze|balsamic glaze|balsamic vinegar
 1/3 cup prepared basil pesto|pesto|pesto
 1 tbsp prepared horseradish|horseradish|horseradish
-1/2 cup pickled red onions|red onion|onion
+1/2 cup pickled red onions|pickled onions|onion
 1/4 cup sliced pickled ginger|pickled ginger|ginger
 1/2 cup crushed tortilla chips|tortilla chips|tortilla
 6 slider buns|burger buns|bread
 1 loaf French bread|baguette|bread
 2 cups stale bread cubes|bread|bread
-1 cup Italian-style breadcrumbs|breadcrumbs|breadcrumbs
-1 cup bittersweet chocolate chunks|chocolate chips|chocolate
-1 oz dark chocolate shavings|dark chocolate|chocolate
-2 tbsp Dutch-process cocoa|cocoa powder|chocolate
+1 cup Italian-style breadcrumbs|italian breadcrumbs|breadcrumbs
+1 cup bittersweet chocolate chunks|dark chocolate chips|chocolate
+1 oz dark chocolate shavings|chocolate shavings|chocolate
+2 tbsp Dutch-process cocoa|dutch-process cocoa|chocolate
 1 egg + 1 tbsp water (egg wash)|eggs|eggs
 1 stick of butter|butter|butter
 1 cup butter, room temperature|butter|butter
@@ -562,11 +562,11 @@ handful coriander leaves|cilantro|cilantro
 2 tsp ground coriander seed|ground coriander|ground coriander
 1/2 cup dry red wine (Cabernet)|red wine|wine
 1/4 cup bourbon|bourbon|bourbon
-1 bottle light beer|beer|beer
+1 bottle light beer|light beer|beer
 2 tbsp rice wine|shaoxing wine|shaoxing wine
 2 tbsp rice wine vinegar|rice vinegar|rice vinegar
 1 cup chicken bone broth|chicken broth|chicken broth
-2 tsp chicken bouillon powder|chicken broth|chicken broth
+2 tsp chicken bouillon powder|chicken bouillon|chicken broth
 1 cup beef or chicken stock|beef broth|beef broth
 1/2 cup reserved pasta water|water|-
 1 envelope instant yeast|yeast|yeast

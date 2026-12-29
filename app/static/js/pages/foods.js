@@ -49,7 +49,7 @@ export async function foodFactsPage(root) {
 
   const from = (item) =>
     ({
-      person: 'Your values',
+      person: item.from ? `Chosen here. ${originText(item.from)}` : 'Your values',
       ai: 'From AI',
       table: item.as ? `Counted as ${item.as}` : originText(item.from),
       '': 'Nothing known',
@@ -110,7 +110,8 @@ export async function foodFactsPage(root) {
       'section.stack',
       h(
         'p.soft.measure',
-        'What 100 g of every food contains. A recipe without numbers of its own is added up from these, by what is in it and how much. Most are from the National Nutrient Database of the USDA, and all of them can be changed.',
+        'What 100 g of every food contains. A recipe without numbers of its own is added up from these, by what is in it and how much. They are from the official tables of the United States (USDA) and France (CIQUAL), and all of them can be changed. ',
+        h('a', { href: '/settings/databases' }, 'Sources and updates'),
       ),
       tools(
         view,
@@ -186,7 +187,7 @@ async function editSubstitute(sub = {}, foodName = '') {
 
 /** /settings/substitutes: what a recipe page offers instead of an ingredient. */
 export async function substitutesPage(root) {
-  const { foods } = await api('/api/substitutes')
+  const { foods, sources } = await api('/api/substitutes')
   const view = kept.substitutes
   const list = h('div.stack')
   const count = foods.reduce((sum, food) => sum + food.subs.length, 0)
@@ -196,6 +197,21 @@ export async function substitutesPage(root) {
   const add = guard(async (food) => done(await editSubstitute({ amount: food?.subs[0]?.amount }, food?.name)))
   const putBack = (sub) =>
     guard(async () => (await api(`/api/substitutes/${sub.id}/reset`, 'POST'), done('Back to the built-in one')))
+
+  /** Who says so: the charts that have this substitute, and the recipes that offer the two as alternatives. */
+  function backing({ backed }) {
+    if (!backed) return null
+    const { charts, recipes, alike, mix } = backed
+    const said = [
+      charts.length > 0 && charts.map((key) => sources[key]?.publisher.split(',')[0] || key).join(', '),
+      recipes > 0 &&
+        (alike
+          ? `${recipes.toLocaleString()} published recipes, for foods of the same kinds`
+          : `${plural(recipes, 'published recipe')}`),
+    ].filter(Boolean)
+    const none = mix ? 'Mixed from what it is made of' : 'Usual practice, without a published source'
+    return h('div.help.source', said.length ? `Source: ${said.join('; ')}` : none)
+  }
 
   const row = (food) => (sub) =>
     h(
@@ -208,6 +224,7 @@ export async function substitutesPage(root) {
         ' ',
         sub.state && h('span.chip', { own: 'Yours', changed: 'Changed', removed: 'Removed' }[sub.state]),
         sub.note && h('div.help', sub.note),
+        backing(sub),
       ),
       h(
         'td.number',
@@ -269,7 +286,8 @@ export async function substitutesPage(root) {
       'section.stack',
       h(
         'p.soft.measure',
-        `${plural(count, 'substitute')} for ${foods.length} foods, most of them after the guides of university extension services and test kitchens. A recipe offers them when somebody presses Substitutes, in the amount it needs. They are never used for tags, search or shopping lists.`,
+        `${plural(count, 'substitute')} for ${foods.length} foods, each with where it is from: charts of universities and test kitchens, and how often published recipes offer the two as alternatives. A recipe shows them behind the button at the end of an ingredient, in the amount it needs. They are never used for tags or shopping lists. `,
+        h('a', { href: '/settings/databases' }, 'All sources'),
       ),
       tools(
         view,

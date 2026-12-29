@@ -31,6 +31,7 @@ The most useful source was Mealie's own user survey (October 2024), where people
 | Read without an account | On by default |
 | Mail a recipe, print it, keep it as a file | Mail from the site; PDF, Word, web page, Markdown and text, for one recipe or a whole collection |
 | Invite people, reset a forgotten password | By mail, or with a link to pass on |
+| Families and friends on one site, each with their own recipes | Households. People can be in several, and see the public recipes too |
 | Correct the nutrition | Per recipe, and in the table of foods it is worked out from |
 
 ## Design decisions
@@ -46,7 +47,10 @@ The most useful source was Mealie's own user survey (October 2024), where people
 - **Links to private network addresses are refused**, so the importer can't be used to reach other machines on your network.
 
 - **Substitutes stay out of the way.** They show when somebody asks, and never become part of the recipe, its tags or a list. The label changes by the difference between the substitute and the ingredient, which also works when its numbers came from a site.
-- **Nutrition can be checked.** Each food names the entry of the USDA database behind it, and everything can be changed in the app.
+- **Nutrition can be checked.** Each food names the entry of the official table behind it, and everything can be changed in the app. Of the ingredient lines in published recipes, 93% are foods with an entry of their own.
+- **Substitutes say what stands behind them**, and "usual practice" when it is only that.
+- **A household recipe is a private one that more people see**, not a public one with exceptions. A mistake then hides something, instead of showing it.
+- **Members of a household can edit its recipes, but not take them away.** A family improves a recipe together; whoever added it decides whether it stays.
 - **A photo and a PDF are the same problem:** words with places on a page. One reader puts both in order, so what is learned from one helps the other.
 - **Nothing goes out by itself.** The server contacts another machine only when a person asks for it, and never with `OFFLINE=true`.
 - **The cooking comes first.** A recipe page starts with the picture, a checklist of ingredients and the method step by step. Tags, ratings and where it came from are below that.
@@ -84,6 +88,8 @@ Substitutes and nutrition:
 - https://extension.missouri.edu/publications/mp564
 - https://www.americastestkitchen.com/lessons/articles/100134-smart-everyday-substitutions
 - USDA National Nutrient Database for Standard Reference, release 28 (public domain), from https://github.com/alyssaq/usda-sqlite
+- CIQUAL food composition table 2025, ANSES (Open Licence 2.0)
+- The full list, with editions and terms, is in `app/sources.txt` and under Settings, Databases
 
 Other recipe apps:
 

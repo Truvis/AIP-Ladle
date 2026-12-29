@@ -179,7 +179,7 @@ def _summary(ctx, rid):
         "source_url",
         "created_at",
         "visibility",
-        "can_edit",
+        "can_decide",
         "favorite",
         "rating",
     )

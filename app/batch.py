@@ -63,6 +63,8 @@ def _options(ctx):
     options = {}
     if ctx.data.get("visibility") in VISIBILITIES:
         options["visibility"] = ctx.data["visibility"]
+        if ctx.data["visibility"] == "household":  # as it is now: they may be in another one when it is saved
+            options["household_id"] = as_id(ctx.data.get("household_id")) or ctx.hid
     collection = as_id(ctx.data.get("collection_id"))
     if collection:
         if not ctx.one("SELECT 1 FROM collections WHERE id=? AND owner_id=?", collection, ctx.uid):
@@ -381,7 +383,7 @@ def save(ctx, recipe, item):
         return "similar", same["title"], title, same["id"]
     options = json.loads(item["options"] or "{}")
     if options.get("visibility") and not recipe.get("visibility"):
-        recipe["visibility"] = options["visibility"]
+        recipe["visibility"], recipe["household_id"] = options["visibility"], options.get("household_id")
     rid, _ = write(ctx, recipe)
     if options.get("collection_id"):
         ctx.con.execute(

@@ -1,5 +1,15 @@
 # What changed in each version, newest first. The interface shows this under Settings, About.
 
+## 1.7.0, 2026-12-29
+- People can be in several households. Each household has its own people, calendar, lists, pantry, and recipes that only it can see. The menu switches between them, and the recipe list can be filtered by household.
+- Every member can start a household and add people to it, under Settings, Households. Somebody who signs up by themselves gets one of their own.
+- The dictionary has 1,839 foods with 9,700 spellings, twice as many as before, each with one standard name and tag.
+- The nutrition of every food was worked out again from the full US and French food tables. Each says which entry it is from.
+- 2,150 substitutes for 810 foods. Each says which published charts and how many published recipes stand behind it.
+- Search can include recipes in which an ingredient would work as a substitute.
+- The arrows for substitutes are always there, next to each ingredient that has some.
+- Settings, Databases lists every source, and takes new releases of the food tables from a file. You see what would change first, and can go back.
+
 ## 1.6.0, 2026-12-29
 - Substitutes for more than 490 ingredients, in the amount a recipe needs. They show only when you press Substitutes, and the Nutrition Facts change with what you pick.
 - What each ingredient adds to the nutrition can be seen on the recipe page.

@@ -61,7 +61,7 @@ A new password signs out your other devices. {"sign_out_others": true} does that
 
 For: admins
 
-Everyone with an account, and the households.
+Everyone with an account, each with the ids of their "households", and the households themselves.
 
 ### POST /api/users
 
@@ -69,14 +69,18 @@ For: admins
 
 Create an account for someone: {"username", "name", "password", "admin", "household_id"}.
 
+```text
+Without a household they come into the one that you are in now.
+```
+
 ### PATCH /api/users/{id:int}
 
 For: admins
 
-Change someone's account: "name", "username", "email", "admin", "active", "household_id" or "password".
+Change someone's account: "name", "username", "email", "admin", "active", "households" or "password".
 
 ```text
-Send only what changes. {"sign_out": true} signs them out on all their devices.
+"households" has the ids of all the ones they are in. Send only what changes. {"sign_out": true} signs them out on all their devices.
 ```
 
 ### DELETE /api/users/{id:int}
@@ -86,26 +90,9 @@ For: admins
 Delete an account. Private recipes and lists go with it.
 
 ```text
-Recipes others can see move to this admin, or to {"to": id of somebody else}.
+Recipes others can see move to this admin, or to {"to": id of somebody else}. Those of a household go to somebody in
+it, so that they stay among those people.
 ```
-
-### POST /api/households
-
-For: admins
-
-Make a household. People are put in it with user_edit().
-
-### PATCH /api/households/{id:int}
-
-For: admins
-
-Give a household another name.
-
-### DELETE /api/households/{id:int}
-
-For: admins
-
-Delete a household that nobody is in, with its calendar, shopping lists and pantry.
 
 ### GET /api/settings
 
@@ -241,12 +228,18 @@ max_min                  the longest total time in minutes
 min_protein, max_carbs …  the least or most of a nutrition fact in one serving (see nutrition.FACTS). Recipes
                          whose nutrition isn't known are left out.
 favorites, mine, never_made   "1" to show only those (signed in)
+household                the id of one of your households, for the recipes that its people added there. "public" for
+                         those that everyone can see.
 collection               a collection's id
+subs                     "1" to also find recipes in which an ingredient works as a substitute: for each "with", and for
+                         "q" when it names a food. Recipes that have it themselves go first, and the others say in
+                         "instead" what it would replace: [{"use": "rice", "for": "couscous"}].
 have, pantry             "what can I make?": foods at hand, and "1" to include the pantry
 sort                     one of SORTS, or "random" with a seed
 limit, offset            which part of the list
 
-Returns the number of matches, this part of the list, and the standard names of the ingredients asked for.
+Returns the number of matches, this part of the list, and the standard names of the ingredients asked for. Without
+"subs", "with_subs" says how many more recipes there would be with it (0 when that makes no difference).
 ```
 
 ### GET /api/recipes/{id:int}/versions
@@ -289,7 +282,7 @@ Make your own private copy of a recipe, pictures included, to change as you like
 
 For: signed in
 
-Change several recipes at once: {"ids": [...]} with "tag", "visibility" or "delete": true.
+Change several recipes at once: {"ids": [...]} with "tag", "visibility" (and "household_id") or "delete": true.
 
 ```text
 If one of them can't be changed by this person, none are.
