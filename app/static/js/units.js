@@ -1,5 +1,5 @@
 /**
- * Amounts: showing fractions, scaling, US and metric conversion, and reading steps.
+ * Amounts: showing fractions, scaling, US and metric conversion, and finding times and temperatures in steps.
  *
  * Pure functions with no page access, so they can be tested on their own with `node tests/units.test.mjs`.
  *
@@ -47,7 +47,15 @@ const PACKAGES = new Set(['', 'can', 'jar', 'package', 'bag', 'box', 'bottle', '
 
 /** Units written the same for one and for many. */
 const NO_PLURAL = new Set(['tsp', 'tbsp', 'fl oz', 'oz', 'lb', ...METRIC])
-const PLURALS = { bunch: 'bunches', box: 'boxes', pinch: 'pinches', dash: 'dashes', splash: 'splashes', inch: 'inches' }
+const PLURALS = {
+  bunch: 'bunches',
+  box: 'boxes',
+  pinch: 'pinches',
+  dash: 'dashes',
+  spritz: 'spritzes',
+  splash: 'splashes',
+  inch: 'inches',
+}
 
 /** A number the way a cook would write it: 0.333 is "⅓", 2.5 is "2½". Metric amounts stay in decimals. */
 export function showNumber(value, unit = '') {
@@ -131,10 +139,16 @@ const SECOND_MEASURE_WHOLE = /^\s*(\([^)]*\)|\/\s*[\d\s/.,]+\s*[a-z]+)\s*/i
  * @param {object} ingredient
  * @param {number} [factor] 2 for twice the servings.
  * @param {'original'|'us'|'metric'} [system]
- * @returns {{amount: string, text: string}}
+ * @returns {{amount: string, text: string, hint?: string}} The hint is the amount for these servings, when it stands
+ *   somewhere inside the text ("a small wedge of cabbage (about 2 cups)") and the text itself is left as it was written.
  */
 export function showIngredient(ingredient, factor = 1, system = 'original') {
-  if (ingredient.qty === null || ingredient.qty === undefined) return { amount: '', text: ingredient.original }
+  if (ingredient.qty === null || ingredient.qty === undefined) {
+    const inside = factor !== 1 && ingredient.alt_qty
+    const [quantity, unit] = inside ? convert(ingredient.alt_qty * factor, ingredient.alt_unit, system) : []
+    const hint = inside ? `${showAmount(quantity, unit)}${unit ? '' : ` ${shortName(ingredient, quantity)}`}` : ''
+    return { amount: '', text: ingredient.original, hint }
+  }
   const [quantity, unit] = convert(ingredient.qty * factor, ingredient.unit, system)
   let upTo = null
   if (ingredient.qty_max) {
@@ -151,6 +165,12 @@ export function showIngredient(ingredient, factor = 1, system = 'original') {
       const metric = /^(g|ml|kg|l|grams?)$/i.test(word)
       return before + showNumber(readNumber(number) * factor, metric ? 'g' : '') + gap + word
     })
+  }
+  // "1 tbsp sugar + ½ tsp salt": the second one has an amount of its own
+  for (const other of ingredient.more || []) {
+    if (other.part !== '+') continue
+    const second = showIngredient(other, factor, system)
+    text += ` + ${second.amount} ${second.text}`
   }
   return { amount: showAmount(quantity, unit, upTo), text }
 }
@@ -178,82 +198,13 @@ export function convertTemperatures(text, system) {
   return text
 }
 
-/* ------------------------------------------------- matching steps to ingredients */
-
-/** Last words that say too little on their own: "powder" could be any of three ingredients. */
-const VAGUE = new Set([
-  'powder',
-  'sauce',
-  'seed',
-  'juice',
-  'water',
-  'cheese',
-  'flake',
-  'leave',
-  'paste',
-  'extract',
-  'pepper',
-  'syrup',
-  'breast',
-  'thigh',
-])
-
-/** Cuts off plural endings, so "tomatoes" and "tomato" compare as equal. */
-const stem = (word) => word.replace(/(oes|es|s)$/, (ending) => ({ oes: 'o', es: 'e', s: '' })[ending])
-
-/**
- * Finds the ingredients a step mentions, so their amounts can be shown beside it.
- *
- * Full names are looked for first, longest first, and each is taken out once found. That way "chicken broth"
- * isn't also read as "chicken". What is left is checked for the general name ("chicken" for chicken thighs)
- * and then for the last word ("oil" for olive oil), but only if one ingredient ends that way.
- */
-export function ingredientsInStep(step, ingredients) {
-  const words = (step.toLowerCase().match(/[a-zà-ÿ]+/g) || []).map(stem)
-  let text = ` ${words.join(' ')} `
-  const contains = (phrase) => phrase && text.includes(` ${phrase} `)
-
-  const split = (name) =>
-    (name || '')
-      .toLowerCase()
-      .split(/[\s-]+/)
-      .filter(Boolean)
-      .map(stem)
-  const names = ingredients.map((ingredient) => split(ingredient.food || ingredient.name))
-  const lastWords = names.map((name) => name.at(-1))
-  const found = new Set()
-
-  const longestFirst = names
-    .map((_, index) => index)
-    .filter((index) => names[index].length)
-    .sort((a, b) => names[b].length - names[a].length)
-
-  const matched = []
-  for (const index of longestFirst) {
-    const phrase = names[index].join(' ')
-    if (!contains(phrase)) continue
-    found.add(index)
-    matched.push(phrase)
-  }
-  for (const phrase of matched) text = text.replaceAll(` ${phrase} `, ' | ')
-
-  for (const index of longestFirst) {
-    if (found.has(index)) continue
-    const last = lastWords[index]
-    const onlyOne = lastWords.filter((word) => word === last).length === 1
-    const general = split(ingredients[index].tag).join(' ')
-    if (contains(general) || (onlyOne && last.length > 2 && !VAGUE.has(last) && contains(last))) found.add(index)
-  }
-  return ingredients.filter(
-    (ingredient, index) => found.has(index) && ingredient.qty !== null && ingredient.qty !== undefined,
-  )
-}
+/* ------------------------------------------------------------------- names */
 
 /** A short name to go after an amount: "2 limes", "1 can tomatoes". */
-export function shortName(ingredient) {
+export function shortName(ingredient, quantity = ingredient.qty) {
   let name = ingredient.food || ingredient.name
   if (ingredient.unit === 'can') name = name.replace(/^canned /, '')
-  const needsPlural = !ingredient.unit && ingredient.qty > 1 && !/(s|sh|ch|corn)$/.test(name)
+  const needsPlural = !ingredient.unit && quantity > 1 && !/(s|sh|ch|corn)$/.test(name)
   if (!needsPlural) return name
   if (/(potato|tomato|mango)$/.test(name)) return `${name}es`
   if (/[^aeiou]y$/.test(name)) return name.replace(/y$/, 'ies') // cherries, but turkeys

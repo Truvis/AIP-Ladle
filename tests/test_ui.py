@@ -58,7 +58,7 @@ def people(server):
     boss("POST", "/api/setup", {"username": "boss", "name": "Boss", "password": "password1"})
     boss("POST", "/api/users", {"username": "ana", "name": "Ana", "password": "password1"})
     ana("POST", "/api/login", {"username": "ana", "password": "password1"})
-    return {"boss": boss, "ana": ana, "guest": guest}
+    return {"boss": boss, "admin": boss, "ana": ana, "guest": guest}
 
 
 @pytest.fixture(scope="module")
@@ -144,6 +144,8 @@ def clean_slate(people):
         ana("DELETE", f"/api/lists/{one['id']}")
     for entry in ana.get(f"/api/plan?from={TODAY - timedelta(400)}&to={TODAY + timedelta(400)}")["entries"]:
         ana("DELETE", f"/api/plan/{entry['id']}")
+    for food in ana.get("/api/pantry")["foods"]:
+        ana("POST", "/api/pantry", {"remove": food["id"]})
     for one in ana.get("/api/collections")["collections"]:
         if one["mine"]:
             ana("DELETE", f"/api/collections/{one['id']}")
@@ -269,7 +271,7 @@ def test_import_check_and_correct(visit, web):
     page.goto("/import")
     page.get_by_label("Recipe link").fill(web + "/jsonld")
     press(page, "Get recipe")
-    page.get_by_text("ingredients recognized").click()
+    page.get_by_text("9 ingredients recognized").click()
     expect(page.locator(".recognized")).to_contain_text("cilantro")
     page.get_by_text("from the site left out").click()
     expect(page.locator("#main")).to_contain_text("tacos night")
@@ -277,7 +279,6 @@ def test_import_check_and_correct(visit, web):
     tag = page.get_by_placeholder("Dinner, Mexican, slow cooker")
     for typed, said in (
         ("Crock Pot", "is kept as “slow cooker”"),
-        ("butter", "is a pantry staple"),
         ("cilanto", "Did you mean"),
     ):
         tag.fill(typed)
@@ -293,11 +294,13 @@ def test_import_check_and_correct(visit, web):
     page.locator(".editor .help").get_by_role("button", name="garlic").click()
     press(page, "Remove chicken")
     page.locator("[name=ingredients]").press("End")
-    page.keyboard.type("\n1 cup flumpet")
-    expect(page.locator(".recognized summary")).to_contain_text("1 of 10 not recognized")
+    page.keyboard.type("\n1 cup flumpet\nsee the note")
+    expect(page.locator(".recognized summary")).to_contain_text("1 of 11 not recognized")
+    expect(page.locator(".recognized")).to_contain_text("flumpet (new)")
     press(page, "Save recipe")
     page.wait_for_url(re.compile(r"/recipe/\d+$"))
     tags = page.locator("#main").inner_text()
+    assert "\nflumpet\n" in tags and "\nolive oil\n" in tags  # everything has a tag, known or not
     assert "slow cooker" in tags and "\nchicken\n" not in tags and "\ngarlic\n" in tags
     # Editing keeps the tag that was left out, left out
     pick_menu(page, "Edit")
@@ -365,7 +368,7 @@ def test_several_links_at_once(visit, web, people, add):
         web + path for path in ("/headings", "/headings?utm_source=x", "/blocked", "/no-steps", "/microdata")
     ]
     page.get_by_label("Recipe link").fill("\n".join(links))
-    press(page, "Get recipe")
+    press(page, "Add 5 recipes")
     batch = page.locator(".batch")
     expect(batch).to_contain_text("You can leave this page")
     page.goto("/")  # so do that, and come back
@@ -373,25 +376,26 @@ def test_several_links_at_once(visit, web, people, add):
     page.get_by_role("button", name="Show", exact=True).click()
     expect(batch.get_by_role("heading")).to_contain_text("Finished: 1 of 5 added", timeout=40000)
     for group in (
-        "Looks like one you have (1)",
+        "Look like one you have (1)",
         "Not a whole recipe (1)",
-        "Couldn't be read (1)",
+        "Need your own browser (1)",
         "Already here (1)",
         "Added (1)",
     ):
         expect(batch).to_contain_text(group)
-    expect(batch).to_contain_text("doesn't let other programs")
-    press(page, "Add anyway")
+    expect(batch).to_contain_text("only opens its pages in a real browser")
+    press(page, "Save anyway")
     expect(batch.get_by_role("heading")).to_contain_text("Finished: 2 of 5 added", timeout=20000)
     batch.locator("summary", has_text="Added (2)").click()
     expect(batch.get_by_role("link", name="Grandma's Beef Stew").first).to_be_visible()
     press(page, "Try again")
     expect(batch.get_by_role("heading")).to_contain_text("Finished", timeout=20000)
-    batch.get_by_role("link", name="Look at it").click()
+    press(page, "Look at it")
     expect(page.locator("[name=title]")).to_have_value("Dip")
     page.goto("/import")
     page.get_by_role("button", name="Show", exact=True).click()
     press(page, "Clear this list")
+    page.locator("dialog").get_by_role("button", name="Clear", exact=True).click()  # one couldn't be read
     expect(page.get_by_label("Recipe link")).to_be_visible()
     page.reload()
     expect(page.get_by_text("from last time")).to_have_count(0)
@@ -468,9 +472,8 @@ def test_import_text_file_and_photo(visit, web, people, add):
     expect(page.locator("[name=title]")).to_have_value("Lentil Soup")
     press(page, "Start again")
 
-    press(page, "File")
-    press(page, "Read file")
-    toast(page, "Choose a file first")
+    press(page, "Photos and files")
+    expect(page.get_by_role("button", name="Add", exact=True)).to_be_disabled()
     page.locator("input[type=file]").set_input_files(
         {"name": "p.html", "mimeType": "text/html", "buffer": make.PAGES["/layout"].encode()}
     )
@@ -489,13 +492,10 @@ def test_import_text_file_and_photo(visit, web, people, add):
     page.locator("input[type=file]").set_input_files(
         {"name": "r.json", "mimeType": "application/json", "buffer": json.dumps(recipes).encode()}
     )
-    press(page, "Read file")
-    expect(page.get_by_text("Added 1 recipe.")).to_be_visible()
-    expect(page.get_by_text("Left out: Empty")).to_be_visible()
-
-    press(page, "Photo")
-    press(page, "Read photo")
-    toast(page, "Choose a photo first")
+    press(page, "Add to my recipes")
+    expect(page.locator(".batch")).to_contain_text("Finished: 2 of 2 added", timeout=20000)
+    expect(page.locator(".batch")).to_contain_text("It had no ingredients and steps in the other app")
+    press(page, "Add more")
     if not shutil.which("tesseract"):
         return
     card = Image.new("RGB", (1000, 700), "white")
@@ -536,7 +536,8 @@ def test_site_that_refuses_offers_other_ways(visit, web):
     toast(page, "Paste a link first")
     page.get_by_label("Recipe link").fill(web + "/blocked")
     page.keyboard.press("Enter")
-    expect(page.get_by_text("Send the page from your browser")).to_be_visible()
+    expect(page.get_by_role("heading", name="Open it in your own browser")).to_be_visible()
+    page.locator("summary", has_text="Bookmark button").click()
     page.get_by_role("link", name=re.compile("^Save to")).click()  # pressing it here explains what it is for
     toast(page, "Drag this to your bookmarks bar")
     press(page, "Paste the text")  # keeps the link of the page that was refused
@@ -606,7 +607,7 @@ def test_ai(visit, people, web):
     press(page, "Clean up with AI")
     expect(page.locator("[name=title]")).to_have_value("Cacio e Pepe")
     press(page, "Start again")
-    press(page, "Photo")
+    press(page, "Photos and files")
     page.locator("input[type=file]").set_input_files(
         {"name": "c.jpg", "mimeType": "image/jpeg", "buffer": make.photo(1)}
     )
@@ -668,7 +669,7 @@ def test_scaling_and_units(visit, stew):
     ):
         page.goto(address)
         expect(page.get_by_label("Servings", exact=True)).to_have_value("4")
-    expect(page.locator(".nutrition")).to_contain_text("500 kcal")
+    expect(page.locator(".facts-label")).to_contain_text("Calories500")
     expect(page.locator(".units")).to_contain_text("Makes 6 bowls")
 
 
@@ -1023,9 +1024,12 @@ def test_what_can_i_make(visit, add):
     page.goto("/pantry")
     page.get_by_label("Add to pantry").fill("rice, blorpstuff, eggs")
     press(page, "Add")
-    toast(page, "Not recognized: blorpstuff")
-    press(page, "Remove eggs")
-    expect(page.locator(".chip")).to_have_count(1)
+    toast(page, "Added rice, blorpstuff, eggs")  # an unknown food is taken as it is
+    for name in ("eggs", "blorpstuff"):
+        press(page, f"Change {name}")
+        page.locator("dialog").get_by_role("button", name="Remove").click()
+        expect(page.get_by_role("button", name=f"Change {name}")).to_have_count(0)
+    expect(page.locator(".pantry-item")).to_have_count(1)
     page.goto("/")
     press(page, "What can I make?")
     box = page.get_by_placeholder("Chicken, rice, cilantro")
@@ -1037,7 +1041,8 @@ def test_what_can_i_make(visit, add):
     expect(page.locator(".card", has_text="Big breakfast")).to_contain_text("and 1 more")
     press(page, "Remove What I can make")
     page.goto("/pantry")
-    press(page, "Remove rice")
+    press(page, "Change rice")
+    page.locator("dialog").get_by_role("button", name="Remove").click()
     expect(page.get_by_text("Nothing here yet")).to_be_visible()
 
 
@@ -1165,14 +1170,17 @@ def test_change_several_at_once(visit, add, people):
     toast(page, "Saved")
     expect(page.locator(".badge")).to_have_count(2)
     pick("One", "Two")
-    pick_menu(page, "Add to a collection")
+    press(page, "Collection")
     page.get_by_label("New collection name").fill("Favorites of ours")
     page.locator("dialog").get_by_role("button", name="Create").click()
-    toast(page, "Added to the collection")
+    expect(page.locator("dialog")).to_contain_text("2 recipes")
+    page.locator("dialog").get_by_role("button", name="Done").click()
     pick("Three")
-    pick_menu(page, "Add to a collection")
-    page.locator("dialog").get_by_role("button", name=re.compile("Favorites of ours")).click()
-    toast(page, "Added to the collection")
+    press(page, "Collection")
+    page.locator("dialog").get_by_label("Favorites of ours").check()
+    toast(page, "Added to Favorites of ours")
+    expect(page.locator("dialog")).to_contain_text("3 recipes")
+    page.locator("dialog").get_by_role("button", name="Done").click()
     pick("One")
     press(page, "Clear selection")
     expect(page.locator(".selection")).to_have_count(0)
@@ -1266,7 +1274,7 @@ def test_calendar(visit, add, people):
     page.get_by_label("Add a meal on Wed, May 14").click()
     dialog = page.locator("dialog")
     press(page, "Add to calendar")
-    toast(page, "Choose a recipe or type")
+    toast(page, "Choose a recipe or an idea")
     dialog.get_by_label("What to eat").fill("stew")
     dialog.locator(".suggest li", has_text="Beef stew").click()
     press(page, "Add to calendar")
@@ -1320,7 +1328,7 @@ def test_calendar(visit, add, people):
     toast(page, "Removed from the calendar")
     expect(page.locator(".week-meal")).to_have_count(0)
     press(page, "Shop for the week")
-    toast(page, "no recipes planned")
+    toast(page, "Nothing to shop for")
     page.goto("/calendar?view=nonsense&day=whenever")
     expect(page.locator(".day.today")).to_have_count(1)
     press(page, "Today")
@@ -1613,7 +1621,7 @@ def test_standard_names(visit, people, add):
     page = visit("boss")
     page.goto("/settings/names")
     dialog = page.locator("dialog")
-    press(page, re.compile("^Not recognized"), exact=False)
+    press(page, re.compile("^To check"), exact=False)
     page.locator("tr", has_text="flumpet").get_by_role("button", name="Set").click()
     page.get_by_label("It’s the same as…").fill("sour cr")
     page.locator(".suggest li", has_text="sour cream").click()
@@ -1627,7 +1635,7 @@ def test_standard_names(visit, people, add):
     dialog.get_by_role("button", name="Save").click()
     toast(page, "All recipes were updated")
     recipe = people["ana"].get(f"/api/recipes/{odd}")
-    assert [item["food"] for item in recipe["ingredients"]] == ["sour cream", "zorble", None]
+    assert [item["food"] for item in recipe["ingredients"]] == ["sour cream", "zorble", "splonk"]
     assert "zorble" in [tag["name"] for tag in recipe["tags"]]
     press(page, "Foods")
     page.get_by_label("Find a name or spelling").fill("zorble root")
@@ -1649,6 +1657,7 @@ def test_standard_names(visit, people, add):
     dialog.get_by_label("Standard name").fill("Picnic things")
     dialog.get_by_label("Kind").select_option("occasion")
     dialog.get_by_role("button", name="Save").click()
+    expect(dialog).to_have_count(0)  # nobody can type behind an open dialog, only this test
     expect(page.get_by_text("Search to find the others")).to_be_visible()
     page.get_by_label("Find a name or spelling").fill("picnic")
     row = page.locator("tr", has_text="picnic things")
@@ -1698,10 +1707,12 @@ def test_dialogs_and_suggestions(visit, add, people):
     page.mouse.click(5, 5)
     expect(dialog).to_have_count(0)
     # A collection from the recipe's own menu. Its card shows a picture.
-    pick_menu(page, "Add to a collection")
+    press(page, "Add to a collection")
     page.get_by_label("New collection name").fill("Soups")
     dialog.get_by_role("button", name="Create").click()
-    toast(page, "Added to the collection")
+    toast(page, "Added to Soups")
+    expect(dialog.get_by_label("Soups")).to_be_checked()
+    dialog.get_by_role("button", name="Done").click()
     image = people["ana"]("POST", "/api/images", files={"file": ("a", make.photo(5))})["ids"]
     body = {"title": "Soup", "ingredients": ["1 cup stock"], "steps": ["x"], "images": image}
     people["ana"]("PUT", f"/api/recipes/{rid}", body)
@@ -1713,14 +1724,14 @@ def test_dialogs_and_suggestions(visit, add, people):
     page.get_by_label("Add a meal on Wed, May 14").click()
     box = dialog.get_by_label("What to eat")
     box.fill("sou")
-    expect(dialog.locator(".suggest li")).to_have_count(1)
+    expect(dialog.locator(".suggest li")).to_have_text(["Soup", "soup + bread"])
     page.keyboard.press("Escape")  # only closes the suggestions
     expect(dialog.locator(".suggest li")).to_have_count(0)
     expect(dialog).to_be_visible()
     box.fill("Takeout")
     page.wait_for_timeout(300)
     page.keyboard.press("Enter")
-    expect(dialog.locator(".chip")).to_have_text("Takeout")
+    expect(dialog.locator(".picked .chip")).to_have_text("Takeout")
     dialog.get_by_label("Already made").check()
     press(page, "Add to calendar")
     meal = page.locator(".meal.made", has_text="Takeout")

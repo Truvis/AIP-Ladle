@@ -83,6 +83,34 @@ def user_for(con, token):
     return dict(row) if row else None
 
 
+# --- the browser extension -----------------------------------------------------------------------
+
+
+def new_companion(con, user_id):
+    """Make a key for the browser extension of one person. Returns it; the database only keeps a hash."""
+    token = secrets.token_urlsafe(32)
+    con.execute("INSERT INTO companions(user_id, token_hash) VALUES(?,?)", (user_id, _digest(token)))
+    return token
+
+
+def companion_for(con, header):
+    """The person whose extension sends a request with this Authorization header, or None."""
+    kind, _, token = (header or "").partition(" ")
+    if kind != "Bearer" or not token:
+        return None
+    row = con.execute(
+        "SELECT u.*, c.id AS companion FROM companions c JOIN users u ON u.id=c.user_id WHERE c.token_hash=? AND u.active=1",
+        (_digest(token),),
+    ).fetchone()
+    if row:
+        con.execute(
+            "UPDATE companions SET last_used=CURRENT_TIMESTAMP WHERE id=? AND last_used<datetime('now','-1 hour')",
+            (row["companion"],),
+        )
+        con.commit()
+    return dict(row) if row else None
+
+
 # --- limiting guesses ----------------------------------------------------------------------------
 #
 # Counts are kept in memory: a restart forgets them, which is fine for slowing down guessing.

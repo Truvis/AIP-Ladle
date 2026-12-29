@@ -8,7 +8,11 @@ There are two levels, because a shopping list and a tag need different things:
     text                          food (what to buy)    tag (what to look for)
     2 boneless chicken thighs     chicken thighs        chicken
     1 whole chicken               chicken               chicken
-    2 cups chicken stock          chicken broth         none: it is a flavouring, not chicken
+    2 cups chicken stock          chicken broth         chicken broth: a staple, not chicken
+
+Every food has a tag. There are two kinds: "ingredient" for what a dish is about, and "staple" for what is in most
+kitchens (salt, oil, broth), which the interface shows last and "what can I make?" takes as given. Only water has none.
+A food that nobody has heard of is learned when a recipe with it is saved (see learn()), and an admin is asked to look.
 
 The built-in dictionary is in vocab_seed.txt (foods) and tag_seed.txt (tags for the dish). It is copied into the
 database once. After that admins change it in the app. When a new version of Ladle knows more foods, upgrade() adds
@@ -186,6 +190,14 @@ def add_alias(con, label, food_id=None, tag_id=None, replace=False):
     )
 
 
+def _known_since(name):
+    """Split the "+" signs off a name in the seed file: "++tahini dressing" gives ("tahini dressing", 3).
+
+    The number is the version of the dictionary that brought it. Without a sign that is 1.
+    """
+    return name.lstrip("+"), 1 + len(name) - len(name.lstrip("+"))
+
+
 def seed(con):
     """Copy the built-in dictionary into the database, the first time only. Later changes by an admin are kept."""
     if con.execute("SELECT 1 FROM settings WHERE key='vocab_seeded'").fetchone():
@@ -203,12 +215,15 @@ def seed(con):
     spellings = []
     for aisle, line in _sections("vocab_seed.txt"):
         tag, _, foods = line.partition(":")
-        for name, others in _split(foods):
+        for signed, others in _split(foods):
+            name, _ = _known_since(signed)
+            its_tag = {STAPLE: lambda name=name: tag_id(name, "staple"), UNTAGGED: lambda: None}.get(
+                tag.strip(), lambda tag=tag: tag_id(tag.strip(), "ingredient")
+            )()
             food_id = con.execute(
-                "INSERT INTO foods(name, aisle, tag_id) VALUES(?,?,?)",
-                (name.lstrip("+"), aisle, None if tag == "-" else tag_id(tag.strip(), "ingredient")),
+                "INSERT INTO foods(name, aisle, tag_id) VALUES(?,?,?)", (name, aisle, its_tag)
             ).lastrowid
-            add_alias(con, name.lstrip("+"), food_id=food_id)
+            add_alias(con, name, food_id=food_id)
             spellings += [(other, food_id) for other in others]
     for other, food_id in spellings:  # after all the names, so a name always wins over another spelling
         add_alias(con, other, food_id=food_id)
@@ -216,36 +231,42 @@ def seed(con):
     for kind, line in _sections("tag_seed.txt"):
         for name, others in _split(line):
             for label in (name, *others):
-                add_alias(con, label, tag_id=tag_id(name, kind))
+                add_alias(con, label.lstrip("+"), tag_id=tag_id(name.lstrip("+"), kind))
     con.execute("INSERT INTO settings(key, value) VALUES('vocab_seeded', '1')")
     con.execute("INSERT INTO settings(key, value) VALUES('vocab_version', ?)", (str(VERSION),))
 
 
-VERSION = 2  # of the dictionary. Goes up when foods marked "+" are added to vocab_seed.txt.
+VERSION = 3  # of the dictionary. Goes up when foods marked with more "+" signs are added to vocab_seed.txt.
+FOOD_KINDS = ("ingredient", "staple")  # the kinds of tags that come from the ingredients
+STAPLE, UNTAGGED = "-", "none"  # what a line in vocab_seed.txt can have in place of a tag
 
 
 def upgrade(con):
-    """Give a site that already runs the foods that were added to the dictionary since.
+    """Give a site that already runs the foods and tags that were added to the dictionary since.
 
     A spelling moves to its new food ("brisket" used to mean "beef") if it still belongs to a built-in food.
     Spellings that lead to a food an admin made stay where they are, and so does everything else an admin changed.
     """
     row = con.execute("SELECT value FROM settings WHERE key='vocab_version'").fetchone()
-    if row and int(row[0]) >= VERSION:
+    had = int(row[0]) if row else 1
+    if had >= VERSION:
         return
-    built_in, added = set(), []
+    built_in, added = {}, []
     for aisle, line in _sections("vocab_seed.txt"):
         tag, _, foods = line.partition(":")
-        for name, others in _split(foods):
-            built_in.add(name.lstrip("+"))
-            if name.startswith("+"):
-                added.append((aisle, tag.strip(), name[1:], others))
+        for signed, others in _split(foods):
+            name, since = _known_since(signed)
+            built_in[name] = tag.strip()
+            if since > had:
+                added.append((aisle, tag.strip(), name, others))
     for aisle, tag, name, others in added:
         food = con.execute("SELECT id FROM foods WHERE name=?", (name,)).fetchone()
         if food:
             food_id = food[0]
         else:
-            tag_id = _tag_id(con, tag) if tag != "-" else None
+            tag_id = (
+                None if tag == UNTAGGED else _tag_id(con, *((name, "staple") if tag == STAPLE else (tag,)))
+            )
             values = (name, aisle, tag_id)
             food_id = con.execute("INSERT INTO foods(name, aisle, tag_id) VALUES(?,?,?)", values).lastrowid
         for label in (name, *others):
@@ -254,51 +275,38 @@ def upgrade(con):
                 (key(label),),
             ).fetchone()
             add_alias(con, label, food_id=food_id, replace=not owner or owner[0] in built_in)
+    if had < 3:  # until then, staples had no tag
+        for food in con.execute("SELECT id, name FROM foods WHERE tag_id IS NULL").fetchall():
+            its_tag = built_in.get(food["name"], STAPLE)
+            if its_tag != UNTAGGED:
+                tag_id = _tag_id(con, *((food["name"], "staple") if its_tag == STAPLE else (its_tag,)))
+                con.execute("UPDATE foods SET tag_id=? WHERE id=?", (tag_id, food["id"]))
+    for kind, line in _sections("tag_seed.txt"):
+        for signed, others in _split(line):
+            name, since = _known_since(signed)
+            if since > had:
+                tag_id = _tag_id(con, name, kind)
+                for label in (name, *others):
+                    add_alias(con, label, tag_id=tag_id)
     con.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('vocab_version', ?)", (str(VERSION),))
-    refresh(con)
+    con.execute(
+        "DELETE FROM settings WHERE key='data_version'"
+    )  # so every recipe is read again (see db.init)
 
 
-def _tag_id(con, name):
-    """The id of an ingredient tag, under whatever name an admin gave it. It is made if it doesn't exist."""
+def _tag_id(con, name, kind="ingredient"):
+    """The id of a tag, under whatever name an admin gave it. It is made if it doesn't exist."""
     row = con.execute("SELECT id FROM tags WHERE name=?", (name,)).fetchone()
-    row = (
-        row or con.execute("SELECT tag_id FROM aliases WHERE scope='tag' AND key=?", (key(name),)).fetchone()
-    )
+    if not row:
+        row = con.execute(
+            "SELECT a.tag_id, t.kind FROM aliases a JOIN tags t ON t.id=a.tag_id WHERE scope='tag' AND key=?",
+            (key(name),),
+        ).fetchone()
+        if row and kind == "staple" and row["kind"] not in FOOD_KINDS:
+            row = None  # "cookies" as an ingredient isn't the course "baking"
     if row:
         return row[0]
-    return con.execute("INSERT INTO tags(name, kind) VALUES(?, 'ingredient')", (name,)).lastrowid
-
-
-def refresh(con):
-    """Apply a changed dictionary to every recipe: its ingredients, automatic tags and text search.
-
-    Works on whole tables at once, because doing it recipe by recipe takes too long with thousands of them.
-    """
-    vocab, changes = Vocab(con), []
-    known: dict[tuple, tuple] = {}  # many recipes have the same line, so each is only looked up once
-    for row in con.execute("SELECT id, rest, unit, name, food_id FROM ingredients"):
-        line = (row["rest"], row["unit"])
-        if line not in known:
-            food = vocab.food_for(*line)
-            known[line] = (food["id"], food["name"]) if food else (None, vocab.clean_name(row["rest"]))
-        if known[line] != (row["food_id"], row["name"]):
-            changes.append((*known[line], row["id"]))
-    con.executemany("UPDATE ingredients SET food_id=?, name=? WHERE id=?", changes)
-
-    con.execute("DELETE FROM recipe_tags WHERE source='auto'")
-    con.execute(  # OR IGNORE keeps tags that a person added or hid
-        "INSERT OR IGNORE INTO recipe_tags(recipe_id, tag_id, source) SELECT DISTINCT i.recipe_id, f.tag_id, 'auto' "
-        "FROM ingredients i JOIN foods f ON f.id=i.food_id WHERE f.tag_id IS NOT NULL"
-    )
-    con.execute("DELETE FROM recipe_fts")
-    con.execute(  # the same text as recipes.index() makes
-        """INSERT INTO recipe_fts(rowid, title, description, ingredients, tags, notes)
-        SELECT r.id, r.title, r.description, COALESCE(i.words, ''), COALESCE(t.words, ''), r.notes FROM recipes r
-        LEFT JOIN (SELECT recipe_id, group_concat(original || ' ' || COALESCE(f.name, ''), ' ') AS words
-                   FROM ingredients LEFT JOIN foods f ON f.id=food_id GROUP BY recipe_id) i ON i.recipe_id=r.id
-        LEFT JOIN (SELECT recipe_id, group_concat(name, ' ') AS words FROM recipe_tags JOIN tags ON tags.id=tag_id
-                   WHERE source<>'hidden' GROUP BY recipe_id) t ON t.recipe_id=r.id"""
-    )
+    return con.execute("INSERT INTO tags(name, kind) VALUES(?, ?)", (name, kind)).lastrowid
 
 
 # --- looking names up ----------------------------------------------------------------------------
@@ -311,13 +319,19 @@ HEAD_ENDS = re.compile(
 HERB_WORDS = re.compile(
     r"\b(fresh|chopped|leaf|leaves|stems?|stalks?|torn|bunch(es)?|handfuls?|sprigs?|roughly|garnish)\b"
 )
+# A line with one of these is a remark rather than a food the dictionary should learn.
+NOT_FOOD = set("""
+see note recipe above below use using used if you your ingredient following instruction step optional topping
+serving choice any other favorite equipment method time minute hour oven pan bowl skewer foil paper toothpick
+parchment twine total each such like it this that these those same item click here link
+""".split())
 SPICE_WORDS = re.compile(r"\b(ground|seeds?|powder)\b")
 
 
 class Vocab:
     """The dictionary, read into memory for one request. That takes a few milliseconds.
 
-    foods      id -> {"id", "name", "aisle", "tag_id", "tag"}
+    foods      id -> {"id", "name", "aisle", "tag_id", "tag", "kind"}, kind being that of its tag
     tags       id -> {"id", "name", "kind"}
     food_keys  every spelling of a food -> its id
     tag_keys   every spelling of a tag -> its id
@@ -326,13 +340,17 @@ class Vocab:
 
     def __init__(self, con):
         foods = con.execute(
-            "SELECT f.id, f.name, f.aisle, f.tag_id, t.name AS tag FROM foods f LEFT JOIN tags t ON t.id=f.tag_id"
+            "SELECT f.id, f.name, f.aisle, f.tag_id, t.name AS tag, COALESCE(t.kind, 'staple') AS kind "
+            "FROM foods f LEFT JOIN tags t ON t.id=f.tag_id"
         )
         self.foods = {row["id"]: dict(row) for row in foods}
         self.tags = {row["id"]: dict(row) for row in con.execute("SELECT id, name, kind FROM tags")}
         self.food_keys, self.tag_keys = {}, {}
+        self.not_foods = set()  # what an admin said isn't a food, so it isn't learned again
         for row in con.execute("SELECT key, scope, food_id, tag_id FROM aliases"):
-            if row["scope"] == "food":
+            if row["scope"] == "food" and not row["food_id"]:
+                self.not_foods.add(row["key"])
+            elif row["scope"] == "food":
                 self.food_keys[row["key"]] = row["food_id"]
             else:
                 self.tag_keys[row["key"]] = row["tag_id"]
@@ -358,7 +376,11 @@ class Vocab:
                 if not food_id:
                     continue
                 end = start + size
-                if self.foods[food_id]["tag_id"] and end < len(words) and words[end] in FLAVOUR_WORDS:
+                if (
+                    self.foods[food_id]["kind"] != "staple"
+                    and end < len(words)
+                    and words[end] in FLAVOUR_WORDS
+                ):
                     continue  # "chicken seasoning" isn't chicken
                 match = (end >= last, size, food_id)
                 best = match if not best or match[:2] > best[:2] else best
@@ -422,6 +444,82 @@ class Vocab:
                 return self.foods[self.food_ids["cilantro"]]
         return food
 
+    def exactly(self, text):
+        """The foods in a text that names them and nothing else, or None: "fresh cilantro" but not "cilantro sauce".
+
+        That is a list, because "salt and pepper" is one entry in the dictionary, but two things in the kitchen.
+        """
+        words = tokens(text)
+        for spelling in (" ".join(words), " ".join(strip_descriptors(words))):
+            food = self.foods.get(self.food_keys.get(spelling))
+            if food and food["name"] == "salt and pepper":
+                both = [self.food_ids.get(name) for name in ("salt", "black pepper")]
+                return [self.foods[one] for one in both if one] or [food]
+            if food:
+                return [food]
+        return None
+
+    def foods_in(self, text):
+        """The ids of all foods that a longer text mentions by name."""
+        words, found, place = tokens(text), set(), 0
+        while place < len(words):
+            for size in range(min(self.longest_name, len(words) - place), 0, -1):
+                food_id = self.food_keys.get(" ".join(words[place : place + size]))
+                if food_id:
+                    found.add(food_id)
+                    place += size - 1
+                    break
+            place += 1
+        return found
+
+    def at_the_end(self, text):
+        """The food a text ends with, or None. For what follows "or", where any other mention means little."""
+        words = tokens(HEAD_ENDS.split(text.lower(), maxsplit=1)[0])
+        match = self._best_match(words) or self._best_match(strip_descriptors(words))
+        return self.foods[match[2]] if match and match[0] else None
+
+    def new_tag(self, name):
+        """The tag that a food the dictionary doesn't have will get: its own name. None if it isn't a likely food."""
+        words = name.split()
+        if key(name) in self.not_foods:
+            return None
+        if not 1 <= len(words) <= 4 or len(name) > 40 or len(name) < 3 or NOT_FOOD & set(tokens(name)):
+            return None
+        tag, _ = self.tag_for(name)
+        return tag["name"] if tag and tag["kind"] in FOOD_KINDS else name
+
+    def learn(self, con, item):
+        """Add a food that a recipe uses and the dictionary doesn't have, for an admin to look at later.
+
+        item: a line from parse_block(). Its food_id, food and tag are filled in. Nothing happens if the name doesn't
+        look like a food, such as "see the note above".
+        """
+        if item["food_id"] or not self.new_tag(item["name"]):
+            return
+        spelling = key(item["name"])
+        food_id = self.food_keys.get(spelling)
+        if not food_id:
+            tag_id = _tag_id(con, self.new_tag(item["name"]))
+            food_id = con.execute(
+                "INSERT INTO foods(name, aisle, tag_id, needs_review) VALUES(?, 'Other', ?, 1)",
+                (item["name"], tag_id),
+            ).lastrowid
+            add_alias(con, item["name"], food_id=food_id)
+            tag = dict(con.execute("SELECT id, name, kind FROM tags WHERE id=?", (tag_id,)).fetchone())
+            self.tags[tag_id], self.tag_names[key(tag["name"])] = tag, tag_id
+            self.foods[food_id] = {
+                "id": food_id,
+                "name": item["name"],
+                "aisle": "Other",
+                "tag_id": tag_id,
+                "tag": tag["name"],
+                "kind": tag["kind"],
+            }
+            self.food_keys[spelling] = self.food_ids[item["name"].lower()] = food_id
+            self.longest_name = max(self.longest_name, spelling.count(" ") + 1)
+        food = self.foods[food_id]
+        item.update(food_id=food_id, food=food["name"], name=food["name"], tag=food["tag"])
+
     def clean_name(self, text):
         """A tidy name for a food that isn't in the dictionary: "fresh gochugaru, sifted" gives "gochugaru"."""
         first_part = re.split(r",|\(|;| - |\bto taste\b|\bfor\b", str(text).lower(), maxsplit=1)[0]
@@ -435,7 +533,7 @@ class Vocab:
         The tag is None if there isn't one. The reason says why:
             exact    it is a standard name
             alias    it is another way of writing one, or a food that has this tag
-            staple   it is a food that isn't used as a tag, such as butter
+            staple   it is a food without a tag, which is only water
             unknown  the dictionary doesn't have it
             empty    nothing was typed
         """

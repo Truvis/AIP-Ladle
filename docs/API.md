@@ -111,15 +111,20 @@ The tags in use, with the number of recipes this visitor can see for each. ?all=
 
 For: anyone
 
-Names to suggest while someone types. Looks through every spelling, but answers with standard names.
+Names to suggest while someone types ?q=... Answers with {"names"}, at most eight.
 
 ```text
 ?for=tag          tags
 ?for=ingredient   tags and foods, for searching
 ?for=food         foods only
+?for=line         a line of ingredients up to the cursor, such as "2 lb chicken th". Units and foods for the last
+                  part of it, which is also returned as "typed" so that it can be replaced.
+?for=recipe, author or source   titles, authors and sites of the recipes this visitor can see
+?for=search       for the big search box: {"recipes": [{"id", "title", "image"}], "ingredients", "tags"}
 
-Names that start with what was typed come first, then those with a word that does. If there are none, it
-suggests names that look similar, for typing mistakes.
+For foods and tags it looks through every spelling, but answers with standard names. Names that start with what was
+typed come first, then those with a word that does. If there are none, it suggests names that look similar, for
+typing mistakes.
 ```
 
 ### POST /api/tags/check
@@ -132,7 +137,7 @@ What a typed tag will become, before it is saved. See Vocab.tag_for() for "why".
 
 For: admins
 
-The whole dictionary, and the ingredients in recipes that it doesn't know yet.
+The whole dictionary, and what in the recipes needs a look: "learned" are foods that were added from a recipe without anybody checking, "unknown" are lines that no food could be made out in.
 
 ### POST /api/names/food
 
@@ -141,7 +146,8 @@ For: admins
 Add a food, or change the one with "id": {"name", "aisle", "tag", "aliases": [other spellings]}.
 
 ```text
-Every recipe is updated. If "aliases" is sent, it replaces all the spellings the food had.
+Every recipe is updated. If "aliases" is sent, it replaces all the spellings the food had. Without a tag, it is a
+staple. Saving a food that was learned from a recipe also approves it.
 ```
 
 ### POST /api/names/alias
@@ -154,7 +160,12 @@ Teach another way of writing a food: {"text": "gochugaru", "food": "red pepper f
 
 For: admins
 
-Remove a food. Its ingredients become "not recognized", and keep the text they were written with.
+Remove a food. Ingredients that were it keep the text they were written with.
+
+```text
+Removing one that was learned from a recipe says that it isn't a food, so it isn't learned again. Any other name
+is, as soon as a recipe has it.
+```
 
 ### POST /api/names/tag
 
@@ -180,6 +191,16 @@ Make a backup now and download it.
 
 ## Recipes and pictures
 
+### POST /api/recipes/{id:int}/group
+
+For: signed in
+
+Give some ingredients a heading, after somebody confirmed which ones "the sauce ingredients" are.
+
+```text
+{"section": "Sauce", "lines": [places in the list]}. The text of the ingredients isn't touched.
+```
+
 ### GET /api/recipes/{id:int}
 
 For: anyone
@@ -203,6 +224,8 @@ q                        words to look for
 with, without            ingredients to require or avoid. Can be repeated.
 tag                      tags to require. Can be repeated.
 max_min                  the longest total time in minutes
+min_protein, max_carbs …  the least or most of a nutrition fact in one serving (see nutrition.FACTS). Recipes
+                         whose nutrition isn't known are left out.
 favorites, mine, never_made   "1" to show only those (signed in)
 collection               a collection's id
 have, pantry             "what can I make?": foods at hand, and "1" to include the pantry
@@ -211,6 +234,18 @@ limit, offset            which part of the list
 
 Returns the number of matches, this part of the list, and the standard names of the ingredients asked for.
 ```
+
+### GET /api/recipes/{id:int}/versions
+
+For: signed in
+
+How this recipe was before its latest changes, newest first: when, what changed it and by whom.
+
+### POST /api/recipes/{id:int}/versions/{version:int}
+
+For: signed in
+
+Bring a recipe back to an earlier version. How it is now is kept as well, so this can be undone too.
 
 ### POST /api/recipes
 
@@ -314,13 +349,21 @@ Read a photo of a recipe, sent as a form file named "file". "force_ai" has AI lo
 
 For: signed in
 
-Read a file. A web page gives one recipe to check. JSON with schema.org recipes is saved straight away, because it can hold hundreds; that includes the file made by "Download my recipes". Recipes that are here already are skipped, unless "anyway" is sent.
+Read a saved page or text file, sent as a form file named "file", and show its recipe for checking.
+
+```text
+Files with many recipes go to /api/import/upload, which saves them in the background.
+```
 
 ### POST /api/parse
 
 For: signed in
 
-For the editor, while typing: which standard food and tag each ingredient line was recognized as.
+For the editor, while typing: which foods and tags each ingredient line was recognized as.
+
+```text
+Send the {"lines"}, and for the tags about the dish also "title", "steps", "total_min" and the chosen "tags".
+```
 
 ## Adding many links
 
@@ -328,25 +371,47 @@ For the editor, while typing: which standard food and tag each ingredient line w
 
 For: signed in
 
-Your links and what became of them, with a count for each state.
+What you added and what became of it, with a count for each state.
 
 ### POST /api/import/batch
 
 For: signed in
 
-Add links: {"urls": [...]}. Ones that are waiting already aren't added twice.
+Add links: {"urls": [...]}, and optionally "visibility" and "collection_id" for all of them.
+
+```text
+"text" can hold them instead: any text with links in it, such as the bookmarks a browser saves. Ones that are
+waiting already aren't added twice. "more": true keeps the list of last time.
+```
+
+### POST /api/import/upload
+
+For: signed in
+
+Add one file: a photo, a saved page, a list of links, or the export of another app.
+
+```text
+The body is the file itself. In the address: ?name=recipes.zip, and optionally visibility and collection_id. "more=1"
+keeps the list of last time, for the second and later files of a group.
+```
 
 ### POST /api/import/batch/retry
 
 For: signed in
 
-Try links again: {"ids": [...]}. With "anyway": true, one that looks like a recipe you have is added too.
+Try items again: {"ids": [...]}. With "anyway": true, one is saved even if it looks like a recipe you have, or isn't complete.
 
 ### DELETE /api/import/batch
 
 For: signed in
 
-Clear the list. Links that are still waiting are dropped too; recipes that were added stay.
+Clear the list, or only {"ids": [...]}. What is still waiting is dropped too; recipes that were added stay.
+
+### POST /api/import/batch/{id:int}
+
+For: signed in
+
+Read one item again and show it for checking, instead of saving it. Answers like /api/import.
 
 ## Duplicates
 
@@ -376,6 +441,12 @@ For: signed in
 
 The household's calendar, ?from=2026-12-01&to=2026-12-31.
 
+### GET /api/plan/ideas
+
+For: signed in
+
+What to offer for a calendar entry without a recipe: what this household typed before, the usual ideas, and pieces to put one together from.
+
 ### POST /api/plan
 
 For: signed in
@@ -386,7 +457,7 @@ Add to the calendar: {"entries": [{"day", "meal", "recipe_id" or "title", "servi
 
 For: signed in
 
-Change an entry. Send only what changes: day, meal, note, servings or made.
+Change an entry. Send only what changes: day, meal, title (without a recipe), note, servings or made.
 
 ### DELETE /api/plan/{id:int}
 
@@ -464,17 +535,46 @@ Take one item off a list.
 
 For: signed in
 
-The foods this household always has.
+What this household has: each food with its amount, what a package and a serving hold, and servings left.
 
 ### POST /api/pantry
 
 For: signed in
 
-Add foods by name, {"add": "olive oil, rice"}, or take one off by id, {"remove": 12}.
+Add foods as they are typed, {"add": "2 lb rice, 3 cans black beans, salt"}, or take one off, {"remove": 12}.
 
 ```text
-Only foods in the dictionary can be added. Returns the names that were added and those not recognized.
+Returns the names that were added and what no food could be made out in.
 ```
+
+### PATCH /api/pantry/{id:int}
+
+For: signed in
+
+Change what is known about a food in the pantry. Send only what changes:
+
+```text
+qty, unit                  how much there is. qty null means it is always there, 0 that it has run out.
+pack_qty, pack_unit        what one can, bag or box holds
+serving_qty, serving_unit  what one serving is
+expires, note
+```
+
+### POST /api/pantry/use
+
+For: signed in
+
+Take what a recipe used out of the pantry: {"id", "servings"}. Foods without an amount stay as they are.
+
+```text
+Returns what changed as [{"id", "name", "before", "after", "unit"}], so that it can be undone.
+```
+
+### POST /api/lists/{id:int}/to-pantry
+
+For: signed in
+
+Put everything that is checked off on a list into the pantry, and take it off the list.
 
 ### GET /api/collections
 
@@ -483,7 +583,7 @@ For: anyone
 Your own collections and everyone's public ones, with a count and up to three pictures of each.
 
 ```text
-Counts and pictures only cover recipes this visitor may see.
+Counts and pictures only cover recipes this visitor may see. With ?recipe=12, "has" says whether that one is in it.
 ```
 
 ### POST /api/collections

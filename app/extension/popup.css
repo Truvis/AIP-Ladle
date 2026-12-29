@@ -1,0 +1,76 @@
+/* The small window under the extension's button. The colors are those of the site (see app.css). */
+:root {
+  color-scheme: light dark;
+  --text: light-dark(#16241d, #e9f0ec);
+  --soft: light-dark(#56665e, #a3b3aa);
+  --line: light-dark(#dfe6e2, #2c3a33);
+  --green: light-dark(#17694a, #6cc79c);
+  --on-green: light-dark(#fff, #0c1712);
+}
+body {
+  width: 300px;
+  margin: 0;
+  padding: 16px;
+  box-sizing: border-box;
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+  color: var(--text);
+  background: light-dark(#fff, #101a15);
+}
+h1 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+h2 {
+  margin: 0;
+  font-size: 15px;
+}
+p {
+  margin: 8px 0;
+  color: var(--soft);
+}
+button {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+button.main {
+  border-color: var(--green);
+  color: var(--on-green);
+  background: var(--green);
+}
+button:disabled {
+  opacity: 0.6;
+}
+button.link {
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  color: var(--green);
+  text-decoration: underline;
+}
+a {
+  color: var(--green);
+}
+section {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+label {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}

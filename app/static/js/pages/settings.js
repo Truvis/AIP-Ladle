@@ -17,13 +17,18 @@ import {
   toast,
   toggle,
 } from '../widgets.js'
-import { bookmarkHelp } from './import.js'
+import { bookmarkHelp, extensionHelp } from './import.js'
 
-/** Draws the title and tabs that all four pages share. */
-function layout(root, current, ...sections) {
+/** Draws the title and tabs that all five pages share. */
+export function layout(root, current, ...sections) {
   const tabs = [['/settings', 'You']]
   if (state.user.admin)
-    tabs.push(['/settings/site', 'Site and AI'], ['/settings/people', 'People'], ['/settings/names', 'Standard names'])
+    tabs.push(
+      ['/settings/site', 'Site and AI'],
+      ['/settings/people', 'People'],
+      ['/settings/names', 'Standard names'],
+      ['/settings/tools', 'Tools'],
+    )
   const waiting = state.site.to_review
   const tab = ([address, label]) =>
     h(
@@ -39,10 +44,18 @@ function layout(root, current, ...sections) {
     tabs.length > 1 && h('nav.tabs', { 'aria-label': 'Settings' }, tabs.map(tab)),
     sections,
   )
+  // On a phone the tabs don't all fit, so bring the current one into view once the page is on the screen.
+  const now = root.querySelector('.tabs [aria-current]')
+  const shown = new ResizeObserver(() => {
+    if (!now.offsetWidth) return
+    now.parentElement.scrollLeft = now.offsetLeft - 20
+    shown.disconnect()
+  })
+  if (now) shown.observe(now.parentElement)
 }
 
 /** A block with a heading on the left and controls on the right. */
-const section = (title, help, ...content) =>
+export const section = (title, help, ...content) =>
   h('section.setting', h('div', h('h2', title), help && h('p.help', help)), h('div.stack', content))
 
 /** A label above a control that isn't a plain input. */
@@ -152,7 +165,8 @@ export default async function yourSettingsPage(root) {
       'Finds recipes that are there more than once.',
       h('div', h('a.btn', { href: '/duplicates' }, icon('copy'), 'Look for duplicates')),
     ),
-    section('Save from any site', null, bookmarkHelp()),
+    section('Save from any site', 'For sites that turn this server away.', extensionHelp()),
+    section('Bookmark button', 'The same without an extension, one page at a time.', bookmarkHelp()),
     section(
       'Meals in your calendar app',
       'Your phone or computer’s calendar can show planned meals. Anyone with the address can see them.',
@@ -495,7 +509,7 @@ const table = (headings, rows) =>
 
 /* ---------------------------------------------------------- standard names */
 
-const TAG_KINDS = ['course', 'cuisine', 'diet', 'method', 'occasion', 'ingredient', 'other'].map((kind) => [
+const TAG_KINDS = ['course', 'cuisine', 'diet', 'method', 'occasion', 'ingredient', 'staple', 'other'].map((kind) => [
   kind,
   capital(kind),
 ])
@@ -510,7 +524,7 @@ const namesView = { tab: '', search: '' }
 
 /** /settings/names: the dictionary behind tags, search and shopping lists. */
 export async function namesPage(root) {
-  const { foods, tags, unknown, aisles } = await api('/api/names')
+  const { foods, tags, learned, unknown, aisles } = await api('/api/names')
   let view = namesView.tab || (state.site.to_review ? 'tags' : 'foods')
   let search = namesView.search
   const list = h('div')
@@ -538,7 +552,7 @@ export async function namesPage(root) {
           tags.map((item) => h('option', { value: item.name })),
         ),
         field('Standard name', name),
-        h('div.fields', field('Aisle', aisle), field('Tag', tag, 'Empty means no tag.')),
+        h('div.fields', field('Aisle', aisle), field('Tag', tag, 'Empty means a staple, tagged with its own name.')),
         field(
           'Also written as',
           aliases,
@@ -604,7 +618,10 @@ export async function namesPage(root) {
     if (message) finished(message)
   })
 
-  /** For an ingredient the dictionary doesn't know: say what it is the same as, or add it as something new. */
+  /**
+   * For a food that was learned from a recipe, or a line in which none was found: say what it is the same as, or that it is
+   * something new.
+   */
   const explain = guard(async (item) => {
     const message = await dialog(
       `What is “${item.name}”?`,
@@ -622,8 +639,18 @@ export async function namesPage(root) {
         h('div.room-for-list'),
       ],
       (close) => {
-        const addNew = () => (close(), editFood({ name: item.name, aisle: 'Produce', tag: item.name, aliases: [] }))
-        return h('button.btn', { type: 'button', onclick: addNew }, 'Add it as a new food')
+        const addNew = () => (
+          close(),
+          editFood({ aisle: 'Produce', tag: item.name, aliases: [], ...item, needs_review: 0 })
+        )
+        const forget = guard(async () => {
+          await api(`/api/names/food/${item.id}`, 'DELETE')
+          close(`“${item.name}” won’t be added again.`)
+        })
+        return [
+          item.id && h('button.btn.danger', { type: 'button', onclick: forget }, 'It isn’t a food'),
+          h('button.btn', { type: 'button', onclick: addNew }, 'Add it as a new food'),
+        ]
       },
     )
     if (message) finished(message)
@@ -641,11 +668,21 @@ export async function namesPage(root) {
           h('td', String(item.uses)),
           h('td', h('button.link', { type: 'button', onclick: () => explain(item) }, 'Set')),
         )
+      const part = (title, help, items) =>
+        items.length > 0 &&
+        h('div.stack.tight', h('h3', title), h('p.help', help), table(['Ingredient', 'Recipes', ''], items.map(row)))
       fill(
         list,
-        unknown.length
-          ? table(['Ingredient', 'Recipes', ''], unknown.filter(matches).map(row))
-          : h('p.soft', 'Every ingredient is recognized.'),
+        h(
+          'div.stack.loose',
+          part(
+            'New foods',
+            'These weren’t in the list, so they were added from the recipes under their own name, and tagged with it. Set the ones that are another word for something else.',
+            learned.filter(matches),
+          ),
+          part('No food found', 'In these lines no food could be made out.', unknown.filter(matches)),
+          !learned.length && !unknown.length && h('p.soft', 'Every ingredient is recognized.'),
+        ),
       )
     } else if (view === 'tags') {
       const row = (tag) =>
@@ -670,7 +707,7 @@ export async function namesPage(root) {
       const row = (food) =>
         h(
           'tr',
-          h('td', h('b', food.name), spellings(food)),
+          h('td', h('b', food.name), ' ', food.needs_review > 0 && h('span.chip.warn', 'New'), spellings(food)),
           h('td', food.tag || h('span.soft', 'none')),
           h('td', food.aisle),
           changeButton(() => editFood(food)),
@@ -687,7 +724,7 @@ export async function namesPage(root) {
   const views = [
     ['foods', 'Foods'],
     ['tags', 'Tags'],
-    ['unknown', `Not recognized (${unknown.length})`],
+    ['unknown', `To check (${learned.length + unknown.length})`],
   ]
   layout(
     root,

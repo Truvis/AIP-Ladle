@@ -32,8 +32,10 @@ The most useful source was Mealie's own user survey (October 2024), where people
 
 ## Design decisions
 
-- **One container and SQLite.** Nothing else to run or upgrade.
-- **Two levels of names.** A shopping list needs "chicken thighs"; a tag needs "chicken". Each food has its own name and points to one tag. Broths, oils and seasonings have a name but no tag, so chicken broth never tags a recipe as chicken.
+- **SQLite, and as few containers as possible.** The browser for sites that refuse is a second one, because it is large and shows pages from anywhere. It is kept away from the data, and Ladle works without it.
+- **Sites that insist on a person get one.** No server can always get in: some sites check where a request comes from, or show a puzzle. So the last step is the person's own browser, with an extension that works through the list.
+- **Two levels of names.** A shopping list needs "chicken thighs"; a tag needs "chicken". Each food has its own name and points to one tag. Chicken broth never tags a recipe as chicken. Staples such as oil and salt have tags of their own that are searched but not shown first.
+- **Unclear steps are explained, not rewritten.** Ladle shows which ingredients it thinks are meant and says so. The author's text only changes when a person agrees.
 - **"Coriander" is read from context.** Leaves, a bunch, or "fresh" means cilantro. Ground, seeds, or no hint means the spice.
 - **AI is a helper, never required.** Its answers go through the same dictionary, and any ingredient that isn't in the original text is pointed out.
 - **Links to private network addresses are refused**, so the importer can't be used to reach other machines on your network.
@@ -54,8 +56,8 @@ The most useful source was Mealie's own user survey (October 2024), where people
 
 ## Left out for now
 
-- Import from Mealie, Tandoor or Paprika export files
-- Nutrition worked out from ingredients (nutrition published by a site is kept)
+- HEIC photos (iPhones can send JPEG)
+- The extension for Firefox and Safari; the bookmark button works there
 - One recipe used as an ingredient in another
 - Recipes from video links
 - Single sign-on (OIDC)

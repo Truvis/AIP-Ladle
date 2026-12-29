@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Save a recipe</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <h1 id="site"></h1>
+    <button id="save" class="main">Save this recipe</button>
+    <p id="result" role="status" hidden></p>
+    <section id="list" hidden>
+      <h2 id="count"></h2>
+      <p>These sites only open for a person. This browser can open them for you, in the background.</p>
+      <button id="work"></button>
+      <label><input type="checkbox" id="by-itself" /> Always do this by itself</label>
+    </section>
+    <script src="settings.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

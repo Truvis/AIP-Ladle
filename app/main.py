@@ -17,7 +17,19 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 # These modules add their addresses to web.routes when they are imported.
-from . import VERSION, batch, db, duplicates, importing, kitchen, manage, recipes, web  # noqa: F401
+from . import (  # noqa: F401  (importing them adds their addresses)
+    VERSION,
+    batch,
+    companion,
+    db,
+    duplicates,
+    importing,
+    kitchen,
+    manage,
+    recipes,
+    tools,
+    web,
+)
 
 STATIC = Path(__file__).parent / "static"
 log = logging.getLogger("ladle")
@@ -77,6 +89,7 @@ async def lifespan(app):
     stop = threading.Event()
     threading.Thread(target=_upkeep, args=(stop,), daemon=True).start()
     batch.start(stop)
+    tools.start(stop)
     yield
     stop.set()
 

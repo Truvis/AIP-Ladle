@@ -46,7 +46,13 @@ def test_import_published_data(people, web):
     assert {"main dish", "mexican", "quick", "gluten-free"} <= set(r["tags"]) and r["ignored_keywords"] == [
         "tacos night"
     ]
-    assert {"chicken", "cilantro", "tortilla", "lime", "cream", "garlic"} == set(r["auto_tags"])
+    assert {"chicken", "cilantro", "tortilla", "lime", "cream", "garlic"} | {
+        "salt",
+        "black pepper",
+        "olive oil",
+        "chicken broth",
+        "simmered",
+    } == set(r["auto_tags"])
     assert len(r["images"]) == 1 and r["methods"] == ["jsonld"] and r["nutrition"]["calories"] == "420 kcal"
 
 
@@ -252,7 +258,7 @@ def test_tags_are_standard(people):
         tags=["Crockpot", "Organic Cilantro", "butter"],
     )
     r = ana.get(f"/api/recipes/{rid}")
-    assert names(r) == {"chicken", "cilantro", "slow cooker"}
+    assert names(r) == {"chicken", "cilantro", "slow cooker", "chicken broth", "butter", "main dish"}
     # an automatic tag that is taken off stays off
     body = {
         **r,
@@ -261,7 +267,7 @@ def test_tags_are_standard(people):
         "ingredients": [i["original"] for i in r["ingredients"]],
     }
     ana("PUT", f"/api/recipes/{rid}", body)
-    assert names(ana.get(f"/api/recipes/{rid}")) == {"cilantro", "slow cooker"}
+    assert names(ana.get(f"/api/recipes/{rid}")) == {"cilantro", "slow cooker", "chicken broth", "main dish"}
     assert ana("POST", "/api/tags/check", {"text": "cilanto"})["suggestions"] == ["cilantro"]
     ana("DELETE", f"/api/recipes/{rid}")
     ana.get(f"/api/recipes/{rid}", 404)
@@ -519,7 +525,7 @@ def test_admin_can_teach_names(people):
     a, ana = people["admin"], people["ana"]
     rid = new(ana, "Kimchi stew", ["2 tbsp gochuzaru", "1 cup zorbleberries"], tags=["Banchan"])
     d = a.get("/api/names")
-    assert {"gochuzaru", "zorbleberries"} <= {u["name"] for u in d["unknown"]}
+    assert {"gochuzaru", "zorbleberries"} <= {u["name"] for u in d["learned"]}
     assert next(t for t in d["tags"] if t["name"] == "banchan")["needs_review"] == 1
     a("POST", "/api/names/alias", {"text": "gochuzaru", "food": "red pepper flakes"})
     a("POST", "/api/names/food", {"name": "zorbleberry", "aisle": "Produce", "tag": "berries", "aliases": []})
@@ -627,7 +633,7 @@ def test_export_import_and_backup(people, tmp_path, monkeypatch):
     data = ana.raw("GET", "/api/export").content
     ana("DELETE", f"/api/recipes/{rid}")
     one = [r for r in json.loads(data) if r["name"] == "Round trip"]
-    assert ana("POST", "/api/import/file", files={"file": ("r.json", json.dumps(one).encode())})["saved"] == 1
+    assert ana.bring("r.json", json.dumps(one))["Round trip"]["state"] == "added"
     r = ana.get(f"/api/recipes/{ana.get('/api/recipes?q=round+trip')['recipes'][0]['id']}")
     assert names(r) == {"breakfast", "eggs"} and r["notes"] == "Runny"
     a("PUT", "/api/settings", {"ai_key": "topsecret"})

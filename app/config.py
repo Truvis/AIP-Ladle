@@ -16,11 +16,17 @@ def _bool(name, default=False):
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))  # the one folder that has to be kept
 IMAGE_DIR = DATA_DIR / "images"
 BACKUP_DIR = DATA_DIR / "backups"
+QUEUE_DIR = DATA_DIR / "queue"  # files that are waiting to be imported
 DB_PATH = DATA_DIR / "ladle.db"
 
 # Only needed if a recipe site lives on your own network. Off by default, so that nobody can use the
 # importer to reach other machines on it.
 ALLOW_PRIVATE_URLS = _bool("ALLOW_PRIVATE_URLS")
+
+# The browser that runs beside Ladle, for sites that refuse a plain request (see browser.py). Empty or "off" means none.
+BROWSER_URL = os.environ.get("BROWSER_URL", "").strip().rstrip("/")
+if BROWSER_URL.lower() in ("off", "false", "no", "0", "none"):
+    BROWSER_URL = ""
 
 # Set this when a reverse proxy sits in front of the app and sets X-Forwarded-For and X-Forwarded-Proto.
 # Without a proxy anyone could send those headers themselves, so they are ignored by default.
@@ -28,3 +34,5 @@ TRUST_PROXY = _bool("TRUST_PROXY")
 
 KEEP_BACKUPS = int(os.environ.get("KEEP_BACKUPS") or 7)  # nightly backups to keep; 0 turns them off
 MAX_UPLOAD = int(os.environ.get("MAX_UPLOAD_MB") or 20) * 1024 * 1024  # bytes in one request
+# The export of another app holds all its photos, so that may be larger. It goes straight to the disk.
+MAX_IMPORT = int(os.environ.get("MAX_IMPORT_MB") or 2000) * 1024 * 1024

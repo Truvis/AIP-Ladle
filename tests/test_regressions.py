@@ -48,7 +48,7 @@ def test_redirects_work_with_the_address_check_on(web, monkeypatch):
 def test_name_that_changes_address_is_refused(web, monkeypatch):
     """A site could answer the check with a public address, then the real request with a private one."""
     monkeypatch.setattr(config, "ALLOW_PRIVATE_URLS", False)
-    monkeypatch.setattr(download, "_check_host", lambda url: None)  # as if the first look-up was fine
+    monkeypatch.setattr(download, "check_host", lambda url: None)  # as if the first look-up was fine
     with pytest.raises(download.ImportProblem) as problem:
         download.fetch(web + "/jsonld")
     assert problem.value.code == "private"
@@ -95,7 +95,7 @@ def test_private_recipes_stay_private_in_an_export(people):
     rid = add(ana, "Hush", ["1 egg", "Sauce:", "1 cup milk"], visibility="private", steps=steps)
     exported = [r for r in json.loads(ana.raw("GET", "/api/export").content) if r["name"] == "Hush"]
     ana("DELETE", f"/api/recipes/{rid}")
-    ana("POST", "/api/import/file", files={"file": ("mine.json", json.dumps(exported).encode())})
+    ana.bring("mine.json", json.dumps(exported))
     again = ana.get(f"/api/recipes/{ana.get('/api/recipes?q=hush')['recipes'][0]['id']}")
     assert again["visibility"] == "private"
     assert [i["section"] for i in again["ingredients"]] == ["", "Sauce"]  # groups used to be lost
@@ -220,6 +220,32 @@ FIELDS = [
     "ai_url",
     "ai_model",
     "ai_key",
+    "address",
+    "anyway",
+    "apply",
+    "best_before",
+    "changes",
+    "choices",
+    "collection_id",
+    "data",
+    "min_protein",
+    "more",
+    "note",
+    "one_picture",
+    "only",
+    "pack_qty",
+    "pack_unit",
+    "expires",
+    "servings",
+    "qty",
+    "section",
+    "serving_qty",
+    "serving_unit",
+    "total_min",
+    "uncheck_all",
+    "unit",
+    "urls",
+    "use",
 ]
 
 
@@ -227,6 +253,12 @@ def test_no_input_breaks_the_server(people):
     """Every address gets odd values in every field. It may say no, but must not fall over."""
     shuffle = random.Random(1)
     client = people["admin"]
+    # Among the odd values are good ones, such as a new password for the admin. Accounts are put back afterwards.
+    with db.session() as con:
+        before = {
+            name: con.execute(f"SELECT * FROM {name}").fetchall()
+            for name in ("users", "sessions", "settings")
+        }
     broken = []
     # Signing out, and importing (which would go online), are left out. So is making a new site.
     skip = {"/api/logout", "/api/setup", "/api/import", "/api/settings/ai-test", "/api/backup"}
@@ -240,11 +272,19 @@ def test_no_input_breaks_the_server(people):
             paths = [_fill(route.path, value) for value in values]
         for path in paths:
             for _ in range(1 if method == "GET" else 25):
-                body = {field: shuffle.choice(STRANGE) for field in shuffle.sample(FIELDS, 30)}
+                body = {field: shuffle.choice(STRANGE) for field in shuffle.sample(FIELDS, 40)}
                 query = "?" + "&".join(f"{k}={v}" for k, v in itertools.islice(_odd_query(shuffle), 6))
                 answer = _send(client, method, path + (query if method == "GET" else ""), body)
                 if answer.status_code >= 500:
                     broken.append((method, path, {k: v for k, v in body.items() if k in answer.text} or body))
+    with db.session() as con:
+        for name, rows in before.items():
+            for row in rows:
+                changes = ",".join(f"{column}=?" for column in row.keys())
+                if not con.execute(
+                    f"UPDATE {name} SET {changes} WHERE {row.keys()[0]}=?", (*row, row[0])
+                ).rowcount:
+                    con.execute(f"INSERT INTO {name} VALUES({','.join('?' * len(row))})", tuple(row))
     assert not broken, f"{len(broken)} failures, such as {str(broken[0])[:1500]}"
 
 
@@ -275,6 +315,10 @@ def _odd_query(shuffle):
         "for",
         "version",
         "all",
+        "min_protein",
+        "max_sodium",
+        "recipe",
+        "kind",
     ]
     values = [
         "",

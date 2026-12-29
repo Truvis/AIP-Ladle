@@ -42,7 +42,12 @@ air fryer: air fryer, air fried
 grilled: grilled, bbq, barbecue, barbecued, charred
 one-pot: one pot, one pan, sheet pan, skillet, traybake, dutch oven
 stir-fry: stir fry, stir fried, fried rice, lo mein, chow mein
-no-bake: no bake, no churn, no cook, icebox
+no-bake: no bake, no churn, icebox
+no-cook: no cook
+baked: baked
+deep-fried: deep fried
+steamed: steamed
+braised: braised
 smoked: smoked brisket, smoked pork, smoked chicken, smoked turkey, smoked rib
 roasted: roast, roasted
 make-ahead: overnight, make ahead, meal prep, freezer

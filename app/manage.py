@@ -7,6 +7,7 @@ import tempfile
 import time
 import zipfile
 from datetime import datetime
+from collections import Counter
 from pathlib import Path
 
 from starlette.background import BackgroundTask
@@ -14,7 +15,9 @@ from starlette.responses import FileResponse
 
 from . import VERSION, ai, auth, config, db, images
 from .recipes import VISIBILITIES, remove, visible
-from .vocab import Vocab, add_alias, key, refresh
+from .upkeep import rebuild
+from .ingredients import UNIT_WORDS, UNITS, parse
+from .vocab import FOOD_KINDS, Vocab, add_alias, key
 from .web import Fail, as_id, route
 
 # --- signing in ----------------------------------------------------------------------------------
@@ -289,28 +292,125 @@ def tags(ctx):
 
 @route("/api/suggest")
 def suggest(ctx):
-    """Names to suggest while someone types. Looks through every spelling, but answers with standard names.
+    """Names to suggest while someone types ?q=... Answers with {"names"}, at most eight.
 
     ?for=tag          tags
     ?for=ingredient   tags and foods, for searching
     ?for=food         foods only
+    ?for=line         a line of ingredients up to the cursor, such as "2 lb chicken th". Units and foods for the last
+                      part of it, which is also returned as "typed" so that it can be replaced.
+    ?for=recipe, author or source   titles, authors and sites of the recipes this visitor can see
+    ?for=search       for the big search box: {"recipes": [{"id", "title", "image"}], "ingredients", "tags"}
 
-    Names that start with what was typed come first, then those with a word that does. If there are none, it
-    suggests names that look similar, for typing mistakes.
+    For foods and tags it looks through every spelling, but answers with standard names. Names that start with what was
+    typed come first, then those with a word that does. If there are none, it suggests names that look similar, for
+    typing mistakes.
     """
-    typed, wanted = key(ctx.query.get("q", "")[:100]), ctx.query.get("for", "tag")
-    if not typed:
+    text, wanted = ctx.query.get("q", "")[:200], ctx.query.get("for", "tag")
+    if not text.strip():
         return {"names": []}
+    if wanted in SUGGEST_COLUMNS:
+        return {"names": _suggest_from_recipes(ctx, SUGGEST_COLUMNS[wanted], text.strip())}
     vocab = Vocab(ctx.con)
-    options: list[tuple[str, str]] = []  # (spelling, standard name)
-    if wanted != "food":
-        options += [(k, vocab.tags[i]["name"]) for k, i in (vocab.tag_keys | vocab.tag_names).items()]
-        for spelling, food_id in vocab.food_keys.items():
-            if vocab.foods[food_id]["tag"]:
-                options.append((spelling, vocab.foods[food_id]["tag"]))
-    if wanted != "tag":
-        options += [(spelling, vocab.foods[food_id]["name"]) for spelling, food_id in vocab.food_keys.items()]
+    if wanted == "line":
+        return _suggest_in_line(vocab, text)
+    if wanted == "search":
+        tag_names = [
+            name for name in _suggest_names(vocab, text, "tag") if _kind(vocab, name) not in FOOD_KINDS
+        ]
+        return {
+            "recipes": ctx.all(
+                "SELECT r.id, r.title, (SELECT id FROM images i WHERE i.recipe_id=r.id ORDER BY pos LIMIT 1) AS image "
+                f"FROM recipes r WHERE {visible(ctx)} AND {LIKE_WORDS.format(column='r.title')} "
+                "ORDER BY r.title LIKE ? DESC, LENGTH(r.title) LIMIT 5",
+                *_like_words(text),
+                _escape(text.strip()) + "%",
+            ),
+            "ingredients": _suggest_names(vocab, text, "ingredient", foods_only=True)[:4],
+            "tags": tag_names[:3],
+        }
+    return {"names": _suggest_names(vocab, text, wanted) or vocab.suggest(key(text))}
 
+
+SUGGEST_COLUMNS = {"recipe": "title", "author": "author", "source": "source_name"}
+LIKE_WORDS = "(' ' || {column} LIKE ? ESCAPE '\\' OR {column} LIKE ? ESCAPE '\\')"
+
+
+def _escape(text):
+    """Text for LIKE, so that "100%" is looked for as it is."""
+    return re.sub(r"([%_\\])", r"\\\1", text)
+
+
+def _like_words(text):
+    """The two values for LIKE_WORDS: a word that starts with the text, wherever it is."""
+    return f"% {_escape(text.strip())}%", f"{_escape(text.strip())}%"
+
+
+def _suggest_from_recipes(ctx, column, text):
+    """Values of a column of the recipes this visitor can see, the most used first."""
+    rows = ctx.all(
+        f"SELECT r.{column} AS name FROM recipes r WHERE {visible(ctx)} AND r.{column}<>'' "
+        f"AND {LIKE_WORDS.format(column='r.' + column)} GROUP BY r.{column} COLLATE NOCASE "
+        "ORDER BY COUNT(*) DESC, LENGTH(name) LIMIT 8",
+        *_like_words(text),
+    )
+    return [row["name"] for row in rows]
+
+
+def _kind(vocab, name):
+    """The kind of the tag with this name."""
+    return vocab.tags[vocab.tag_names[key(name)]]["kind"]
+
+
+def _suggest_in_line(vocab, line):
+    """Units and foods for the end of a line of ingredients that is being typed."""
+    parsed = parse(line)
+    rest = re.sub(r"^.*(?:[(,;+]|\band\b|\bor\b|\bplus\b)\s*", "", parsed["rest"], flags=re.I)
+    if parsed["qty"] is None and parse(rest)["qty"] is not None:  # "salt + 2 tbsp but"
+        parsed = parse(rest)
+        rest = parsed["rest"]
+    if not rest or line[-1:].isspace() and not rest.strip():
+        return {"typed": "", "names": []}
+    units = []
+    if parsed["qty"] is not None and not parsed["unit"] and re.fullmatch(r"[A-Za-z]{1,10}", rest):
+        many = parsed["qty"] > 1
+        for unit, words in UNIT_WORDS.items():
+            names = [word for word in words.split() if word.startswith(rest.lower()) and len(word) > 2]
+            if names and rest.lower() not in UNITS:
+                units.append(
+                    max(names, key=len) if many else min(names, key=len) if unit != "tbsp" else "tablespoon"
+                )
+    words = rest.split()
+    for start in range(
+        len(words)
+    ):  # "boneless chicken th": without the first word if nothing starts like that
+        typed = " ".join(words[start:])
+        if len(typed) < 2:
+            break
+        names = _suggest_names(vocab, typed, "food")
+        if names:
+            return {"typed": typed, "names": [*(units[:2] if start == 0 else []), *names][:8]}
+    return {"typed": rest, "names": units[:3]}
+
+
+def _suggest_names(vocab, text, wanted, foods_only=False):
+    """Standard names of foods and tags that fit what was typed, best first."""
+    typed = key(text)
+    if not typed:
+        return []
+    options: list[tuple[str, str]] = []  # (spelling, standard name)
+    if wanted != "food" and not foods_only:
+        options += [(k, vocab.tags[i]["name"]) for k, i in (vocab.tag_keys | vocab.tag_names).items()]
+    for spelling, food_id in vocab.food_keys.items():
+        food = vocab.foods[food_id]
+        if wanted != "food" and food["tag"]:
+            options.append((spelling, food["tag"]))
+        if wanted != "tag":
+            options.append((spelling, food["name"]))
+
+    kinds = Counter(
+        food["tag"] for food in vocab.foods.values()
+    )  # chicken comes in many kinds, chives in one
     ranks: dict[str, tuple] = {}
     for spelling, name in options:
         if spelling == typed:
@@ -321,13 +421,14 @@ def suggest(ctx):
             place = 2
         else:
             continue
-        rank = (place, not key(name).startswith(typed), len(name), name)  # shorter names are more general
+        # What there are many kinds of is wanted most often. After that, shorter names are more general.
+        rank = (place, not key(name).startswith(typed), kinds[name] < 4, len(name), name)
         ranks[name] = min(rank, ranks.get(name, rank))
     names = sorted(ranks, key=lambda name: ranks[name])
     if typed == "coriander" and "cilantro" in names:  # it could also be the spice, but rarely in a search
         names.remove("cilantro")
         names.insert(0, "cilantro")
-    return {"names": names[:8] or vocab.suggest(typed)}
+    return names[:8]
 
 
 @route("/api/tags/check", "POST", "user")
@@ -348,12 +449,13 @@ def tag_check(ctx):
 
 @route("/api/names", need="admin")
 def names(ctx):
-    """The whole dictionary, and the ingredients in recipes that it doesn't know yet."""
+    """The whole dictionary, and what in the recipes needs a look: "learned" are foods that were added from a recipe
+    without anybody checking, "unknown" are lines that no food could be made out in."""
     spellings: dict[tuple, list[str]] = {}
     for row in ctx.con.execute("SELECT scope, food_id, tag_id, label FROM aliases ORDER BY label"):
         spellings.setdefault((row["scope"], row["food_id"] or row["tag_id"]), []).append(row["label"])
     foods = ctx.all(
-        "SELECT f.id, f.name, f.aisle, t.name AS tag, "
+        "SELECT f.id, f.name, f.aisle, f.needs_review, t.name AS tag, t.kind AS tag_kind, "
         "(SELECT COUNT(DISTINCT recipe_id) FROM ingredients i WHERE i.food_id=f.id) AS uses "
         "FROM foods f LEFT JOIN tags t ON t.id=f.tag_id ORDER BY f.name COLLATE NOCASE"
     )
@@ -371,8 +473,22 @@ def names(ctx):
         "FROM ingredients i JOIN recipes r ON r.id=i.recipe_id "
         f"WHERE i.food_id IS NULL AND i.name<>'' AND {visible(ctx)} GROUP BY i.name ORDER BY uses DESC, i.name LIMIT 300"
     )
-    aisles = sorted({food["aisle"] for food in foods})
-    return {"foods": foods, "tags": all_tags, "unknown": unknown, "aisles": aisles}
+    examples = {
+        row["food_id"]: row["example"]
+        for row in ctx.all(
+            "SELECT i.food_id, MIN(i.original) AS example FROM ingredients i JOIN recipes r ON r.id=i.recipe_id "
+            f"JOIN foods f ON f.id=i.food_id AND f.needs_review=1 WHERE {visible(ctx)} GROUP BY i.food_id"
+        )
+    }
+    learned = [{**food, "example": examples[food["id"]]} for food in foods if food["id"] in examples]
+    learned.sort(key=lambda food: (-food["uses"], food["name"]))
+    return {
+        "foods": foods,
+        "tags": all_tags,
+        "learned": learned[:300],
+        "unknown": unknown,
+        "aisles": sorted({food["aisle"] for food in foods}),
+    }
 
 
 def _check_name(ctx, table, name, own_id):
@@ -392,34 +508,64 @@ def _check_name(ctx, table, name, own_id):
     )
 
 
-def _ingredient_tag(ctx, name):
-    """The id of the tag with this name, which is made if needed. None for no name."""
+def _ingredient_tag(ctx, name, food):
+    """The id of the tag with this name, which is made if needed. Without a name, a staple's tag: the food's own name."""
     name = re.sub(r"\s+", " ", name).lower()
-    if not name:
-        return None
+    kind = "ingredient" if name else "staple"
+    name = name or food
     existing = _check_name(ctx, "tags", name, None)
     if existing:
         return ctx.one("SELECT id FROM tags WHERE name=?", existing)["id"]
-    return ctx.con.execute("INSERT INTO tags(name, kind) VALUES(?, 'ingredient')", (name,)).lastrowid
+    return ctx.con.execute("INSERT INTO tags(name, kind) VALUES(?,?)", (name, kind)).lastrowid
+
+
+def _take_over(ctx, text, food_id):
+    """Give a spelling to a food, together with everything that belongs to a learned food of that name.
+
+    Learned foods were made from a recipe's text without anybody looking (see Vocab.learn), so they give way.
+    """
+    learned = ctx.one(
+        "SELECT f.id, f.tag_id FROM aliases a JOIN foods f ON f.id=a.food_id WHERE a.scope='food' AND a.key=? AND f.needs_review=1 "
+        "AND f.id<>?",
+        key(text),
+        food_id,
+    )
+    if learned:
+        ctx.con.execute("UPDATE list_items SET food_id=? WHERE food_id=?", (food_id, learned["id"]))
+        ctx.con.execute("UPDATE OR IGNORE pantry SET food_id=? WHERE food_id=?", (food_id, learned["id"]))
+        ctx.con.execute("DELETE FROM foods WHERE id=?", (learned["id"],))
+        ctx.con.execute(  # and the tag that was made for it, unless something else has it
+            "DELETE FROM tags WHERE id=? AND NOT EXISTS(SELECT 1 FROM foods WHERE tag_id=tags.id) "
+            "AND NOT EXISTS(SELECT 1 FROM recipe_tags WHERE tag_id=tags.id AND source='manual')",
+            (learned["tag_id"],),
+        )
+    add_alias(ctx.con, text, food_id=food_id, replace=bool(learned))
 
 
 @route("/api/names/food", "POST", "admin")
 def food_save(ctx):
     """Add a food, or change the one with "id": {"name", "aisle", "tag", "aliases": [other spellings]}.
 
-    Every recipe is updated. If "aliases" is sent, it replaces all the spellings the food had.
+    Every recipe is updated. If "aliases" is sent, it replaces all the spellings the food had. Without a tag, it is a
+    staple. Saving a food that was learned from a recipe also approves it.
     """
     name = ctx.text("name", 60, "Give the food a name.").lower()
-    aisle, tag = ctx.text("aisle", 40) or "Other", _ingredient_tag(ctx, ctx.text("tag", 50))
     old = ctx.one("SELECT id, name FROM foods WHERE id=?", as_id(ctx.data.get("id")))
     if ctx.data.get("id") and not old:
         raise Fail("That food was already removed.", 404)
+    if not old:  # adding a food that was learned already is the same as approving it
+        learned = ctx.all("SELECT id, name FROM foods WHERE needs_review=1")
+        old = next((food for food in learned if key(food["name"]) == key(name)), None)
+    aisle, tag = ctx.text("aisle", 40) or "Other", _ingredient_tag(ctx, ctx.text("tag", 50), name)
     clash = _check_name(ctx, "foods", name, old["id"] if old else None)
     if clash:
         raise Fail(f"“{clash}” is already in the list.")
     if old:
         food_id = old["id"]
-        ctx.con.execute("UPDATE foods SET name=?, aisle=?, tag_id=? WHERE id=?", (name, aisle, tag, food_id))
+        ctx.con.execute(
+            "UPDATE foods SET name=?, aisle=?, tag_id=?, needs_review=0 WHERE id=?",
+            (name, aisle, tag, food_id),
+        )
     else:
         food_id = ctx.con.execute(
             "INSERT INTO foods(name, aisle, tag_id) VALUES(?,?,?)", (name, aisle, tag)
@@ -430,17 +576,17 @@ def food_save(ctx):
             label = str(label or "")[:60]
             taken = ctx.one(
                 "SELECT f.name FROM aliases a JOIN foods f ON f.id=a.food_id "
-                "WHERE a.scope='food' AND a.key=? AND a.food_id<>?",
+                "WHERE a.scope='food' AND a.key=? AND a.food_id<>? AND f.needs_review=0",
                 key(label),
                 food_id,
             )
             if taken:
                 raise Fail(f"“{label}” already means {taken['name']}. Remove it there first.")
-            add_alias(ctx.con, label, food_id=food_id)
+            _take_over(ctx, label, food_id)
     if old and old["name"] != name:
         add_alias(ctx.con, old["name"], food_id=food_id)  # recipes that use the old name still match
     add_alias(ctx.con, name, food_id=food_id, replace=True)
-    refresh(ctx.con)
+    rebuild(ctx.con)
     return {"id": food_id}
 
 
@@ -453,18 +599,29 @@ def alias_add(ctx):
     text = ctx.text("text", 80, "Type the other name.")
     if not key(text):
         raise Fail("Use a name with letters in it.")
+    _take_over(ctx, text, food["id"])
     add_alias(ctx.con, text, food_id=food["id"], replace=True)
-    refresh(ctx.con)
+    rebuild(ctx.con)
 
 
 @route("/api/names/food/{id:int}", "DELETE", "admin")
 def food_delete(ctx):
-    """Remove a food. Its ingredients become "not recognized", and keep the text they were written with."""
+    """Remove a food. Ingredients that were it keep the text they were written with.
+
+    Removing one that was learned from a recipe says that it isn't a food, so it isn't learned again. Any other name
+    is, as soon as a recipe has it.
+    """
+    food = ctx.one("SELECT name, needs_review FROM foods WHERE id=?", ctx.path["id"])
     ctx.con.execute("DELETE FROM foods WHERE id=?", (ctx.path["id"],))
-    refresh(ctx.con)
+    if food and food["needs_review"]:
+        ctx.con.execute(
+            "INSERT OR REPLACE INTO aliases(key, scope, food_id, tag_id, label) VALUES(?, 'food', NULL, NULL, ?)",
+            (key(food["name"]), food["name"]),
+        )
+    rebuild(ctx.con)
 
 
-TAG_KINDS = ("ingredient", "course", "cuisine", "diet", "method", "occasion", "other")
+TAG_KINDS = (*FOOD_KINDS, "course", "cuisine", "diet", "method", "occasion", "other")
 
 
 @route("/api/names/tag", "POST", "admin")
@@ -478,7 +635,7 @@ def tag_save(ctx):
         raise Fail("That tag was already removed.", 404)
     if ctx.data.get("merge_into"):
         _merge_tag(ctx, tag, ctx.one("SELECT * FROM tags WHERE name=?", ctx.text("merge_into", 50)))
-        refresh(ctx.con)
+        rebuild(ctx.con)
         return {"ok": True}
 
     name = ctx.text("name", 50, "Give the tag a name.").lower()
@@ -493,7 +650,7 @@ def tag_save(ctx):
             add_alias(ctx.con, tag["name"], tag_id=tag_id, replace=True)
     else:
         tag_id = ctx.con.execute("INSERT INTO tags(name, kind) VALUES(?,?)", (name, kind)).lastrowid
-    refresh(ctx.con)
+    rebuild(ctx.con)
     return {"id": tag_id}
 
 
@@ -516,7 +673,7 @@ def _merge_tag(ctx, tag, into):
 def tag_delete(ctx):
     """Remove a tag from everything."""
     ctx.con.execute("DELETE FROM tags WHERE id=?", (ctx.path["id"],))
-    refresh(ctx.con)
+    rebuild(ctx.con)
 
 
 # --- backups -------------------------------------------------------------------------------------
@@ -603,6 +760,15 @@ def housekeeping():
     # a picture being saved right now has its file before its row in the database.
     leftovers = [f for f in config.IMAGE_DIR.glob("*.webp") if f.name.split(".")[0] not in known]
     leftovers += [*config.DATA_DIR.glob("download-*"), *config.BACKUP_DIR.glob("*.part")]
+    # Files in the import queue that no item needs any more
+    with db.session() as con:
+        waiting = {row["file"] for row in con.execute("SELECT file FROM import_queue WHERE file<>''")}
+        busy = con.execute("SELECT 1 FROM import_queue WHERE kind='recipe' AND file<>''").fetchone()
+    leftovers += [
+        f
+        for f in config.QUEUE_DIR.glob("*")
+        if f.name not in waiting and not (busy and f.name[:8] == "picture-")
+    ]
     for path in leftovers:
         if time.time() - path.stat().st_mtime > DAY:
             path.unlink(missing_ok=True)

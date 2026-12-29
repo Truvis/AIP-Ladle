@@ -33,8 +33,18 @@ def _overlap(one, other):
     return len(one & other) / len(one | other) if one and other else 0
 
 
+def _numbers(title):
+    """The numbers in a title. "Chili 1" and "Chili 2" are two recipes, whatever else they share."""
+    return {word for word in tokens(title) if word.isdigit()}
+
+
 def is_similar(one, other):
-    """Whether two recipes look like the same one. Each is (words of the title, names of the ingredients)."""
+    """Whether two recipes look like the same one.
+
+    Each is (words of the title, names of the ingredients, numbers in the title).
+    """
+    if one[2] and other[2] and one[2] != other[2]:
+        return False
     title, foods = _overlap(one[0], other[0]), _overlap(one[1], other[1])
     if not one[1] or not other[1]:  # one of them has no ingredients, so the title is all there is
         return title == 1
@@ -46,7 +56,7 @@ def is_similar(one, other):
 
 
 def _library(ctx, condition="1"):
-    """Every recipe this person can see as {id: (words of the title, names of the ingredients)}."""
+    """Every recipe this person can see as {id: what is_similar() compares}."""
     foods: dict[int, set[str]] = {}
     where = f"{visible(ctx)} AND {condition}"
     query = f"SELECT i.recipe_id, i.name FROM ingredients i JOIN recipes r ON r.id=i.recipe_id WHERE {where}"
@@ -54,7 +64,11 @@ def _library(ctx, condition="1"):
         foods.setdefault(rid, set()).add(name)
     rows = ctx.con.execute(f"SELECT r.id, r.title FROM recipes r WHERE {where}")
     return {
-        rid: (_title_words(title), foods.get(rid, set()) - {"", "salt", "water", "black pepper"})
+        rid: (
+            _title_words(title),
+            foods.get(rid, set()) - {"", "salt", "water", "black pepper"},
+            _numbers(title),
+        )
         for rid, title in rows
     }
 
@@ -70,7 +84,7 @@ def find(ctx, title, ingredients, source_url="", vocab=None):
         if same:
             return {**same, "why": "link"}
     names = {item["name"] for item in parse_block(ingredients, vocab or Vocab(ctx.con))}
-    new = (_title_words(title), names - {"", "salt", "water", "black pepper"})
+    new = (_title_words(title), names - {"", "salt", "water", "black pepper"}, _numbers(title))
     for rid, other in _library(ctx).items():
         if new[0] & other[0] and is_similar(new, other):
             return {**ctx.one("SELECT id, title FROM recipes WHERE id=?", rid), "why": "similar"}
@@ -94,7 +108,7 @@ def duplicates(ctx):
         links.setdefault(row["source_key"], []).append(row["id"])
     # Only recipes that share a word in their title are compared, or thousands of them would take minutes.
     by_word: dict[str, list[int]] = {}
-    for rid, (words, _) in library.items():
+    for rid, (words, *_) in library.items():
         for word in words:
             by_word.setdefault(word, []).append(rid)
 

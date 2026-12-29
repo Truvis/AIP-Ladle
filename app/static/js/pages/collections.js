@@ -3,11 +3,16 @@ import { api, state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
 import { plural } from '../format.js'
 import { go, reload } from '../router.js'
+import { chooseRecipes } from '../actions.js'
 import { confirmAction, dialog, field, guard, menu, menuItem, segmented, toast } from '../widgets.js'
 import { drawSelectionBar, recipeCard, selectButton } from './browse.js'
 
-/** Asks for a collection's name, description and visibility. Resolves to its id once saved. */
-function editCollection(collection = {}) {
+/**
+ * Asks for a collection's name, description and visibility. Resolves to its id once saved.
+ * @param {object} [collection] The one to change. Without an id a new one is made.
+ * @param {number[]} [recipes] Ids of recipes to put in a new one.
+ */
+function editCollection(collection = {}, recipes = []) {
   let visibility = collection.visibility || 'private'
   const name = h('input', { value: collection.name || '', placeholder: 'Sunday dinners' })
   const description = h('textarea.short', { value: collection.description || '' })
@@ -15,9 +20,13 @@ function editCollection(collection = {}) {
     ['private', 'Only me'],
     ['public', 'Everyone'],
   ]
+  /** Enter in the name saves, like the button. */
+  const onEnter = (save) =>
+    name.addEventListener('keydown', (event) => event.key === 'Enter' && (event.preventDefault(), save()))
   return dialog(
     collection.id ? 'Change collection' : 'New collection',
     () => [
+      recipes.length > 0 && h('p.soft', `The ${plural(recipes.length, 'recipe')} you selected will be in it.`),
       field('Name', name),
       field('Description', description),
       h(
@@ -30,8 +39,9 @@ function editCollection(collection = {}) {
       const save = guard(async () => {
         const values = { name: name.value, description: description.value, visibility }
         if (collection.id) await api(`/api/collections/${collection.id}`, 'PATCH', values)
-        close(collection.id || (await api('/api/collections', 'POST', values)).id)
+        close(collection.id || (await api('/api/collections', 'POST', { ...values, add: recipes })).id)
       })
+      onEnter(save)
       return h('button.btn.main', { type: 'button', onclick: save }, collection.id ? 'Save' : 'Create collection')
     },
   )
@@ -41,8 +51,10 @@ function editCollection(collection = {}) {
 export default async function collectionsPage(root) {
   const { collections } = await api('/api/collections')
   const create = guard(async () => {
-    const id = await editCollection()
-    if (id) go(`/collections/${id}`)
+    const id = await editCollection({}, [...state.selected.keys()])
+    if (!id) return
+    state.selected.clear() // they are in it now
+    go(`/collections/${id}`)
   })
   const card = (collection) => {
     const photo = (index) => {
@@ -95,6 +107,17 @@ export async function collectionPage(root, params, id) {
     total = part.recipes.length ? part.total : 0 // nothing more, even if the count says otherwise
   }
 
+  const addRecipes = guard(async () => {
+    const there = new Set(recipes.map((recipe) => recipe.id))
+    const ids = await chooseRecipes(`Add to ${collection.name}`, 'Add', there)
+    if (!ids?.length) return
+    await api(`/api/collections/${id}`, 'PATCH', { add: ids })
+    toast(`${plural(ids.length, 'recipe')} added`)
+    reload()
+  })
+  const addButton = (style = '') =>
+    collection.mine &&
+    h('button.btn', { type: 'button', class: style, onclick: addRecipes }, icon('plus'), 'Add recipes')
   const removeSelected = guard(async () => {
     await api(`/api/collections/${id}`, 'PATCH', { remove: [...state.selected.keys()] })
     state.selected.clear()
@@ -118,8 +141,8 @@ export async function collectionPage(root, params, id) {
   const empty = h(
     'div.empty',
     icon('book'),
-    h('p', 'No recipes here yet. Select some in the recipe list, then choose Add to a collection.'),
-    h('a.btn', { href: '/' }, 'Choose recipes'),
+    h('p', collection.mine ? 'No recipes here yet.' : 'There are no recipes in this collection that you can see.'),
+    addButton('main'),
   )
   const drawBar = () => drawSelectionBar(reload)
   fill(
@@ -127,7 +150,12 @@ export async function collectionPage(root, params, id) {
     h(
       'div.page-head',
       h('div', h('h1', collection.name), collection.description && h('p.soft', collection.description)),
-      h('div.row', state.user && recipes.length > 0 && selectButton(reload), collection.mine && menu(actions)),
+      h(
+        'div.row',
+        recipes.length > 0 && addButton(),
+        state.user && recipes.length > 0 && selectButton(reload),
+        collection.mine && menu(actions),
+      ),
     ),
     recipes.length
       ? h(

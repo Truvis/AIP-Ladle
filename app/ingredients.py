@@ -7,8 +7,16 @@ A line such as "1 ½ cups (360 ml) all-purpose flour, sifted" is split into
     unit      "cup"    one of the standard names in UNIT_WORDS, or "" for things that are simply counted
     rest      "(360 ml) all-purpose flour, sifted"
     original  the line as it was written, which is always kept
+    alt_qty, alt_unit  the same amount in another measure, if the line gives one: 360 ml here. It is what the
+              shopping list and the nutrition go by when the first amount can't be used ("a wedge (about 2 cups)")
 
-Which food the rest refers to is worked out separately, in vocab.py.
+Which food the rest refers to is worked out separately, in vocab.py. Some lines hold more than one food:
+
+    "1 tbsp sugar + ½ tsp salt"         sugar, and salt with an amount of its own
+    "salt and pepper"                   salt, and pepper
+    "olive oil or avocado oil"          olive oil, and avocado oil as something to use instead
+
+parse_block() puts the other foods of a line in "more", each marked with how it belongs to the line (see PARTS).
 """
 
 import re
@@ -71,6 +79,7 @@ UNIT_WORDS = {
     "dash": "dash dashes",
     "splash": "splash splashes",
     "drop": "drop drops",
+    "spritz": "spritz spritzes",
     "knob": "knob knobs",
     "scoop": "scoop scoops",
     "strip": "strip strips",
@@ -80,7 +89,7 @@ UNIT_WORDS = {
 UNITS = {word: unit for unit, words in UNIT_WORDS.items() for word in words.split()}
 
 # "Pinch of salt" means one pinch, even without a number.
-IMPLIED_ONE = ("pinch", "dash", "handful", "splash", "knob", "bunch", "drop")
+IMPLIED_ONE = ("pinch", "dash", "handful", "splash", "knob", "bunch", "drop", "spritz")
 WORD_NUMBERS = {
     "a": 1,
     "an": 1,
@@ -101,6 +110,14 @@ WORD_NUMBERS = {
     "couple": 2,
 }
 MOST = 1_000_000  # a larger amount is a mistake, and very large ones can't be stored
+
+# How another food in the same line belongs to it.
+PARTS = {
+    "": "the line's main food",
+    "+": "comes on top, with an amount of its own",
+    "&": "comes on top, named in the same breath",
+    "or": "can be used instead of the main food. It isn't bought or counted as well.",
+}
 
 # --- patterns ------------------------------------------------------------------------------------
 
@@ -128,6 +145,27 @@ IN_WORDS = re.compile(
 )
 FLUID_OUNCE = re.compile(r"\s*(fl\.?\s*oz\.?|fluid\s+ounces?)\b\.?\s*(.*)$", re.I)
 FIRST_WORD = re.compile(r"\s*([A-Za-z#]+\.?)(?=[\s,/)(]|$)\s*(.*)$")
+# Where a second amount begins: "+ 1/2 teaspoon salt", "and 2 tbsp butter"
+ANOTHER_AMOUNT = re.compile(rf"\s*(?:\+|&|,|\bplus\b|\band\b)\s*(?=(?:{NUMBER})\s*\w)", re.I)
+# "about 2 cups", "14.5 oz", "2-3 tablespoons each", inside brackets
+MEASURE = re.compile(
+    rf"(?:about|approximately|approx\.?|around|roughly|generous|scant|~|or)?\s*({NUMBER})(?:\s*(?:-|–|to)\s*({NUMBER}))?"
+    r"\s*-?\s*(fl\.?\s*oz|fluid ounces?|[A-Za-z]+)\b\.?(.*)$",
+    re.I,
+)
+# "juice of 2 limes", "zest and juice of 1 lemon": what to buy is the fruit
+JUICE_OF = re.compile(
+    rf"^\s*(?:the\s+)?(?:finely\s+|freshly\s+)?(?:grated\s+|squeezed\s+)?(?:juice|zest)(?:\s*(?:and|&|\+)\s*(?:zest|juice))?"
+    rf"\s+(?:of|from)\s+(?:about\s+)?({NUMBER}|half|one|two|three|four|an?)\b(?:\s*(?:-|to)\s*{NUMBER})?"
+    rf"(?:\s+(?:of\s+)?an?\b)?\s+(.*)$",
+    re.I,
+)
+# "For serving: lime wedges, cilantro"
+PURPOSE = re.compile(
+    r"^\s*(?:optional\s+)?(?:for\s+(?:the\s+)?)?(?:toppings?|garnish(?:es)?|serving|to serve|serve with|optional)\s*:\s*",
+    re.I,
+)
+EACH = re.compile(r"^\s*each\b(?:\s+(?:of\s+)?)?:?\s*|,?\s+\beach\b\s*$", re.I)
 
 
 # --- reading a line ------------------------------------------------------------------------------
@@ -244,10 +282,58 @@ def parse(line):
         qty, qty_max, unit, rest = _after_number(first, last, text[m.end() :], m.group(1))
     elif not m:
         qty, unit, rest = _amount_in_words(text)
+    rest = re.sub(rf"^\s*/\s*({NUMBER}\s*[A-Za-z]+)\b", r"(\1)", rest)  # "2 cups/250 g flour"
     rest = re.sub(r"^\s*of\s+", "", rest).strip()
     if qty_max is not None and qty_max <= qty:  # "4-3 eggs" isn't a range
         qty_max = None
-    return {"original": original, "qty": qty, "qty_max": qty_max, "unit": unit, "rest": rest or original}
+    alt_qty, alt_unit = _other_measure(rest, qty, unit)
+    fruit = JUICE_OF.match(rest) if qty is None else None
+    if fruit:
+        word = fruit.group(1).lower()
+        alt_qty, alt_unit = float(WORD_NUMBERS.get(word) or to_number(word) or 1), ""
+    return {
+        "original": original,
+        "qty": qty,
+        "qty_max": qty_max,
+        "unit": unit,
+        "rest": rest or original,
+        "alt_qty": alt_qty,
+        "alt_unit": alt_unit,
+        "about": fruit.group(2) if fruit else "",
+    }
+
+
+def _other_measure(rest, qty, unit):
+    """The amount in brackets, as (amount, unit): "(about 2 cups)" gives (2, "cup"). (None, "") if there is none.
+
+    One right behind the number is the size of each: "2 (6-ounce) fillets" is 12 ounces. One further on is the size
+    of everything together, unless it says "each": "3 chicken breasts (about 1 1/2 lb)".
+    """
+    for found in re.finditer(r"\(([^()]*)\)", rest):
+        for piece in re.split(r"[/;,]", found.group(1).replace("1/", "1\u2044")):
+            m = MEASURE.match(piece.replace("\u2044", "/").strip())
+            other = _take_unit(m.group(3))[0] if m else ""
+            if other not in VOL and other not in WEIGHT or other == unit:
+                continue
+            amount = to_number(m.group(1))
+            if amount is None:
+                continue
+            counted = unit not in VOL and unit not in WEIGHT  # not for "1 1/2 cups (180 g) flour"
+            each = (found.start() == 0 and counted) or re.search(r"\beach\b", m.group(4) or "")
+            return round(amount * (qty if each and qty else 1), 4), other
+    return None, ""
+
+
+def _outside_brackets(text, pattern):
+    """Split a text at the matches of a pattern, but not inside brackets."""
+    pieces, start = [], 0
+    for m in pattern.finditer(text):
+        before = text[: m.start()]
+        if before.count("(") > before.count(")") or m.start() < start:
+            continue
+        pieces.append(text[start : m.start()])
+        start = m.end()
+    return [*pieces, text[start:]]
 
 
 def is_heading(line):
@@ -266,8 +352,9 @@ def parse_block(lines, vocab):
     lines: text, or {"section": ..., "text": ...} from an import. Heading lines start a new group.
     vocab: the Vocab that says which standard food each line is.
 
-    Returns one dict per ingredient: everything from parse(), plus section, name, and food_id, food and tag,
-    which are None when the food isn't in the dictionary.
+    Returns one dict per line: everything from parse(), plus section, name, part (""), food_id, food and tag, and
+    "more" with a dict of the same kind for each further food in the line. food_id and food are None when the food
+    isn't in the dictionary; tag is then the name it will get there, or None if it doesn't look like a food.
     """
     out, section = [], ""
     for line in lines:
@@ -281,18 +368,110 @@ def parse_block(lines, vocab):
         if heading is not None:
             section = heading
             continue
-        item = parse(line)
-        if not item["original"]:  # just a dash or bullet
-            continue
-        food = vocab.food_for(item["rest"], item["unit"])
-        item.update(
-            section=section,
-            food_id=food["id"] if food else None,
-            food=food["name"] if food else None,
-            tag=food["tag"] if food else None,
-            name=food["name"] if food else vocab.clean_name(item["rest"]),
+        item = read_line(line, vocab)
+        if item["original"]:  # otherwise it was just a dash or bullet
+            out.append({**item, "section": section})
+    return out
+
+
+def every_food(items):
+    """The lines from parse_block() and, behind each, the further foods in it."""
+    for item in items:
+        yield item
+        yield from item["more"]
+
+
+def read_line(line, vocab):
+    """One line with its food or foods. See parse_block()."""
+    text = normalise_fractions(str(line))
+    first, *others = _outside_brackets(text, ANOTHER_AMOUNT)
+    if others:  # "1 tbsp sugar + 1/2 tsp salt", but not "1 cup plus 2 tbsp sugar"
+        items = [_with_food(parse(piece), vocab, "+") for piece in (first, *others)]
+        names = [item["food_id"] for item in items]
+        if all(names) and len(set(names)) == len(names):
+            items[0].update(original=parse(line)["original"], part="", more=items[1:])
+            items[0]["more"] += _instead(items[0], vocab)
+            return items[0]
+
+    item = parse(line)
+    several = _several(item, vocab)
+    if several:
+        main, *more = several
+        for other in more:
+            other["part"] = "&"
+        main["more"] = more
+        return main
+    item = _with_food(item, vocab, "")
+    item["more"] = _instead(item, vocab)
+    return item
+
+
+def _with_food(item, vocab, part):
+    """Add which food a parsed line is."""
+    food = vocab.food_for(item["about"] or item["rest"], item["unit"])
+    name = food["name"] if food else vocab.clean_name(item["about"] or item["rest"])
+    return {
+        **item,
+        "part": part,
+        "name": name,
+        "food_id": food["id"] if food else None,
+        "food": food["name"] if food else None,
+        "tag": food["tag"] if food else vocab.new_tag(name),
+        "more": [],
+    }
+
+
+def _several(item, vocab):
+    """The foods in "salt and pepper", "1 tsp each cumin, paprika and salt" or "Toppings: salsa, cilantro".
+
+    Every piece has to be a food and nothing else, so "chicken, cooked and shredded" stays one thing. Returns a list
+    of items like _with_food() makes, or None when the line has one food.
+    """
+    text = PURPOSE.sub("", item["rest"])
+    for_each = EACH.search(text) if item["qty"] is not None else None
+    if for_each:
+        text = EACH.sub("", text, count=1)
+    text = re.sub(r"\([^)]*\)", " ", text)
+    text = re.sub(r"[,\s]+(?:to taste|as needed|for \w+(?: \w+)?|optional)\s*$", "", text, flags=re.I)
+    joined = r"\s*,\s*(?:and\s+|&\s*)?|\s+(?:and|&|\+)\s+"
+    foods = vocab.exactly(text)
+    if foods is None:
+        pieces = [piece for piece in re.split(joined, text) if piece.strip()]
+        if len(pieces) < 2 or (item["qty"] is not None and not for_each and "," in text):
+            return None
+        found = [vocab.exactly(piece) for piece in pieces]
+        if any(one is None for one in found):
+            return None
+        foods = [food for one in found for food in one]
+    if len(foods) < 2 or len({food["id"] for food in foods}) < len(foods):
+        return None
+    out = []
+    for place, food in enumerate(foods):
+        amount = {} if place == 0 or for_each else {"qty": None, "qty_max": None, "unit": ""}
+        out.append(
+            {
+                **item,
+                **amount,
+                "part": "",
+                "name": food["name"],
+                "food_id": food["id"],
+                "food": food["name"],
+                "tag": food["tag"],
+                "more": [],
+            }
         )
-        out.append(item)
+    return out
+
+
+def _instead(item, vocab):
+    """The foods a line offers to use instead: "olive oil or avocado oil", "butter (or margarine)"."""
+    out = []
+    for m in re.finditer(r"\bor\b\s+([^,(;)]+)", item["rest"], re.I):
+        food = vocab.at_the_end(re.sub(rf"^\s*{NUMBER}\s*", "", m.group(1)))
+        if food and food["tag"] and food["id"] not in {item["food_id"], *(other["food_id"] for other in out)}:
+            values = {"name": food["name"], "food_id": food["id"], "food": food["name"], "tag": food["tag"]}
+            nothing = {"qty": None, "qty_max": None, "unit": "", "alt_qty": None, "alt_unit": ""}
+            out.append({**item, **nothing, **values, "rest": m.group(1).strip(), "part": "or", "more": []})
     return out
 
 

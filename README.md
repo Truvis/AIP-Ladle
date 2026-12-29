@@ -1,10 +1,10 @@
 # Ladle
 
-A recipe site you host yourself. It runs in one Docker container and keeps everything in one data folder. The interface, fonts, dictionary and photo reader are all inside the image.
+A recipe site you host yourself. It keeps everything in one data folder. The interface, fonts, dictionary, nutrition values and photo reader are all inside the image. A second, optional container holds a real browser, for recipe sites that refuse a plain request.
 
 ## Start it
 
-You need Docker with Compose. The first build downloads the base image and packages; after that nothing is downloaded.
+You need Docker with Compose. The first build downloads the base image and packages, including Chromium; after that nothing is downloaded.
 
 ```sh
 docker compose up -d --build
@@ -20,6 +20,8 @@ To change a setting, copy `.env.example` to `.env`, edit it, and run the command
 | `TZ` | America/New_York | Decides when the nightly backup runs and what "today" is on the server |
 | `KEEP_BACKUPS` | 7 | How many nightly backups to keep. 0 turns them off |
 | `MAX_UPLOAD_MB` | 20 | The largest photo or file |
+| `MAX_IMPORT_MB` | 2000 | The largest export of another recipe app |
+| `BROWSER_URL` | http://browser:3000 | Where the browser container is. `off` does without it |
 | `TRUST_PROXY` | false | Set to true behind a reverse proxy, see HTTPS below |
 | `ALLOW_PRIVATE_URLS` | false | Lets the importer open links on your own network |
 | `SITE_NAME` | | Sets the name here instead of in the app |
@@ -30,7 +32,7 @@ Anything set here can't be changed in the app.
 
 ## What connects to the internet
 
-- **Recipe links you paste.** The server opens that page and copies its picture.
+- **Recipe links you paste.** The server, or its browser container, opens that page and copies its picture. The browser also loads what the page itself asks for, like any browser.
 - **AI, if an admin turns it on.** With local Ollama it stays on your network. With OpenAI, Claude or another service, the recipe's text or photo is sent there.
 
 There is nothing else: no analytics, update checks or outside fonts. The browser is also told to refuse anything from another address.
@@ -39,17 +41,52 @@ There is nothing else: no analytics, update checks or outside fonts. The browser
 
 | Way | Use it for |
 |---|---|
-| Link | Most sites. Paste one to check it first, or up to 1,000 to add them all in the background. The other photos on the page are offered too, so you can pick the ones you want. |
-| Bookmark button (Settings) | Sites that block servers or need you to sign in. It sends the page you are looking at. |
+| Links | Paste one to check it first, or up to 5,000 to add them all in the background. Complete recipes are saved by themselves; the ones that need a look are listed. |
+| Extension or bookmark button | Sites that ask for a person, or need you to sign in. See below. |
 | Text | Emails, documents, or a page's source code. |
-| Photo | Cookbook pages and printed cards, read on your server. Handwriting needs AI. |
-| File | A saved web page, or recipes in schema.org JSON. |
+| Photos | Cookbook pages and printed cards, read on your server. Handwriting needs AI. JPEG, PNG or WebP; not HEIC. |
+| Files | Saved web pages, and exports of Paprika, Mealie, Tandoor, Nextcloud Cookbook, Mela, Recipe Keeper and Plan to Eat, or a CSV. Several at once, also in a zip. |
+
+Everything that is added in the background goes on after a restart, and nothing is left out silently: each link and file ends up as added, already here, please check, or not added with the reason.
+
+### Sites that refuse
+
+A link is tried in three ways:
+
+1. A request that looks like the one Chrome or Safari sends.
+2. The browser container. It is a real Chromium that runs the page's scripts and waits for "checking your browser" to finish. It takes about 1 GB of disk and a few hundred MB of memory. To do without it, put `BROWSER_URL=off` in `.env` and start with `docker compose up -d --build ladle`.
+3. **Your own browser.** Some sites insist on a person. Those links wait in the list, and the Ladle extension for Chrome, Edge or Brave opens them in your browser, where you are a normal visitor, and sends the pages to Ladle. If a site shows a puzzle, the extension brings that tab forward for you. Download it under **Add recipe** or **Settings**; the steps are shown there. The bookmark button does the same for one page, in any browser.
+
+Ladle doesn't solve puzzles for you or get past paywalls.
+
+Chromium runs without its own sandbox here, because Docker doesn't allow that one by default. The container around it has no access to your data, no extra rights, a read-only disk, and refuses addresses on your own network.
+
+### How a page is read
 
 A link is read in this order, and each step fills gaps left by the one before: published recipe data, older page markup, site-specific readers (`recipe-scrapers`), known recipe-card layouts, headings and lists, then AI if it is on.
 
 The source link, site, author and dates are kept with the recipe, together with what the site says about it: its rating, category, cuisine, labels, equipment and video. They are shown at the bottom of the page, below the ingredients and method.
 
 Before saving, Ladle looks whether the recipe is already here, by its link and by its name and ingredients. **Settings, Look for duplicates** checks the whole library.
+
+## Tags, unclear steps and nutrition
+
+- **Every ingredient gets a tag**, and so does the way of cooking (baked, grilled, simmered and so on), which is read from the steps. An ingredient the dictionary doesn't know is learned and tagged too, and listed under **Settings, Standard names, To check**. Staples such as salt and oil are tagged and can be searched for, but aren't shown among the main tags.
+- **Steps such as "mix the sauce ingredients"** show below them which ingredients are probably meant, and the part of the notes they point to. Press "Is this right?" to correct and keep it.
+- **Nutrition** comes from the site when it has any. Otherwise it is estimated from the ingredients with general values for each food, and marked as an estimate. It is a guide, not something to rely on for a medical diet. Recipes can be filtered and sorted by protein, fiber, calories and the rest.
+
+## Tools
+
+Under **Settings, Tools**, for admins:
+
+| Tool | What it does |
+|---|---|
+| Read everything again | Applies newer tags, names, nutrition and hints to everything you have. This also happens by itself after an update that needs it |
+| Fill gaps from the web | Gets what is missing, such as a photo or nutrition, from each recipe's own page |
+| Let AI go over everything | Goes through all recipes, fills gaps and writes unclear steps out in full. Changes with a warning, such as a new number, always wait for your approval |
+| Check for damage | Looks for damage in the database and for missing pictures |
+
+The version from before every change is kept, up to 20 for each recipe, under **Earlier versions** on its page.
 
 ## Standard names
 
@@ -65,7 +102,7 @@ Before saving, Ladle looks whether the recipe is already here, by its link and b
 | Add recipes, rate, plan, shop | no | yes | yes |
 | Change a recipe | no | their own | any they can see |
 
-People in the same household share the calendar, shopping lists and pantry. Anyone who can open the server's data folder can read everything in it, private recipes included.
+The AI and web tools leave other people's "Only me" recipes alone. People in the same household share the calendar, shopping lists and pantry. Anyone who can open the server's data folder can read everything in it, private recipes included.
 
 ## AI (optional)
 
@@ -110,7 +147,7 @@ Download a backup from Settings first. Then replace the files and run `docker co
 ```sh
 pip install -r requirements.txt -r requirements-dev.txt
 python tests/demo.py            # sample recipes at http://localhost:9000, sign in as demo / demo-pass
-python -m pytest                # the browser tests need Chrome
+python -m pytest                # the browser tests need Chrome, run from the project's folder
 node tests/units.test.mjs
 LADLE_UNTESTED=1 python -m pytest   # also lists every line no test ran
 ```

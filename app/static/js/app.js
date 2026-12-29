@@ -12,6 +12,7 @@ import duplicatesPage from './pages/duplicates.js'
 import { editRecipePage, newRecipePage } from './pages/edit.js'
 import importPage from './pages/import.js'
 import recipePage from './pages/recipe.js'
+import toolsPage from './pages/tools.js'
 import yourSettingsPage, { namesPage, peoplePage, siteSettingsPage } from './pages/settings.js'
 import listsPage, { listPage, pantryPage } from './pages/shopping.js'
 import { setUpPage, signInPage } from './pages/signin.js'
@@ -48,6 +49,7 @@ const ROUTES = [
   { pattern: /^\/settings\/site$/, page: siteSettingsPage, need: 'admin' },
   { pattern: /^\/settings\/people$/, page: peoplePage, need: 'admin' },
   { pattern: /^\/settings\/names$/, page: namesPage, need: 'admin' },
+  { pattern: /^\/settings\/tools$/, page: toolsPage, need: 'admin' },
   { pattern: /^\/login$/, page: signInPage, open: true },
 ]
 

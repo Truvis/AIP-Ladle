@@ -1,21 +1,23 @@
 /**
- * Bringing recipes in: from a link, several links, pasted text, a photo, a file, or a page sent by the
- * bookmark button. A single recipe is always shown for checking before it is saved.
+ * Bringing recipes in: from links, files of all kinds, pasted text, or a page sent by the bookmark button.
+ *
+ * One link or one photo is shown for checking before it is saved. Anything more is saved by the server in the background,
+ * and this page shows what became of each (see app/batch.py).
  */
 import { api, state } from '../api.js'
+import { VISIBILITIES } from '../actions.js'
 import { fill, h, icon } from '../dom.js'
-import { plural } from '../format.js'
-import { field, guard, segmented, toast } from '../widgets.js'
+import { plural, showDay, dayOf } from '../format.js'
+import { checkbox, confirmAction, field, guard, segmented, select, toast } from '../widgets.js'
 import { recipeForm } from './edit.js'
 
 const SOURCES = [
-  ['link', 'Link'],
+  ['link', 'Links'],
+  ['file', 'Photos and files'],
   ['text', 'Text'],
-  ['photo', 'Photo'],
-  ['file', 'File'],
 ]
 
-/* --------------------------------------------------------- bookmark button */
+/* ------------------------------------------------- the person's own browser */
 
 /**
  * The code behind the bookmark. It runs on the recipe site, in the person's own browser:
@@ -45,7 +47,7 @@ export function bookmarkHelp() {
     'div.stack',
     h(
       'p',
-      'Some sites only open for a real browser, or need you to sign in. This button sends the page you are looking at to this site. Drag it to your bookmarks bar.',
+      'This button sends the page you are looking at to this site, on any browser. Drag it to your bookmarks bar.',
     ),
     h('div', h('a.btn.bookmark', { href: code, onclick: explain }, icon('ladle'), `Save to ${state.site.site_name}`)),
     h(
@@ -65,27 +67,94 @@ export function bookmarkHelp() {
   )
 }
 
+/** The browser extension: what it does, how to add it, and the browsers that have it. For this page and Settings. */
+export function extensionHelp() {
+  const list = h('div')
+  const draw = guard(async () => {
+    const { companions } = await api('/api/companion')
+    const row = (one) =>
+      h(
+        'div.line',
+        h(
+          'span.grow',
+          `Made on ${showDay(dayOf(one.created_at))}`,
+          h('span.help', one.last_used ? `Last used ${showDay(dayOf(one.last_used))}` : 'Not used yet'),
+        ),
+        h(
+          'button.link',
+          { type: 'button', onclick: guard(async () => (await api(`/api/companion/${one.id}`, 'DELETE'), draw())) },
+          'Switch off',
+        ),
+      )
+    fill(list, companions.map(row))
+  })
+  const make = guard(async () => {
+    const answer = await fetch('/api/companion', {
+      method: 'POST',
+      headers: { 'X-Ladle': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ address: location.origin }),
+    })
+    if (!answer.ok) throw new Error((await answer.json()).error)
+    const link = h('a', { href: URL.createObjectURL(await answer.blob()), download: 'ladle-extension.zip' })
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+    draw()
+  })
+  draw()
+  return h(
+    'div.stack',
+    h(
+      'p',
+      'Some sites only open for a person. The extension opens them in your own browser, where you are signed in and known. It has a button that saves the recipe you are looking at, and it can work through all the links this site couldn’t open, in background tabs, and save them.',
+    ),
+    h('div', h('button.btn', { type: 'button', onclick: make }, icon('download'), 'Download the extension')),
+    h(
+      'details',
+      h('summary', 'How to add it to Chrome, Edge, Brave or another Chromium browser'),
+      h(
+        'ol.numbered',
+        h('li', 'Unpack the zip to a folder that can stay where it is.'),
+        h('li', 'Open chrome://extensions and switch on “Developer mode”.'),
+        h('li', 'Press “Load unpacked” and choose the folder “ladle-extension”.'),
+        h('li', 'Pin it, so its button is always in view. It shows how many links are waiting.'),
+      ),
+      h('p.help', 'It holds a key to your account, so don’t pass the file on. Each download gets a key of its own.'),
+    ),
+    list,
+  )
+}
+
 /* ------------------------------------------------------------ many at once */
 
-/** What each state of a link is called, and in which order the groups are shown. Added ones go last. */
-const STATES = [
-  ['similar', 'Looks like one you have'],
-  ['incomplete', 'Not a whole recipe'],
-  ['failed', "Couldn't be read"],
-  ['reading', 'Reading now'],
-  ['waiting', 'Waiting'],
-  ['duplicate', 'Already here'],
-  ['added', 'Added'],
+/** The groups in which the items are shown: name, title, and which items belong to it. Added ones go last. */
+const GROUPS = [
+  [
+    'yours',
+    'Need your own browser',
+    (item) => item.state === 'failed' && ['blocked', 'no_browser'].includes(item.code),
+  ],
+  ['similar', 'Look like one you have', (item) => item.state === 'similar'],
+  ['incomplete', 'Not a whole recipe', (item) => item.state === 'incomplete'],
+  ['failed', 'Couldn’t be read', (item) => item.state === 'failed'],
+  ['check', 'Added, please check', (item) => item.state === 'added' && item.note],
+  ['reading', 'Reading now', (item) => item.state === 'reading'],
+  ['waiting', 'Waiting', (item) => item.state === 'waiting'],
+  ['opened', 'Opened', (item) => item.state === 'opened'],
+  ['duplicate', 'Already here', (item) => item.state === 'duplicate'],
+  ['added', 'Added', (item) => item.state === 'added'],
 ]
+const NEED_A_LOOK = ['yours', 'similar', 'incomplete', 'failed', 'check']
 const LOOK_AGAIN = 1500 // milliseconds between looking how far it is
+const MOST_ROWS = 200 // of one group. More would be slow to draw.
 
 /**
- * Shows the links that are being added in the background, and keeps the list up to date until all are done.
+ * Shows what is being added in the background, and keeps the list up to date until all is done.
  * @param {HTMLElement} place Where to draw it.
  * @param {object} params The page's params, to stop when the person leaves.
- * @param {Function} addMore Called when the person wants to add other links.
+ * @param {Function} addMore Called when the person wants to add others.
+ * @param {(item: object) => void} lookAt Called to open one item for checking.
  */
-async function followBatch(place, params, addMore) {
+async function followBatch(place, params, addMore, lookAt) {
   const view = h('section.stack.batch')
   const act = (path, method, body) =>
     guard(async () => {
@@ -93,10 +162,19 @@ async function followBatch(place, params, addMore) {
       busy = draw(await load())
     })
   const load = () => api('/api/import/batch')
-  const open = new Set() // groups the person opened, so redrawing doesn't close them
+  const open = new Map() // group -> whether the person opened or closed it, so redrawing doesn't change that
 
-  /** One link, with what can be done about it. */
-  const row = (item) => {
+  /** Empties the list. Asks first when there are things in it that haven't become recipes. */
+  const clearList = (open) =>
+    guard(async () => {
+      const text = `${plural(open, 'item')} on it ${open === 1 ? 'isn’t' : 'aren’t'} in your recipes. What was added stays.`
+      if (open && !(await confirmAction('Clear the list?', text, 'Clear'))) return
+      await api('/api/import/batch', 'DELETE')
+      addMore()
+    })
+
+  /** One item, with what can be done about it. */
+  const row = (group) => (item) => {
     const again = (label, anyway) =>
       h(
         'button.link',
@@ -112,58 +190,84 @@ async function followBatch(place, params, addMore) {
         item.state === 'similar' &&
           h('span.help', 'You have ', h('a', { href: `/recipe/${item.recipe_id}` }, item.note), '.'),
         item.state !== 'similar' && item.note && h('span.help', item.note),
-        item.title && item.state !== 'added' && h('span.help', item.url),
+        item.title && item.title !== item.url && item.state !== 'added' && h('span.help', item.url),
       ),
-      item.state === 'similar' && again('Add anyway', true),
-      item.state === 'incomplete' && h('a', { href: `/import?url=${encodeURIComponent(item.url)}` }, 'Look at it'),
+      group === 'yours' && h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open'),
+      ['similar', 'incomplete'].includes(item.state) && again('Save anyway', true),
+      item.state === 'incomplete' && h('button.link', { type: 'button', onclick: () => lookAt(item) }, 'Look at it'),
       item.state === 'failed' && again('Try again', false),
     )
   }
 
   /** Draws the list, and tells whether there is more to come. */
   function draw({ items, counts, busy }) {
+    const left = [...items]
+    const groups = GROUPS.map(([name, label, belongs]) => {
+      const rows = left.filter(belongs)
+      for (const item of rows) left.splice(left.indexOf(item), 1)
+      return { name, label, rows }
+    })
     const done = items.length - (counts.waiting || 0) - (counts.reading || 0)
-    const failed = items.filter((item) => item.state === 'failed').map((item) => item.id)
-    const group = ([state, label]) => {
-      const rows = items.filter((item) => item.state === state)
-      const needsLook = ['similar', 'incomplete', 'failed'].includes(state)
+    const recipes = items.length - (counts.opened || 0)
+    const idsOf = (...names) =>
+      groups.filter((group) => names.includes(group.name)).flatMap((group) => group.rows.map((item) => item.id))
+    const drawGroup = ({ name, label, rows }) => {
+      if (!rows.length) return null
       const box = h(
         'details',
-        { open: needsLook || open.has(state), ontoggle: () => (box.open ? open.add(state) : open.delete(state)) },
+        {
+          open: open.get(name) ?? NEED_A_LOOK.includes(name),
+          ontoggle: () => open.set(name, box.open),
+        },
         h('summary', `${label} (${rows.length})`),
-        h('div', rows.map(row)),
+        name === 'yours' &&
+          h(
+            'div.stack.your-browser',
+            h(
+              'p',
+              'These sites turn away servers, but open for you. The browser extension can do all of them in one go.',
+            ),
+            h('details', h('summary', 'Get the extension'), extensionHelp()),
+          ),
+        h('div', rows.slice(0, MOST_ROWS).map(row(name))),
+        rows.length > MOST_ROWS && h('p.help', `And ${rows.length - MOST_ROWS} more.`),
       )
-      return rows.length > 0 && box
+      return box
     }
     const bar = h('div.progress', h('i'))
     bar.firstChild.style.width = `${(100 * done) / (items.length || 1)}%`
+    const failed = idsOf('failed', 'yours')
+    const doubtful = idsOf('similar', 'incomplete')
+    // Someone reading the extension's instructions keeps them open while the list goes on.
+    if (busy && view.querySelector('.your-browser details[open]')) return busy
     fill(
       view,
       h(
         'div',
         { role: 'status' },
-        h(
-          'h2',
-          busy
-            ? `${done} of ${plural(items.length, 'link')} done`
-            : `Finished: ${counts.added || 0} of ${items.length} added`,
-        ),
+        h('h2', busy ? `${done} of ${items.length} done` : `Finished: ${counts.added || 0} of ${recipes} added`),
       ),
       bar,
       busy && h('p.soft', 'This goes on by itself. You can leave this page and come back.'),
-      STATES.map(group),
+      groups.map(drawGroup),
       h(
         'div.row',
+        !busy && h('button.btn.main', { type: 'button', onclick: addMore }, 'Add more'),
         failed.length > 1 &&
           h(
             'button.btn',
             { type: 'button', onclick: act('/api/import/batch/retry', 'POST', { ids: failed }) },
             'Try all failed ones again',
           ),
-        !busy && h('button.btn.main', { type: 'button', onclick: addMore }, 'Add more'),
+        doubtful.length > 1 &&
+          h(
+            'button.btn',
+            { type: 'button', onclick: act('/api/import/batch/retry', 'POST', { ids: doubtful, anyway: true }) },
+            `Save all ${doubtful.length} doubtful ones anyway`,
+          ),
         h(
           'button.btn',
-          { type: 'button', onclick: guard(async () => (await api('/api/import/batch', 'DELETE'), addMore())) },
+          { type: 'button', onclick: clearList(doubtful.length + failed.length) },
           busy ? 'Stop' : 'Clear this list',
         ),
       ),
@@ -173,10 +277,36 @@ async function followBatch(place, params, addMore) {
 
   let busy = draw(await load())
   fill(place, view)
+  let rounds = 0
   const timer = setInterval(async () => {
     if (!params.isOpen() || !place.contains(view)) return clearInterval(timer) // something else is shown now
-    if (busy) busy = await load().then(draw, () => true) // no connection for a moment: look again later
+    // When nothing is going on here, the extension may still be adding things.
+    if (busy || ++rounds % 6 === 0) busy = await load().then(draw, () => true) // no connection: look again later
   }, LOOK_AGAIN)
+}
+
+/** Sends one file as it is, and tells how far it is. Resolves to the server's answer. */
+function sendFile(file, options, onprogress) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest() // fetch() can't tell how much has been sent
+    request.open('POST', `/api/import/upload?${new URLSearchParams({ name: file.name, ...options })}`)
+    request.setRequestHeader('X-Ladle', '1')
+    request.upload.onprogress = (event) => onprogress(event.loaded)
+    request.onerror = () => reject(new Error(`${file.name} couldn’t be sent. Check the connection.`))
+    request.onload = () => {
+      let answer = {}
+      try {
+        answer = JSON.parse(request.responseText)
+      } catch {
+        /* a proxy in front of the site answers in its own way */
+      }
+      if (request.status < 300) resolve(answer)
+      else if (request.status === 413)
+        reject(new Error(answer.error || `${file.name} is larger than the server takes.`))
+      else reject(new Error(answer.error || `${file.name} couldn’t be sent (${request.status}).`))
+    }
+    request.send(file)
+  })
 }
 
 /* -------------------------------------------------------------------- page */
@@ -190,17 +320,22 @@ export default async function importPage(root, params) {
   let source = 'link'
   let last = {} // what was read most recently, so AI can be asked to read the same thing
   let request = 0
-  const title = h('h1', 'Add a recipe')
+  const title = h('h1', 'Add recipes')
   const inputBox = h('div')
   const result = h('div')
+  /** What goes for everything that is added at once. */
+  const options = { visibility: '', collection_id: '' }
+  const { collections } = await api('/api/collections')
+  const mine = collections.filter((collection) => collection.mine)
 
   /** Sends something to be read. A photo travels as a file, everything else as JSON. */
   function send(what) {
-    if (!what.photo) return api('/api/import', 'POST', what)
+    if (what.item) return api(`/api/import/batch/${what.item}`, 'POST')
+    if (!what.photo && !what.page) return api('/api/import', 'POST', what)
     const form = new FormData()
-    form.append('file', what.photo)
+    form.append('file', what.photo || what.page)
     if (what.force_ai) form.append('force_ai', '1')
-    return api('/api/import/photo', 'POST', form)
+    return api(what.photo ? '/api/import/photo' : '/api/import/file', 'POST', form)
   }
 
   async function read(what) {
@@ -209,31 +344,46 @@ export default async function importPage(root, params) {
     const wait = what.force_ai
       ? 'The AI is reading it. This can take a minute on a small computer.'
       : 'Reading the recipe…'
-    fill(result, h('div.busy', { role: 'status' }, h('i.spinner'), wait))
+    const busy = h('div.busy', { role: 'status' }, h('i.spinner'), h('span', wait))
+    fill(result, busy)
+    // A plain request takes a second or two. When it takes longer, the browser next door is opening the page.
+    const slow = setTimeout(() => {
+      if (what.url && !what.html)
+        busy.lastChild.textContent = 'Opening the page in a real browser. This can take half a minute…'
+    }, 5000)
     try {
       const recipe = await send(what)
       if (mine === request && params.isOpen()) showRecipe(recipe)
     } catch (error) {
       if (mine === request && params.isOpen()) showProblem(error)
+    } finally {
+      clearTimeout(slow)
     }
   }
-  /** Offers AI for what was just read. Not for a file, because that isn't kept to be read again. */
+  /** Offers AI for what was just read. Not for something from the list, because that is read on the server. */
   const aiButton = (label) =>
     state.site.ai &&
-    (last.url || last.text || last.html || last.photo) &&
+    (last.url || last.text || last.html || last.photo || last.page) &&
     h('button.btn', { type: 'button', onclick: () => read({ ...last, force_ai: true }) }, icon('spark'), label)
 
   /** The recipe that was found, in the form, ready to be corrected and saved. */
   function showRecipe(recipe) {
     title.textContent = 'Check the recipe'
     fill(inputBox)
+    const { item } = last
     const startAgain = () => {
       last = {} // so the next recipe doesn't get this one's link
-      title.textContent = 'Add a recipe'
-      choose(source)
+      if (item) return showBatch()
+      title.textContent = 'Add recipes'
+      return choose(source)
     }
     const ignored = recipe.ignored_keywords
-    const form = recipeForm({ ...recipe, unsaved: true }, { onsave: (data) => api('/api/recipes', 'POST', data) })
+    const onsave = async (data) => {
+      const answer = await api('/api/recipes', 'POST', data)
+      if (item) await api('/api/import/batch', 'DELETE', { ids: [item] }) // it has been dealt with
+      return answer
+    }
+    const form = recipeForm({ ...recipe, unsaved: true }, { onsave })
     fill(
       result,
       h(
@@ -254,7 +404,7 @@ export default async function importPage(root, params) {
           h(
             'div.row',
             !recipe.methods.includes('ai') && aiButton('Clean up with AI'),
-            h('button.btn.quiet', { type: 'button', onclick: startAgain }, 'Start again'),
+            h('button.btn.quiet', { type: 'button', onclick: startAgain }, item ? 'Back to the list' : 'Start again'),
           ),
           ignored.length > 0 &&
             h(
@@ -272,7 +422,8 @@ export default async function importPage(root, params) {
 
   /** Says what went wrong, and offers the ways that can still work. */
   function showProblem(error) {
-    const canTryAnother = ['blocked', 'busy', 'no_recipe', 'unreachable'].includes(error.code)
+    const canTryAnother = ['blocked', 'no_browser', 'busy', 'no_recipe', 'unreachable'].includes(error.code)
+    const needsPerson = canTryAnother && last.url && !last.html
     const switchTo = (name, iconName, label) =>
       source !== name && h('button.btn', { type: 'button', onclick: () => choose(name) }, icon(iconName), label)
     fill(
@@ -280,131 +431,254 @@ export default async function importPage(root, params) {
       h(
         'div.stack',
         h('p.note.bad', { role: 'alert' }, error.message),
-        canTryAnother && h('p', 'You can still get it in one of these ways.'),
+        needsPerson &&
+          h(
+            'section.stack',
+            h('h2', 'Open it in your own browser'),
+            h(
+              'p',
+              'The site may open for you even though it turned this server away. These two send the page from there.',
+            ),
+            h('details', { open: true }, h('summary', 'Browser extension'), extensionHelp()),
+            h('details', h('summary', 'Bookmark button'), bookmarkHelp()),
+          ),
+        canTryAnother && h('h2', 'Or another way'),
         h(
           'div.row',
           error.code === 'no_recipe' && !last.force_ai && aiButton('Read it with AI'),
           switchTo('text', 'copy', 'Paste the text'),
-          switchTo('photo', 'camera', 'Use a photo'),
+          switchTo('file', 'camera', 'Use a photo or saved page'),
           h('a.btn', { href: '/new' }, icon('edit'), 'Type it in'),
         ),
-        canTryAnother &&
-          source === 'link' &&
-          h('section.stack', h('h2', 'Send the page from your browser'), bookmarkHelp()),
       ),
     )
   }
 
-  /** Adds several links at once. The server reads them, so the page can be closed meanwhile. */
-  async function readMany(links) {
-    await api('/api/import/batch', 'POST', { urls: links })
+  /** The list of what is being added. */
+  const showBatch = guard(async () => {
+    request++
     fill(inputBox)
     title.textContent = 'Adding recipes'
-    await followBatch(result, params, addMore)
-  }
+    await followBatch(result, params, addMore, (item) => read({ item: item.id }))
+  })
   const addMore = () => {
-    title.textContent = 'Add a recipe'
-    choose('link')
+    title.textContent = 'Add recipes'
+    choose(source)
+  }
+  const chosenOptions = () => Object.fromEntries(Object.entries(options).filter(([, value]) => value))
+
+  /** Adds several links at once. The server reads them, so the page can be closed meanwhile. */
+  async function readMany(links) {
+    await api('/api/import/batch', 'POST', { urls: links, ...chosenOptions() })
+    await showBatch()
+  }
+
+  /** Sends files one after another. The server reads each as soon as it is there. */
+  async function sendMany(files) {
+    const total = files.reduce((sum, file) => sum + file.size, 0)
+    const bar = h('div.progress', h('i'))
+    const text = h('p', { role: 'status' })
+    fill(inputBox)
+    fill(result, h('div.stack', text, bar))
+    let sent = 0
+    let isFirst = true
+    const problems = []
+    for (const [index, file] of files.entries()) {
+      text.textContent =
+        files.length > 1 ? `Sending ${index + 1} of ${files.length}: ${file.name}` : `Sending ${file.name}`
+      const show = (loaded) => (bar.firstChild.style.width = `${(100 * (sent + loaded)) / (total || 1)}%`)
+      try {
+        await sendFile(file, { ...chosenOptions(), ...(!isFirst && { more: '1' }) }, show)
+        isFirst = false
+      } catch (error) {
+        problems.push(error.message)
+      }
+      sent += file.size
+    }
+    if (problems.length) toast(problems.slice(0, 3).join(' '))
+    if (isFirst) return addMore() // none arrived
+    return showBatch()
   }
 
   /* one small form for each source */
 
-  /** Wraps an input in a form. `run` gets called when it is sent. */
-  const form = (label, input, help, button, run, extra) =>
+  /** What can be chosen for everything at once. */
+  const batchOptions = () =>
     h(
-      'form.stack',
-      { onsubmit: guard(async (event) => (event.preventDefault(), run())) },
-      field(label, input, help),
-      h('div.row', h('button.btn.main', button), extra),
+      'div.fields.batch-options',
+      field(
+        'Who can see them',
+        select([['', 'My usual choice'], ...VISIBILITIES], options.visibility, (value) => (options.visibility = value)),
+      ),
+      mine.length > 0 &&
+        field(
+          'Put them in',
+          select(
+            [['', 'No collection'], ...mine.map((collection) => [collection.id, collection.name])],
+            options.collection_id,
+            (value) => (options.collection_id = value),
+          ),
+        ),
     )
 
   const forms = {
     link() {
       const input = h('textarea.link-box', {
         placeholder: 'https://',
-        'aria-label': 'Recipe link',
-        rows: 1,
+        'aria-label': 'Recipe links',
+        rows: 3,
+        oninput: update,
         onkeydown: (event) => {
-          if (event.key !== 'Enter' || event.shiftKey) return
-          event.preventDefault() // Enter sends. Links pasted on separate lines still arrive as they are.
+          if (event.key !== 'Enter' || event.shiftKey || links().length > 1) return
+          event.preventDefault() // Enter sends a single link. Several are easier to edit with new lines.
           input.form.requestSubmit()
         },
       })
+      let checkFirst = true
+      const links = () => [...new Set(input.value.split(/[\s,]+/).filter((word) => /[./]/.test(word)))]
+      const button = h('button.btn.main', 'Get recipe')
+      const more = h('div.stack')
+      const one = checkbox('Let me check it before it is saved', true, (on) => ((checkFirst = on), update()))
+      function update() {
+        const count = links().length
+        const saves = count > 1 || !checkFirst
+        button.textContent = count > 1 ? `Add ${count} recipes` : saves ? 'Add recipe' : 'Get recipe'
+        one.hidden = count > 1
+        if (saves && !more.childElementCount) fill(more, batchOptions())
+        if (!saves) fill(more)
+      }
       setTimeout(() => input.focus())
-      return form(
-        'Recipe link',
-        input,
-        'Paste one link to check it first, or up to 1,000 to add them all at once.',
-        'Get recipe',
-        () => {
-          const links = [...new Set(input.value.split(/\s+/).filter(Boolean))]
-          if (!links.length) throw new Error('Paste a link first.')
-          return links.length > 1 ? readMany(links) : read({ url: links[0] })
-        },
+      const submit = guard(async (event) => {
+        event.preventDefault()
+        const found = links()
+        if (!found.length) throw new Error('Paste a link first.')
+        if (found.length > 1 || !checkFirst) return readMany(found)
+        return read({ url: found[0] })
+      })
+      return h(
+        'form.stack',
+        { onsubmit: submit },
+        field(
+          'Recipe links',
+          input,
+          'One link, or as many as you like: up to 5,000 at a time. Several are saved by themselves, in the background.',
+        ),
+        one,
+        more,
+        h('div.row', button),
       )
     },
     text() {
       const input = h('textarea.tall', { 'aria-label': 'Recipe text' })
-      return form(
-        'Recipe text',
-        input,
-        'From an email, a document or a web page. A page’s source code works too.',
-        'Read text',
-        () => {
-          const text = input.value
-          if (!text.trim()) throw new Error('Paste the recipe first.')
-          const isHtml = /<html|<body|<div|<script/i.test(text)
-          return read({ [isHtml ? 'html' : 'text']: text, url: last.url }) // keep the link of a page that was blocked
-        },
-      )
-    },
-    photo() {
-      const input = h('input', { type: 'file', accept: 'image/*', 'aria-label': 'Photo of a recipe' })
-      const run = (withAi) => {
-        if (!input.files[0]) throw new Error('Choose a photo first.')
-        return read({ photo: input.files[0], ...(withAi && { force_ai: true }) })
-      }
-      const ai =
-        state.site.ai &&
-        h('button.btn', { type: 'button', onclick: guard(async () => run(true)) }, icon('spark'), 'Read with AI')
-      return form(
-        'Photo of a recipe',
-        input,
-        'A cookbook page, a printed card or a screenshot. It is read on this server. Handwriting needs AI.',
-        'Read photo',
-        () => run(false),
-        ai,
+      const submit = guard(async (event) => {
+        event.preventDefault()
+        const text = input.value
+        if (!text.trim()) throw new Error('Paste the recipe first.')
+        const isHtml = /<html|<body|<div|<script/i.test(text)
+        return read({ [isHtml ? 'html' : 'text']: text, url: last.url }) // keep the link of a page that was blocked
+      })
+      return h(
+        'form.stack',
+        { onsubmit: submit },
+        field('Recipe text', input, 'From an email, a document or a web page. A page’s source code works too.'),
+        h('div.row', h('button.btn.main', 'Read text')),
       )
     },
     file() {
-      const input = h('input', { type: 'file', accept: '.json,.html,.htm', 'aria-label': 'File' })
-      return form(
-        'File',
-        input,
-        'A saved web page (.html), or a .json file of recipes in the standard schema.org format.',
-        'Read file',
-        async () => {
-          if (!input.files[0]) throw new Error('Choose a file first.')
-          const data = new FormData()
-          data.append('file', input.files[0])
-          last = {}
-          try {
-            const answer = await api('/api/import/file', 'POST', data)
-            if (answer.saved === undefined) return showRecipe(answer) // a web page: one recipe to check
-            const skipped = answer.skipped.length > 0 && h('p.help', `Left out: ${answer.skipped.join('; ')}`)
-            fill(
-              result,
-              h(
-                'div.note',
-                `Added ${plural(answer.saved, 'recipe')}. `,
-                h('a', { href: '/?mine=1' }, 'See them'),
-                skipped,
-              ),
-            )
-          } catch (error) {
-            showProblem(error)
-          }
+      let files = []
+      let checkFirst = true
+      const chosen = h('p.soft', { role: 'status' })
+      const button = h('button.btn.main', { disabled: true }, 'Add')
+      const more = h('div.stack')
+      const one = checkbox('Let me check it before it is saved', true, (on) => ((checkFirst = on), update()))
+      const isPhoto = (file) =>
+        file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|avif)$/i.test(file.name)
+      const isPage = (file) => /\.(html?|mhtml|txt|md)$/i.test(file.name)
+      const single = () => files.length === 1 && (isPhoto(files[0]) || isPage(files[0]))
+      const input = h('input', {
+        type: 'file',
+        multiple: true,
+        'aria-label': 'Photos and files',
+        onchange: () => take([...input.files]),
+      })
+      function take(added) {
+        files = added
+        update()
+      }
+      function update() {
+        const megabytes = files.reduce((sum, file) => sum + file.size, 0) / 1_048_576
+        const size = megabytes >= 0.1 ? `, ${megabytes < 10 ? megabytes.toFixed(1) : Math.round(megabytes)} MB` : ''
+        chosen.textContent = files.length > 1 ? `${files.length} files${size}` : files[0] ? files[0].name + size : ''
+        const saves = files.length > 0 && !(single() && checkFirst)
+        one.hidden = !single()
+        button.disabled = !files.length
+        button.textContent = saves
+          ? 'Add to my recipes'
+          : files.length
+            ? isPhoto(files[0])
+              ? 'Read photo'
+              : 'Read file'
+            : 'Add'
+        aiButton.hidden = !state.site.ai || saves || !files.length || !isPhoto(files[0])
+        if (saves && !more.childElementCount) fill(more, batchOptions())
+        if (!saves) fill(more)
+      }
+      /** For handwriting, which the reader on this server can't make out. */
+      const aiButton = h(
+        'button.btn',
+        { type: 'button', onclick: () => read({ photo: files[0], force_ai: true }) },
+        icon('spark'),
+        'Read with AI',
+      )
+      const submit = guard(async (event) => {
+        event.preventDefault()
+        if (!files.length) throw new Error('Choose a file first.')
+        if (!(single() && checkFirst)) return sendMany(files)
+        return read(isPhoto(files[0]) ? { photo: files[0] } : { page: files[0] })
+      })
+      const zone = h(
+        'label.drop-zone.big',
+        {
+          ondragover: (event) => (event.preventDefault(), zone.classList.add('over')),
+          ondragleave: () => zone.classList.remove('over'),
+          ondrop: (event) => {
+            event.preventDefault()
+            zone.classList.remove('over')
+            take([...event.dataTransfer.files])
+          },
         },
+        icon('download'),
+        h('b', 'Choose files, or drop them here'),
+        input,
+        chosen,
+      )
+      update()
+      const kind = (name, text) => h('div', h('dt', name), h('dd', text))
+      return h(
+        'form.stack',
+        { onsubmit: submit },
+        zone,
+        one,
+        more,
+        h('div.row', button, aiButton),
+        h(
+          'dl.kinds',
+          kind(
+            'Photos',
+            'Cookbook pages, printed cards and screenshots, as many as you like. Each photo is one recipe. Handwriting needs AI.',
+          ),
+          kind(
+            'Saved pages',
+            '.html, .mhtml and .txt files, or a zip of them. A list of links or your saved bookmarks works too.',
+          ),
+          kind('Paprika', 'Settings, Export recipes: the .paprikarecipes file.'),
+          kind('Mealie', 'A backup, or a zip of exported recipes.'),
+          kind('Tandoor', 'The zip from Export with the format “Default”.'),
+          kind(
+            'Other apps',
+            'Mela, Recipe Keeper, Nextcloud Cookbook, Plan to Eat, tables (.csv), and .json files in the schema.org form.',
+          ),
+        ),
       )
     },
   }
@@ -416,28 +690,22 @@ export default async function importPage(root, params) {
     fill(inputBox, h('div.stack.loose', segmented(SOURCES, source, choose, 'Where the recipe is'), forms[source]()))
   }
 
-  choose('link')
+  choose(params.get('source') === 'file' ? 'file' : 'link')
   fill(
     root,
     h('div.page-head', title, h('a.btn', { href: '/new' }, icon('edit'), 'Type it in')),
     h('div.stack.loose.import', inputBox, result),
   )
 
-  // Links from an earlier visit that are still being added, or that need a look
+  // Things from an earlier visit that are still being added, or that need a look
   const batch = await api('/api/import/batch')
-  const needsLook = batch.items.some((item) => !['added', 'duplicate'].includes(item.state))
-  const isAsked = [...params.keys()].length > 0
-  if (needsLook && !isAsked) {
-    const count = batch.items.length - (batch.counts.added || 0) - (batch.counts.duplicate || 0)
-    const show = guard(async () => {
-      fill(inputBox)
-      title.textContent = 'Adding recipes'
-      await followBatch(result, params, addMore)
-    })
+  const open = batch.items.filter((item) => !['added', 'duplicate', 'opened'].includes(item.state))
+  const isAsked = [...params.keys()].some((name) => name !== 'source')
+  if (open.length && !isAsked) {
     const text = batch.busy
       ? 'Recipes are being added. '
-      : `${plural(count, 'link')} from last time ${count === 1 ? 'needs' : 'need'} a look. `
-    fill(result, h('p.note', text, h('button.link', { type: 'button', onclick: show }, 'Show')))
+      : `${plural(open.length, 'item')} from last time ${open.length === 1 ? 'needs' : 'need'} a look. `
+    fill(result, h('p.note', text, h('button.link', { type: 'button', onclick: showBatch }, 'Show')))
   }
 
   // Opened from a phone's Share button: the link can arrive in any of these.

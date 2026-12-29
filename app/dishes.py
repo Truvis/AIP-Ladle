@@ -1,12 +1,14 @@
 """Works out what kind of dish a recipe is: its course, cuisine and how it is cooked.
 
 A site's own labels always come first. But many sites give none, or only their own invented ones, so suggest() fills
-in what is missing from the name of the dish, the total time and the main ingredient. The words are in dish_seed.txt.
+in what is missing from the name of the dish, its steps, the total time and the main ingredient. The words for titles
+are in dish_seed.txt, those for steps below.
 
 Diets are left alone on purpose. A page that says "gluten-free" is believed, but nothing here ever adds such a tag:
 one overlooked ingredient could make somebody ill.
 """
 
+import re
 from functools import cache
 from pathlib import Path
 
@@ -57,13 +59,72 @@ def _from_title(title, words):
     return None
 
 
-def suggest(title, given, ingredient_tags, total_min):
+# How a dish is cooked, by what its steps say. Each is tag: words that show it, as a pattern. The first that fits of
+# those on one line wins, so something that says "roast" isn't also "baked".
+IN_STEPS = [
+    (("slow cooker", r"slow[- ]?cooker|crock[- ]?pot"),),
+    (("pressure cooker", r"instant pot|pressure[- ]?cook"),),
+    (("air fryer", r"air[- ]?fr(?:y|ie)"),),
+    (("sous vide", r"sous[- ]?vide"),),
+    (("microwaved", r"\bmicrowave\b(?!-safe)(?! oven[- ]safe)"),),
+    (("smoked", r"\bsmoker\b|wood chips|pellet grill"),),
+    (
+        (
+            "grilled",
+            r"\b(?:the|a|on|hot|preheat(?: the| a| your)?|your|gas|charcoal) grill\b|\bgrill (?:the|for|until|over|each|on|pan)\b",
+        ),
+    ),
+    (
+        ("broiled", r"\bbroil(?:er|ed|ing)?\b"),
+        ("roasted", r"\broast(?:ing)?\b(?! (?:beef|pepper|garlic))"),
+        ("baked", r"\bbake\b|\bbaking (?:sheet|dish|pan|tray)|(?<!dutch )(?<!microwave )\boven\b(?! mitt)"),
+    ),
+    (
+        ("stir-fry", r"stir[- ]?fr(?:y|ie)|\bwok\b"),
+        (
+            "deep-fried",
+            r"deep[- ]?fr(?:y|ie)|(?:fry|frying|heat)\b[^.]{0,80}\b(?:3[4-9]\d ?(?:°|degrees|f\b)|1[789]\d ?°? ?c\b)[^.]{0,40}oil|\binches? of oil|\bheat\b[^.]{0,40}\boil\b[^.]{0,20}\bto (?:about )?3[4-9]\d",
+        ),
+        ("pan-fried", r"\b(?:skillet|frying pan|saut[eé](?:ed|ing)?|pan[- ]?fry|pan[- ]?sear|griddle)\b"),
+    ),
+    (
+        (
+            "steamed",
+            r"\bsteam(?:er|ing|ed)?\b(?! escape| vent| off| release)(?=.*(?:basket|steamer|cover|lid|until))",
+        ),
+    ),
+    (("braised", r"\bbrais(?:e|ed|ing)\b"), ("simmered", r"\bsimmer(?:ing|ed)?\b")),
+    (("marinated", r"\bmarinat(?:e|ed|ing)\b"),),
+]
+HEAT = re.compile(
+    r"cook|heat|oven|boil|simmer|fry|fried|frie|grill|bak(?:e|ing)|toast|roast|steam|melt|warm|microwave|sear|saut|brown"
+    r"|broil|°|degrees|skillet|stove|burner|torch|poach|blanch|caramel|scald|smok",
+    re.I,
+)
+IMPLIED = {"no-bake": "baked"}  # a title that says the first rules out the second
+
+
+def _from_steps(title, steps):
+    """The tags for how a dish is cooked, from the text of its steps."""
+    text = steps.lower()
+    out = []
+    for choices in IN_STEPS:
+        out += [tag for tag, pattern in choices if re.search(pattern, text)][:1]
+    if "air fryer" in out:  # "preheat the air fryer oven", "fry until golden"
+        out = [tag for tag in out if tag not in ("baked", "deep-fried")]
+    if len(text) > 40 and not HEAT.search(text) and not HEAT.search(title):
+        out.append("no-cook")
+    return out
+
+
+def suggest(title, given, ingredient_tags, total_min, steps=""):
     """Tags for a dish, on top of the ones its site gave.
 
     title:           the recipe's name
-    given:           {tag: kind} that are known already. A kind that is there isn't guessed again.
-    ingredient_tags: the standard tags of its ingredients, in order
+    given:           {tag: kind} that are known already. A course or cuisine that is there isn't guessed again.
+    ingredient_tags: the standard tags of its main ingredients, in order
     total_min:       minutes from start to finish, or None
+    steps:           the text of the method, for how it is cooked
 
     Returns a list of names of tags.
     """
@@ -74,6 +135,10 @@ def suggest(title, given, ingredient_tags, total_min):
         tag = _from_title(title, words)
         if tag and tag not in given:
             out.append(tag)
+    out += [tag for tag in _from_steps(title, steps) if tag not in given and tag not in out]
+    for said, ruled_out in IMPLIED.items():
+        if said in out or said in given:
+            out = [tag for tag in out if tag != ruled_out]
     has_course = "course" in kinds or any(tag in _words()["course"].values() for tag in out)
     if not has_course and MAIN_INGREDIENTS & set(ingredient_tags):
         out.append("main dish")

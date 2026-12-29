@@ -371,6 +371,125 @@ export function suggestBox({ placeholder, label, kind = 'tag', source, onpick, f
   return box
 }
 
+/**
+ * Adds suggestions to a text box or area that keeps its text: they finish the word that is being typed.
+ *
+ * The arrow keys choose, Tab or Enter takes the chosen one, and Tab alone takes the first. Without a choice both keys
+ * do what they always do, so nobody gets a suggestion they didn't ask for.
+ *
+ * @param {HTMLInputElement|HTMLTextAreaElement} input
+ * @param {(line: string) => Promise<{typed: string, names: string[]}>} source Gets the line up to the cursor. `typed` is
+ *   its last part, which a suggestion replaces.
+ * @param {(name: string) => void} [onpick] Called after a suggestion was put in.
+ * @returns {HTMLElement} The box to put on the page. It has an `input` property.
+ */
+export function completing(input, source, onpick) {
+  let found = { typed: '', names: [] }
+  let highlighted = -1
+  let request = 0
+  const list = h('ul', { hidden: true, role: 'listbox' })
+  const box = h('div.suggest', input, list)
+  box.input = input
+  for (const [name, value] of Object.entries({ autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false' }))
+    input.setAttribute(name, value)
+
+  /** The line the cursor is on, up to the cursor. Null when the cursor is in the middle of a word. */
+  function lineSoFar() {
+    const { value, selectionStart: end } = input
+    if (end !== input.selectionEnd || /^[\p{L}\d]/u.test(value.slice(end))) return null
+    return value.slice(value.lastIndexOf('\n', end - 1) + 1, end)
+  }
+
+  async function lookUp() {
+    const mine = ++request
+    const line = lineSoFar()
+    if (!line?.trim()) return show({ typed: '', names: [] })
+    await new Promise((resolve) => setTimeout(resolve, 120)) // wait for a pause in typing
+    if (mine !== request) return
+    const answer = await source(line).catch(() => ({ typed: '', names: [] }))
+    const isDone = answer.names.length === 1 && answer.names[0].toLowerCase() === answer.typed.toLowerCase()
+    if (mine === request) show(isDone ? { typed: '', names: [] } : answer)
+  }
+
+  function show(answer) {
+    found = answer
+    highlighted = -1
+    list.hidden = !answer.names.length
+    input.setAttribute('aria-expanded', String(answer.names.length > 0))
+    if (!answer.names.length) return fill(list)
+    const choose = (name) => (event) => (event.preventDefault(), take(name))
+    fill(
+      list,
+      answer.names.map((name) => h('li', { role: 'option', onmousedown: choose(name) }, name)),
+    )
+    if (input.tagName === 'TEXTAREA') list.style.top = `${belowCursor(input)}px`
+    return list.scrollIntoView({ block: 'nearest' }) // it may open below the edge of the window
+  }
+
+  function take(name) {
+    const end = input.selectionStart
+    const start = end - (input.value.slice(0, end).match(/\s*$/)[0].length + found.typed.length)
+    input.setRangeText(name, Math.max(0, start), end, 'end')
+    request++
+    show({ typed: '', names: [] })
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    request++ // the change by a suggestion shouldn't bring up new ones
+    onpick?.(name)
+  }
+
+  input.addEventListener('input', lookUp)
+  input.addEventListener('blur', () => setTimeout(() => show({ typed: '', names: [] }), 180))
+  input.addEventListener(
+    'keydown',
+    (event) => {
+      if (list.hidden) return
+      const names = found.names
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        highlighted = Math.max(-1, Math.min(names.length - 1, highlighted + (event.key === 'ArrowDown' ? 1 : -1)))
+        for (const [index, row] of [...list.children].entries())
+          row.setAttribute('aria-selected', String(index === highlighted))
+        list.children[highlighted]?.scrollIntoView({ block: 'nearest' })
+      } else if (event.key === 'Tab' && !event.shiftKey) take(names[Math.max(0, highlighted)])
+      else if (event.key === 'Enter' && highlighted >= 0) take(names[highlighted])
+      else if (event.key === 'Escape') show({ typed: '', names: [] })
+      else return
+      event.preventDefault()
+      event.stopImmediatePropagation() // not also for the form or dialog around it
+    },
+    true,
+  )
+  return box
+}
+
+/** How far below the top of a text area the line under the cursor is, in pixels. */
+function belowCursor(area) {
+  const style = getComputedStyle(area)
+  const copy = h('div')
+  for (const name of ['font', 'letterSpacing', 'padding', 'border', 'boxSizing', 'lineHeight', 'overflowWrap'])
+    copy.style[name] = style[name]
+  Object.assign(copy.style, {
+    position: 'absolute',
+    visibility: 'hidden',
+    whiteSpace: 'pre-wrap',
+    width: `${area.offsetWidth}px`,
+  })
+  copy.textContent = `${area.value.slice(0, area.selectionStart)}|`
+  document.body.append(copy)
+  const height = copy.offsetHeight
+  copy.remove()
+  return Math.min(area.offsetHeight, height - area.scrollTop) + 2
+}
+
+/** What completing() can suggest: names from the server for a line of ingredients, or for a whole text box. */
+export const lineSource = (line) => api(`/api/suggest?for=line&q=${encodeURIComponent(line)}`)
+/** The same for a text box that holds one thing, such as an author: kind says what to look through. */
+export const wholeSource = (kind) => async (text) => {
+  const { names } = await api(`/api/suggest?for=${kind}&q=${encodeURIComponent(text)}`)
+  return { typed: text.trimEnd(), names }
+}
+/** The same for lists such as "2 lb rice, 3 cans bea": only the part after the last comma counts. */
+export const listSource = (line) => lineSource(line.slice(line.lastIndexOf(',') + 1))
+
 /** A small label. With `onremove` it gets an ×. */
 export const chip = (text, { onremove, kind = '' } = {}) =>
   h(

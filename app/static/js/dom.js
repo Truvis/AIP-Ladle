@@ -65,6 +65,7 @@ export function fill(element, ...children) {
 const ICONS = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.300-4.300"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
   x: '<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>',
   check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
   heart:

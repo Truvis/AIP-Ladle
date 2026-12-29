@@ -1,7 +1,7 @@
 """Downloads pages and pictures from links that people paste.
 
-Everything that goes out to the internet for an import goes through fetch(). It refuses private addresses, follows
-redirects with care, limits size and time, and explains problems in plain words.
+Everything that this program itself gets from the internet for an import goes through fetch(). It refuses private
+addresses, follows redirects with care, limits size and time, and explains problems in plain words.
 """
 
 import ipaddress
@@ -15,13 +15,34 @@ from urllib3 import HTTPConnectionPool, HTTPSConnectionPool
 
 from . import config
 
-HEADERS = {
-    # Many sites send an empty page to anything that doesn't look like a browser.
-    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/140.0 Safari/537.36 Ladle/1.1",
-    "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
-    "Accept-Language": "en-US,en;q=0.9",
-}
+# Many sites turn away anything that doesn't look like a browser, and compare all of these with each other. So they are
+# what a real one sends, complete and in agreement. If the first is refused, the second is tried.
+ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8"
+BROWSERS = (
+    {
+        "sec-ch-ua": '"Chromium";v="148", "Google Chrome";v="148", "Not/A)Brand";v="99"',
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": '"Windows"',
+        "Upgrade-Insecure-Requests": "1",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/148.0.0.0 Safari/537.36",
+        "Accept": ACCEPT,
+        "Sec-Fetch-Site": "none",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-User": "?1",
+        "Sec-Fetch-Dest": "document",
+        "Accept-Language": "en-US,en;q=0.9",
+    },
+    {
+        "Sec-Fetch-Dest": "document",
+        "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+        "Version/26.0 Mobile/15E148 Safari/604.1",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Sec-Fetch-Site": "none",
+        "Sec-Fetch-Mode": "navigate",
+        "Accept-Language": "en-US,en;q=0.9",
+    },
+)
 MAX_PAGE, MAX_IMAGE = 8_000_000, 25_000_000  # bytes
 MAX_REDIRECTS, MAX_SECONDS = 6, 60
 
@@ -97,7 +118,7 @@ class _CheckedAdapter(HTTPAdapter):
         self.poolmanager.pool_classes_by_scheme = {"http": _CheckedHTTPPool, "https": _CheckedHTTPSPool}
 
 
-def _check_host(url):
+def check_host(url):
     """First check, by name: the link must be http(s) and lead somewhere public. Raises ImportProblem."""
     try:
         parts = urlparse(url)
@@ -131,10 +152,28 @@ def _is_private(error):
 
 
 def fetch(url, limit=MAX_PAGE, accept=None, referer=None):
+    """Download a page or picture the plain way, as one browser and, if that is refused, as another.
+
+    The arguments and what comes back are those of _fetch_as(). Sites that want a browser that also runs their scripts
+    need browser.py.
+    """
+    refusal = None
+    for headers in BROWSERS:
+        try:
+            return _fetch_as(headers, url, limit, accept, referer)
+        except ImportProblem as e:
+            if e.code != "blocked":
+                raise
+            refusal = refusal or e
+    raise refusal
+
+
+def _fetch_as(browser, url, limit, accept, referer):
     """Download a page or picture.
 
     Redirects are followed one at a time, so each new address goes through the same checks.
 
+    browser: one of BROWSERS, the headers to send
     url:    the link, starting with http:// or https://
     limit:  the most bytes to accept
     accept: the Accept header, when asking for something other than a web page
@@ -142,18 +181,21 @@ def fetch(url, limit=MAX_PAGE, accept=None, referer=None):
 
     Returns (bytes, final address, content type). Raises ImportProblem with an explanation and a code.
     """
-    headers = {
-        **HEADERS,
-        **({"Accept": accept} if accept else {}),
-        **({"Referer": referer} if referer else {}),
-    }
+    headers = dict(browser)
+    if accept:  # a picture on a page, rather than a page somebody goes to
+        headers.update({"Accept": accept, "Sec-Fetch-Dest": "image", "Sec-Fetch-Mode": "no-cors"})
+        headers["Sec-Fetch-Site"] = "cross-site"
+        for name in ("Sec-Fetch-User", "Upgrade-Insecure-Requests"):
+            headers.pop(name, None)
+    if referer:
+        headers["Referer"] = referer
     with requests.Session() as session:
         # A proxy makes the connection for us, so only the check by name is possible then.
         if not config.ALLOW_PRIVATE_URLS and not requests.utils.get_environ_proxies(url):
             session.mount("http://", _CheckedAdapter())
             session.mount("https://", _CheckedAdapter())
         for _ in range(MAX_REDIRECTS):
-            _check_host(url)
+            check_host(url)
             try:
                 answer = session.get(
                     url, headers=headers, timeout=(8, 20), stream=True, allow_redirects=False
@@ -179,7 +221,7 @@ def _check_status(answer):
     if answer.status_code in (429, 503):
         raise ImportProblem("This site is busy or asks us to slow down. Try again in a few minutes.", "busy")
     if answer.status_code in (401, 402, 403, 406, 451):
-        raise ImportProblem("This site doesn't let other programs open its pages.", "blocked")
+        raise ImportProblem("This site only opens its pages in a real browser.", "blocked")
     if answer.status_code in (404, 410):
         raise ImportProblem("The site says that page doesn't exist.", "missing")
     if not answer.ok:

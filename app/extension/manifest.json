@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Save to Ladle",
+  "version": "1.0",
+  "description": "Saves the recipe you are looking at to your own recipe site, and opens the links it couldn't.",
+  "icons": { "128": "icon.png" },
+  "action": { "default_popup": "popup.html", "default_icon": "icon.png" },
+  "background": { "service_worker": "background.js", "scripts": ["settings.js", "background.js"] },
+  "permissions": ["activeTab", "scripting", "storage", "alarms"],
+  "host_permissions": [],
+  "optional_host_permissions": ["*://*/*"],
+  "browser_specific_settings": { "gecko": { "id": "extension@ladle.local", "strict_min_version": "128.0" } }
+}

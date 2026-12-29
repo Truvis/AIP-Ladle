@@ -11,7 +11,8 @@ from datetime import date, datetime, timedelta, timezone
 
 from starlette.responses import Response
 
-from .ingredients import add_amounts, parse_block, tidy
+from .ingredients import UNIT_WORDS, UNITS, VOL, WEIGHT, add_amounts, every_food, parse_block, read_line, tidy
+from .nutrition import weigh
 from .recipes import get_visible, visible
 from .vocab import Vocab, key
 from .web import Fail, as_id, as_number, route
@@ -55,7 +56,66 @@ def _entries(ctx, household, start, end):
 @route("/api/plan", need="user")
 def plan(ctx):
     """The household's calendar, ?from=2026-12-01&to=2026-12-31."""
-    return {"entries": _entries(ctx, ctx.hid, _day(ctx.query.get("from")), _day(ctx.query.get("to")))}
+    entries = _entries(ctx, ctx.hid, _day(ctx.query.get("from")), _day(ctx.query.get("to")))
+    typed = [entry for entry in entries if not entry["recipe_id"]]
+    vocab = Vocab(ctx.con) if typed else None
+    for entry in typed:
+        entry["foods"] = [food["name"] for food in idea_foods(vocab, entry["title"])]
+    return {"entries": entries}
+
+
+def idea_foods(vocab, title):
+    """The foods in a typed calendar entry: "chicken + rice" gives both, "Taco night" none.
+
+    With them the calendar can offer recipes that use these foods, and a shopping list knows what to get.
+    """
+    found = []
+    for piece in re.split(r"\s*(?:\+|&|,|/|\band\b|\bwith\b)\s*", title, flags=re.I):
+        for food in vocab.exactly(piece) or []:
+            if food not in found:
+                found.append(food)
+    return found
+
+
+# Things to plan without a recipe, for people who want to know roughly what is for dinner.
+USUAL_IDEAS = (
+    "chicken + rice",
+    "salmon + vegetables",
+    "steak + potatoes",
+    "pasta + salad",
+    "soup + bread",
+    "tacos",
+    "stir-fry",
+    "pizza",
+    "burgers",
+    "breakfast for dinner",
+    "leftovers",
+    "eating out",
+)
+# For putting one together from pieces
+IDEA_PARTS = {
+    "Main": "chicken, beef, ground beef, steak, pork chops, sausage, salmon, shrimp, white fish, eggs, tofu, beans",
+    "Side": "rice, pasta, potatoes, sweet potatoes, noodles, quinoa, bread, tortillas, couscous",
+    "Vegetable": "salad, broccoli, green beans, carrots, asparagus, spinach, peppers, corn, zucchini, mixed vegetables",
+}
+
+
+@route("/api/plan/ideas", need="user")
+def plan_ideas(ctx):
+    """What to offer for a calendar entry without a recipe: what this household typed before, the usual ideas, and
+    pieces to put one together from."""
+    recent = ctx.all(
+        "SELECT MAX(title) AS title, COUNT(*) AS times FROM plan WHERE household_id=? AND recipe_id IS NULL AND title<>'' "
+        "GROUP BY LOWER(title) ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 12",
+        ctx.hid,
+    )
+    mine = [row["title"] for row in recent]
+    known = {title.lower() for title in mine}
+    return {
+        "recent": mine,
+        "usual": [title for title in USUAL_IDEAS if title not in known],
+        "parts": {name: foods.split(", ") for name, foods in IDEA_PARTS.items()},
+    }
 
 
 @route("/api/plan", "POST", "user")
@@ -94,7 +154,7 @@ def plan_add(ctx):
 
 @route("/api/plan/{id:int}", "PATCH", "user")
 def plan_edit(ctx):
-    """Change an entry. Send only what changes: day, meal, note, servings or made."""
+    """Change an entry. Send only what changes: day, meal, title (without a recipe), note, servings or made."""
     entry = ctx.one("SELECT * FROM plan WHERE id=? AND household_id=?", ctx.path["id"], ctx.hid)
     if not entry:
         raise Fail("That entry is no longer on the calendar.", 404)
@@ -103,6 +163,8 @@ def plan_edit(ctx):
         entry["day"] = _day(data["day"])
     if data.get("meal") in MEALS:
         entry["meal"] = data["meal"]
+    if ctx.text("title", 200) and not entry["recipe_id"]:
+        entry["title"] = ctx.text("title", 200)
     if "note" in data:
         entry["note"] = ctx.text("note", 500)
     if "servings" in data:
@@ -110,8 +172,16 @@ def plan_edit(ctx):
     if "made" in data:
         entry["made"] = int(bool(data["made"]))
     ctx.con.execute(
-        "UPDATE plan SET day=?, meal=?, note=?, servings=?, made=? WHERE id=?",
-        (entry["day"], entry["meal"], entry["note"], entry["servings"], entry["made"], entry["id"]),
+        "UPDATE plan SET day=?, meal=?, title=?, note=?, servings=?, made=? WHERE id=?",
+        (
+            entry["day"],
+            entry["meal"],
+            entry["title"],
+            entry["note"],
+            entry["servings"],
+            entry["made"],
+            entry["id"],
+        ),
     )
 
 
@@ -181,19 +251,39 @@ def feed(ctx):
 # --- shopping lists ------------------------------------------------------------------------------
 
 
-def combine(ctx, picks):
-    """Add up the ingredients of several recipes.
+def _needed(ctx, picks):
+    """Add up the ingredients of several recipes, as {food id or name: item for a list}.
 
-    picks: [{"id", "servings"}], or "scale" instead of servings for a recipe that doesn't say what it serves.
-           The same recipe may be there twice.
-
-    Returns one item for each food: name, food_id, aisle, amounts, sources (the recipes) and in_pantry.
+    picks: [{"id", "servings"}], or "scale" instead of servings for a recipe that doesn't say what it serves. The same
+           recipe may be there twice. {"title": "chicken + rice"} is a calendar idea, which needs some of each.
     """
     items: dict = {}
+
+    def add(row, amounts, source):
+        """Add one food with its amounts."""
+        item = items.setdefault(
+            row["food_id"] or key(row["name"]),
+            {
+                "name": row["food"] or row["name"] or row["original"],
+                "food_id": row["food_id"],
+                "aisle": row["aisle"] or "Other",
+                "amounts": [],
+                "sources": [],
+            },
+        )
+        for qty, unit in amounts:
+            add_amounts(item["amounts"], qty, unit)
+        if source and source not in item["sources"]:
+            item["sources"].append(source)
+
     for pick in picks[:60]:
         if not isinstance(pick, dict):
             continue
-        recipe = get_visible(ctx, pick.get("id"))
+        if not pick.get("id"):
+            for food in idea_foods(Vocab(ctx.con), str(pick.get("title") or "")):
+                add({"food_id": food["id"], "food": food["name"], "aisle": food["aisle"]}, [], None)
+            continue
+        recipe = get_visible(ctx, pick["id"])
         wanted = as_number(pick.get("servings"))
         if wanted and recipe["servings"]:
             factor = wanted / recipe["servings"]
@@ -203,29 +293,29 @@ def combine(ctx, picks):
         source = {"id": recipe["id"], "title": recipe["title"] if recipe["visibility"] != "private" else ""}
         for row in ctx.all(
             "SELECT i.*, f.name AS food, f.aisle FROM ingredients i LEFT JOIN foods f ON f.id=i.food_id "
-            "WHERE recipe_id=? ORDER BY pos",
+            "WHERE recipe_id=? AND part<>'or' ORDER BY pos, i.id",
             recipe["id"],
         ):
             if row["food"] == "water":
                 continue
-            item = items.setdefault(
-                row["food_id"] or key(row["name"]),
-                {
-                    "name": row["food"] or row["name"] or row["original"],
-                    "food_id": row["food_id"],
-                    "aisle": row["aisle"] or "Other",
-                    "amounts": [],
-                    "sources": [],
-                },
-            )
-            quantity = row["qty_max"] or row["qty"]  # for "3-4 cloves", buy enough
-            add_amounts(item["amounts"], quantity * factor if quantity else None, row["unit"])
-            if source not in item["sources"]:
-                item["sources"].append(source)
-    pantry = {row["food_id"] for row in ctx.all("SELECT food_id FROM pantry WHERE household_id=?", ctx.hid)}
+            quantity, unit = row["qty_max"] or row["qty"], row["unit"]  # for "3-4 cloves", buy enough
+            if not quantity:  # "a small wedge of cabbage (about 2 cups)", "juice of 2 limes"
+                quantity, unit = row["alt_qty"], row["alt_unit"]
+            add(row, [(quantity * factor, unit)] if quantity else [], source)
+    return items
+
+
+def combine(ctx, picks):
+    """What has to be bought for several recipes. See _needed() for what to send.
+
+    Returns one item for each food: name, food_id, aisle, amounts, sources (the recipes), and what the pantry says:
+    "in_pantry" when there is enough, "have" with how much there is, and "unsure" when the two can't be compared.
+    What the pantry has some of is already taken off the amounts.
+    """
+    shelf, items = _pantry(ctx), _needed(ctx, picks)
     for item in items.values():
+        _take_from_pantry(item, shelf.get(item["food_id"]))
         item["amounts"] = tidy(item["amounts"])
-        item["in_pantry"] = item["food_id"] in pantry
     return sorted(items.values(), key=lambda item: (item["aisle"], item["name"]))
 
 
@@ -387,7 +477,8 @@ def item_add(ctx):
     """Add what was typed by hand, one thing on each line: {"text": "2 lb chicken thighs"}."""
     list_id = _get_list(ctx, ctx.path["id"])["id"]
     lines = ctx.text("text", 5000, "Type something to add.").splitlines()
-    items = [_typed_item(item) for item in parse_block(lines, Vocab(ctx.con))]
+    found = every_food(parse_block(lines, Vocab(ctx.con)))
+    items = [_typed_item(item) for item in found if item["part"] != "or"]
     return {"added": _put(ctx, list_id, items)}
 
 
@@ -454,43 +545,225 @@ def item_delete(ctx):
 
 
 # --- pantry --------------------------------------------------------------------------------------
+#
+# Each food is there once, with how much of it is left. No amount means "always there", such as salt. An amount can be
+# in anything: 2 lb, 3 cans, 6 servings. To compare that with what a recipe needs, both are weighed: with the food's
+# usual weights (see nutrition.py), or with what the person said one can or one serving holds.
+
+PANTRY_COLUMNS = "qty, unit, pack_qty, pack_unit, serving_qty, serving_unit, expires, note"
+PACKAGES = ("can", "jar", "package", "bag", "box", "bottle", "carton", "container")
+SERVING = "serving"
+
+
+def _unit(value):
+    """A standard unit from what somebody typed or chose, or "" for things that are counted."""
+    text = str(value or "").strip().lower().rstrip(".")
+    return SERVING if text in (SERVING, "servings") else UNITS.get(text, "")
+
+
+def _pantry(ctx):
+    """The household's pantry as {food id: row}, with "servings": how many servings are left, if that can be told."""
+    rows = ctx.all(
+        f"SELECT f.id, f.name, f.aisle, t.name AS tag, {PANTRY_COLUMNS} FROM pantry p JOIN foods f ON f.id=p.food_id "
+        "LEFT JOIN tags t ON t.id=f.tag_id WHERE p.household_id=? ORDER BY f.name",
+        ctx.hid,
+    )
+    for row in rows:
+        row["servings"] = _servings_left(row)
+    return {row["id"]: row for row in rows}
+
+
+def _weigh(row, qty, unit):
+    """What an amount of a food in the pantry weighs in grams, going by the person's own measures first."""
+    if unit == SERVING:
+        return _weigh(row, qty * row["serving_qty"], row["serving_unit"]) if row["serving_qty"] else None
+    if row["pack_qty"] and (unit in PACKAGES or (unit == "" and row["unit"] in PACKAGES)):
+        return weigh(row["name"], row["tag"], qty * row["pack_qty"], row["pack_unit"])
+    return weigh(row["name"], row["tag"], qty, unit)
+
+
+def _as_much_as(row, qty, unit, other):
+    """An amount of a food in another unit, or None: 2 cans of 14 oz are 28 "oz"."""
+    if unit == other:
+        return qty
+    for table in (VOL, WEIGHT):
+        if unit in table and other in table:
+            return qty * table[unit] / table[other]
+    total, one = _weigh(row, qty, unit), _weigh(row, 1, other)
+    return total / one if total is not None and one else None
+
+
+def _servings_left(row):
+    """How many servings are left of something in the pantry, to a tenth. None if that can't be told."""
+    if row["qty"] is None or not (row["serving_qty"] or row["unit"] == SERVING):
+        return None
+    left = _as_much_as(row, row["qty"], row["unit"], SERVING)
+    return None if left is None else round(left, 1)
+
+
+def _take_from_pantry(item, row):
+    """Take what is at home off an item for the shopping list.
+
+    Sets "in_pantry" when nothing has to be bought, and "have" to what is there. What is missing stays in "amounts".
+    """
+    item["in_pantry"], item["have"] = False, None
+    if not row:
+        return
+    if row["qty"] is None:
+        item["in_pantry"] = True
+        return
+    item["have"] = {"qty": row["qty"], "unit": row["unit"]}
+    if not row["qty"]:
+        return
+    needed = [_as_much_as(row, amount["qty"], amount["unit"], row["unit"]) for amount in item["amounts"]]
+    if None in needed:  # "2 bunches" and "300 ml" say nothing about each other, so the person has to look
+        item["in_pantry"], item["unsure"] = True, True
+        return
+    total = sum(needed)
+    if total <= row["qty"] * 1.02:  # a teaspoon more or less isn't worth a trip to the shop
+        item["in_pantry"] = True
+        return
+    share = 1 - row["qty"] / total
+    item["amounts"] = [{**amount, "qty": amount["qty"] * share} for amount in item["amounts"]]
 
 
 @route("/api/pantry", need="user")
 def pantry(ctx):
-    """The foods this household always has."""
-    return {
-        "foods": ctx.all(
-            "SELECT f.id, f.name, f.aisle FROM pantry p JOIN foods f ON f.id=p.food_id WHERE p.household_id=? "
-            "ORDER BY f.name",
-            ctx.hid,
+    """What this household has: each food with its amount, what a package and a serving hold, and servings left."""
+    return {"foods": list(_pantry(ctx).values()), "units": [*UNIT_WORDS, SERVING]}
+
+
+def _put_in_pantry(ctx, food_id, qty=None, unit=""):
+    """Add some of a food. An amount is added to what is there, in the unit that is there if they can be compared."""
+    row = _pantry(ctx).get(food_id)
+    if not row:
+        ctx.con.execute(
+            "INSERT INTO pantry(household_id, food_id, qty, unit) VALUES(?,?,?,?)",
+            (ctx.hid, food_id, qty, unit),
         )
-    }
+        return
+    if qty is None:
+        return  # it is there already
+    if row["qty"]:
+        more = _as_much_as(row, qty, unit, row["unit"])
+        qty, unit = (row["qty"] + more, row["unit"]) if more is not None else (qty, unit)
+    ctx.con.execute(
+        "UPDATE pantry SET qty=?, unit=? WHERE household_id=? AND food_id=?",
+        (round(qty, 3), unit, ctx.hid, food_id),
+    )
 
 
 @route("/api/pantry", "POST", "user")
 def pantry_set(ctx):
-    """Add foods by name, {"add": "olive oil, rice"}, or take one off by id, {"remove": 12}.
+    """Add foods as they are typed, {"add": "2 lb rice, 3 cans black beans, salt"}, or take one off, {"remove": 12}.
 
-    Only foods in the dictionary can be added. Returns the names that were added and those not recognized.
+    Returns the names that were added and what no food could be made out in.
     """
     if ctx.data.get("remove"):
         food_id = as_id(ctx.data["remove"])
         ctx.con.execute("DELETE FROM pantry WHERE household_id=? AND food_id=?", (ctx.hid, food_id))
         return {"added": [], "unknown": []}
     vocab, added, unknown = Vocab(ctx.con), [], []
-    for name in re.split(r"[,\n]", ctx.text("add", 3000)):
-        if not name.strip():
-            continue
-        food = vocab.food_for(name)
-        if food:
-            ctx.con.execute(
-                "INSERT OR IGNORE INTO pantry(household_id, food_id) VALUES(?,?)", (ctx.hid, food["id"])
-            )
-            added.append(food["name"])
-        else:
-            unknown.append(name.strip())
+    for typed in re.split(r",(?!\d)|\n", ctx.text("add", 5000)):
+        for item in every_food(parse_block([typed], vocab)):
+            vocab.learn(ctx.con, item)
+            if not item["food_id"]:
+                unknown.append(typed.strip())
+            elif item["part"] != "or":
+                servings = re.match(r"servings?\b\s*(?:of\s+)?(.*)", item["rest"], re.I)
+                _put_in_pantry(ctx, item["food_id"], item["qty"], SERVING if servings else item["unit"])
+                if item["alt_qty"] and item["unit"] in PACKAGES and item["qty"]:  # "2 (14 oz) cans tomatoes"
+                    ctx.con.execute(
+                        "UPDATE pantry SET pack_qty=?, pack_unit=? WHERE household_id=? AND food_id=?",
+                        (item["alt_qty"] / item["qty"], item["alt_unit"], ctx.hid, item["food_id"]),
+                    )
+                added.append(item["food"])
     return {"added": added, "unknown": unknown}
+
+
+@route("/api/pantry/{id:int}", "PATCH", "user")
+def pantry_edit(ctx):
+    """Change what is known about a food in the pantry. Send only what changes:
+
+    qty, unit                  how much there is. qty null means it is always there, 0 that it has run out.
+    pack_qty, pack_unit        what one can, bag or box holds
+    serving_qty, serving_unit  what one serving is
+    expires, note
+    """
+    row = _pantry(ctx).get(ctx.path["id"])
+    if not row:
+        raise Fail("That isn't in the pantry any more.", 404)
+    data = ctx.data
+    for name in ("qty", "pack_qty", "serving_qty"):
+        if name in data:
+            row[name] = 0.0 if data[name] in (0, "0") and name == "qty" else as_number(data[name], 1_000_000)
+    for name in ("unit", "pack_unit", "serving_unit"):
+        if name in data:
+            row[name] = _unit(data[name])
+    if row["pack_unit"] in (*PACKAGES, SERVING) or row["serving_unit"] == SERVING:
+        raise Fail("Describe a package or serving with a weight or volume, such as 14 oz or ½ cup.")
+    if "expires" in data:
+        row["expires"] = _day(data["expires"]) if data["expires"] else ""
+    if "note" in data:
+        row["note"] = ctx.text("note", 200)
+    columns = PANTRY_COLUMNS.split(", ")
+    ctx.con.execute(
+        f"UPDATE pantry SET {', '.join(f'{column}=?' for column in columns)} WHERE household_id=? AND food_id=?",
+        (*(row[column] for column in columns), ctx.hid, row["id"]),
+    )
+    return {"food": _pantry(ctx)[row["id"]]}
+
+
+@route("/api/pantry/use", "POST", "user")
+def pantry_use(ctx):
+    """Take what a recipe used out of the pantry: {"id", "servings"}. Foods without an amount stay as they are.
+
+    Returns what changed as [{"id", "name", "before", "after", "unit"}], so that it can be undone.
+    """
+    shelf, changes = _pantry(ctx), []
+    for item in _needed(ctx, [ctx.data]).values():
+        row = shelf.get(item["food_id"])
+        if not row or not row["qty"]:
+            continue
+        used = [_as_much_as(row, amount["qty"], amount["unit"], row["unit"]) for amount in item["amounts"]]
+        total = sum(amount for amount in used if amount)
+        if total:
+            left = round(max(0.0, row["qty"] - total), 3)
+            left = 0.0 if left < row["qty"] * 0.01 else left  # crumbs
+            ctx.con.execute(
+                "UPDATE pantry SET qty=? WHERE household_id=? AND food_id=?", (left, ctx.hid, row["id"])
+            )
+            change = {
+                "id": row["id"],
+                "name": row["name"],
+                "before": row["qty"],
+                "after": left,
+                "unit": row["unit"],
+            }
+            changes.append(change)
+    return {"changes": changes}
+
+
+@route("/api/lists/{id:int}/to-pantry", "POST", "user")
+def list_to_pantry(ctx):
+    """Put everything that is checked off on a list into the pantry, and take it off the list."""
+    found = _get_list(ctx, ctx.path["id"])
+    vocab, names, kept = Vocab(ctx.con), [], []
+    for row in ctx.all("SELECT * FROM list_items WHERE list_id=? AND checked=1", found["id"]):
+        food_id = row["food_id"]
+        if not food_id:
+            item = read_line(row["name"], vocab)
+            vocab.learn(ctx.con, item)
+            food_id = item["food_id"]
+        if not food_id:
+            kept.append(row["name"])
+            continue
+        for amount in json.loads(row["amounts"]) or [{"qty": None, "unit": ""}]:
+            _put_in_pantry(ctx, food_id, amount["qty"], amount["unit"])
+        names.append(row["name"])
+        ctx.con.execute("DELETE FROM list_items WHERE id=?", (row["id"],))
+    _changed(ctx, found["id"])
+    return {"added": names, "kept": kept}
 
 
 # --- collections ---------------------------------------------------------------------------------
@@ -500,7 +773,7 @@ def pantry_set(ctx):
 def collections(ctx):
     """Your own collections and everyone's public ones, with a count and up to three pictures of each.
 
-    Counts and pictures only cover recipes this visitor may see.
+    Counts and pictures only cover recipes this visitor may see. With ?recipe=12, "has" says whether that one is in it.
     """
     if not ctx.user and not ctx.settings["public_browsing"]:
         raise Fail("Sign in to do that.", 401)
@@ -522,6 +795,9 @@ def collections(ctx):
             collection["id"],
         )
         collection["images"] = [picture["id"] for picture in pictures]
+        if ctx.query.get("recipe"):
+            inside = "SELECT 1 FROM collection_recipes WHERE collection_id=? AND recipe_id=?"
+            collection["has"] = bool(ctx.one(inside, collection["id"], as_id(ctx.query["recipe"])))
     return {"collections": found}
 
 

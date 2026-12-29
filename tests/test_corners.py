@@ -102,27 +102,28 @@ def test_see_through_pictures_get_a_white_background(people):
 def test_files_of_recipes(people):
     ana = people["ana"]
 
-    def send(content):
-        return ana.raw("POST", "/api/import/file", files={"file": ("r.json", content.encode())})
-
-    assert "no recipes" in send("[]").json()["error"]
-    assert "no recipes" in send('{"a": [1, null, "x"]}').json()["error"]
-    page = send(make.PAGES["/jsonld"]).json()  # a saved web page is shown for checking
-    assert page["title"].startswith("Chicken Tacos") and "saved" not in page
+    assert "no recipes" in ana.bring("r.json", "[]")["r.json"]["note"]
+    assert "no recipes" in ana.bring("r.json", '{"a": [1, null, "x"]}')["r.json"]["note"]
+    file = {"file": ("r.html", make.PAGES["/jsonld"].encode())}
+    page = ana("POST", "/api/import/file", files=file)  # a saved web page is shown for checking
+    assert page["title"].startswith("Chicken Tacos")
     good = {"@type": "Recipe", "name": "Good", "recipeIngredient": ["1 egg"], "comment": {"text": "Nice"}}
     empty = {"@type": "Recipe", "name": "Empty"}
-    answer = send(json.dumps([good, empty])).json()
-    assert answer["saved"] == 1 and "Empty" in answer["skipped"][0]
+    got = ana.bring("r.json", json.dumps([good, empty]))
+    assert got["Good"]["state"] == "added" and "no steps" in got["Good"]["note"]
+    assert (
+        got["Empty"]["state"] == "added" and "no ingredients and steps" in got["Empty"]["note"]
+    )  # nothing is dropped
     # Notes keep their lines when our own file is read back
     first = {"title": "Lined", "steps": ["a"], "notes": "One\n\nTwo"}
     rid = ana("POST", "/api/recipes", first)["id"]
     mine = [r for r in ana.get("/api/export") if r["name"] == "Lined"]
     ana("DELETE", f"/api/recipes/{rid}")
-    send(json.dumps(mine))
+    ana.bring("mine.json", json.dumps(mine))
     for found in ana.get("/api/recipes?mine=1&limit=200")["recipes"]:
-        if found["title"] in ("Lined", "Good"):
+        if found["title"] in ("Lined", "Good", "Empty"):
             notes = ana.get(f"/api/recipes/{found['id']}")["notes"]
-            assert notes == {"Lined": "One\n\nTwo", "Good": "Nice"}[found["title"]]
+            assert notes == {"Lined": "One\n\nTwo", "Good": "Nice", "Empty": ""}[found["title"]]
             ana("DELETE", f"/api/recipes/{found['id']}")
 
 
@@ -390,7 +391,7 @@ def test_private_addresses(monkeypatch, odd):
         download.fetch("http://no-such-name.invalid/")
     assert problem.value.code == "unreachable"
     # The name check passes, but the connection turns out to go somewhere private
-    monkeypatch.setattr(download, "_check_host", lambda url: None)
+    monkeypatch.setattr(download, "check_host", lambda url: None)
     with pytest.raises(download.ImportProblem) as problem:
         download.fetch(odd + "/x")
     assert problem.value.code == "private"
@@ -698,8 +699,12 @@ def test_changing_the_dictionary(people):
     food(
         id=fid, name="glorp", aisle="Baking", tag="", aliases=["red blorp"]
     )  # a new name; the old one still works
-    assert seen() == ("glorp", []) and admin.get("/api/suggest?for=food&q=blorp")["names"] == ["glorp"]
+    assert seen() == ("glorp", ["glorp"]) and admin.get("/api/suggest?for=food&q=blorp")["names"] == ["glorp"]
     admin("DELETE", f"/api/names/food/{fid}")
+    assert seen() == ("red blorp", ["red blorp"])  # without the dictionary's help, it goes by what is written
+    learned = admin.get("/api/names")["learned"][0]
+    assert learned["name"] == "red blorp" and learned["needs_review"]
+    admin("DELETE", f"/api/names/food/{learned['id']}")  # an admin says that isn't a food, so it stays away
     assert seen() == (None, [])
     assert "already removed" in food(id=fid, name="x", status=404)["error"]
 

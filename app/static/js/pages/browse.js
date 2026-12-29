@@ -18,6 +18,7 @@ import {
 import { api, state } from '../api.js'
 import { append, fill, h, icon } from '../dom.js'
 import { addDays, plural, relativeDay, showMinutes, today } from '../format.js'
+import { go } from '../router.js'
 import {
   checkbox,
   chip,
@@ -58,6 +59,11 @@ const SORTS = [
   ['rating', 'Best rated'],
   ['quickest', 'Quickest'],
   ['random', 'Surprise me'],
+  ['protein', 'Most protein'],
+  ['fiber', 'Most fiber'],
+  ['calories', 'Fewest calories'],
+  ['carbs', 'Fewest carbs'],
+  ['sodium', 'Least sodium'],
 ]
 const MEMBER_SORTS = [
   ['most_made', 'Made most often'],
@@ -68,14 +74,39 @@ const MEMBER_SORTS = [
 const LISTS = ['with', 'without', 'tag', 'have']
 const SINGLES = ['q', 'max_min', 'sort', 'favorites', 'mine', 'never_made', 'pantry']
 
+/**
+ * What a serving should have, as [name in the address, label, unit, usual limits]. "min_" asks for at least that much
+ * and "max_" for no more than that.
+ */
+const NUTRITION = [
+  ['min_protein', 'Protein, at least', 'g', [15, 25, 35]],
+  ['min_fiber', 'Fiber, at least', 'g', [5, 8, 12]],
+  ['max_calories', 'Calories, up to', '', [300, 500, 700]],
+  ['max_carbs', 'Carbs, up to', 'g', [20, 40, 60]],
+  ['max_sugar', 'Sugar, up to', 'g', [5, 10, 20]],
+  ['max_fat', 'Fat, up to', 'g', [10, 20, 30]],
+  ['max_saturated_fat', 'Saturated fat, up to', 'g', [3, 6, 10]],
+  ['max_sodium', 'Sodium, up to', 'mg', [400, 600, 900]],
+]
+SINGLES.push(...NUTRITION.map(([name]) => name))
+/** What a card shows of the nutrition, when the list is filtered or sorted by it. */
+const ON_CARD = {
+  protein: 'g protein',
+  fiber: 'g fiber',
+  calories: ' calories',
+  carbs: 'g carbs',
+  sodium: ' mg sodium',
+}
+
 /* ------------------------------------------------------------------- cards */
 
 /**
  * One recipe in a grid.
  * @param {object} recipe As returned by /api/recipes.
  * @param {() => void} onselect Called after it is selected or unselected.
+ * @param {string[]} [facts] Names of nutrition facts to show (keys of ON_CARD).
  */
-export function recipeCard(recipe, onselect) {
+export function recipeCard(recipe, onselect, facts = []) {
   const isSelected = () => state.selected.has(recipe.id)
   const card = h('article.card', { class: isSelected() ? 'selected' : '' })
   const photo = picture(recipe)
@@ -118,6 +149,16 @@ export function recipeCard(recipe, onselect) {
       recipe.total_min && h('span', showMinutes(recipe.total_min)),
       recipe.rating && rating(recipe.rating),
       recipe.last_made && h('span', `Made ${relativeDay(recipe.last_made)}`),
+      facts.map(
+        (name) =>
+          recipe[name] !== null &&
+          recipe[name] !== undefined &&
+          h(
+            'span',
+            { title: recipe.nutrition_source === 'site' ? '' : 'An estimate' },
+            Math.round(recipe[name]) + ON_CARD[name],
+          ),
+      ),
     ),
     recipe.missing && missingLine(recipe.missing),
   ])
@@ -161,12 +202,8 @@ export function drawSelectionBar(redraw) {
         'Shopping list',
       ),
       h('button.btn', { type: 'button', onclick: use(() => planRecipes(selectedRecipes())) }, icon('calendar'), 'Plan'),
+      h('button.btn', { type: 'button', onclick: use(() => addToCollection(ids())) }, icon('book'), 'Collection'),
       menu(() => [
-        menuItem(
-          'book',
-          'Add to a collection',
-          use(() => addToCollection(ids())),
-        ),
         menuItem(
           'plus',
           'Add a tag',
@@ -283,7 +320,10 @@ export default async function browsePage(root, params) {
     const redraw = () => load()
     drawSelectionBar(redraw)
     if (!shown.length) return fill(results, emptyMessage())
-    const cards = shown.map((recipe) => recipeCard(recipe, () => drawSelectionBar(redraw)))
+    const facts = Object.keys(ON_CARD).filter(
+      (name) => filters.sort === name || filters[`min_${name}`] || filters[`max_${name}`],
+    )
+    const cards = shown.map((recipe) => recipeCard(recipe, () => drawSelectionBar(redraw), facts))
     const moreButton = h('button.btn', { type: 'button', onclick: () => load({ more: true }) }, 'Show more')
     return fill(results, h('div.grid', cards), total > shown.length && h('p.center', moreButton))
   }
@@ -327,6 +367,10 @@ export default async function browsePage(root, params) {
       filters.without.map((name) => chip(`No ${name}`, { onremove: dropFrom('without', name), kind: 'no' })),
       filters.tag.map((name) => chip(name, { onremove: dropFrom('tag', name) })),
       Object.keys(single).map((name) => filters[name] && chip(single[name], { onremove: clear(name) })),
+      NUTRITION.map(
+        ([name, label, unit]) =>
+          filters[name] && chip(`${label.replace(',', '')} ${filters[name]} ${unit}`.trim(), { onremove: clear(name) }),
+      ),
       (filters.have.length > 0 || filters.pantry) &&
         chip('What I can make', { onremove: () => ((filters.have = []), (filters.pantry = ''), load()) }),
       isFiltered() && h('button.link', { type: 'button', onclick: clearFilters }, 'Clear all'),
@@ -367,6 +411,44 @@ export default async function browsePage(root, params) {
         ),
       ),
     )
+
+  /** Limits for what a serving contains: three usual ones to press, or any number typed. */
+  const nutritionFilter = () => {
+    const row = ([name, label, unit, usual]) => {
+      const input = h('input', {
+        inputmode: 'decimal',
+        value: filters[name],
+        'aria-label': `${label} (${unit || 'kcal'})`,
+        placeholder: unit || 'kcal',
+        onchange: () => set(input.value.replace(',', '.')),
+      })
+      const buttons = usual.map((limit) =>
+        h(
+          'button.chip',
+          { type: 'button', onclick: () => set(filters[name] === String(limit) ? '' : String(limit)) },
+          String(limit),
+        ),
+      )
+      const mark = () => {
+        input.value = filters[name]
+        for (const button of buttons) button.setAttribute('aria-pressed', String(button.textContent === filters[name]))
+      }
+      const set = (value) => {
+        filters[name] = parseFloat(value) >= 0 ? String(parseFloat(value)) : ''
+        mark()
+        load()
+      }
+      mark()
+      return h('div.limit', h('span', label), h('div.row', buttons, input))
+    }
+    return h(
+      'div.stack',
+      h('h3', 'In one serving'),
+      h('div', NUTRITION.map(row)),
+      h('p.help', 'Many numbers are estimated from the ingredients. Recipes without any are left out.'),
+    )
+  }
+  const nutritionIsOn = () => NUTRITION.some(([name]) => filters[name])
 
   const tagsOf = (kind) => tags.filter((tag) => tag.kind === kind)
   const tagFilter = (kind, title) => {
@@ -448,6 +530,7 @@ export default async function browsePage(root, params) {
             'aria-label': 'Longest total time',
           }),
         ),
+        nutritionFilter(),
         memberFilter(),
         [...MAIN_KINDS, ...MORE_KINDS].map(([kind, title]) => tagFilter(kind, title)),
       )
@@ -463,6 +546,7 @@ export default async function browsePage(root, params) {
         'div.row.wide-only',
         dropDown('Ingredients', ingredientFilters, () => filters.with.length + filters.without.length),
         dropDown('Time', timeFilter, () => filters.max_min),
+        dropDown('Nutrition', nutritionFilter, nutritionIsOn),
         MAIN_KINDS.map(
           ([kind, title]) =>
             tagsOf(kind).length > 0 &&
@@ -499,11 +583,23 @@ export default async function browsePage(root, params) {
       typing = setTimeout(load, 220)
     },
   })
+  const searchBox = withSuggestions(search, {
+    recipe: (recipe) => go(`/recipe/${recipe.id}`),
+    ingredient: (name) => takeFilter('with', name),
+    tag: (name) => takeFilter('tag', name),
+  })
+  /** Turns a suggestion into a filter, and empties the box it came from. */
+  function takeFilter(list, name) {
+    if (!filters[list].includes(name)) filters[list].push(name)
+    clearTimeout(typing)
+    filters.q = search.value = ''
+    load()
+  }
   const sorts = member ? [...SORTS, ...MEMBER_SORTS] : SORTS
   fill(
     root,
     h('h1.sr-only', 'Recipes'),
-    h('div.search', icon('search'), search),
+    h('div.search', icon('search'), searchBox),
     bar,
     chips,
     comingUp,
@@ -527,6 +623,66 @@ export default async function browsePage(root, params) {
     document.body.classList.remove('selecting')
     fill(document.getElementById('selection'))
   }
+}
+
+/**
+ * Adds suggestions to the big search box: recipes to open, and ingredients and tags to filter by. Typing on and pressing
+ * Enter searches as before.
+ * @param {HTMLInputElement} input
+ * @param {Record<'recipe'|'ingredient'|'tag', Function>} pick What to do with each kind.
+ */
+function withSuggestions(input, pick) {
+  const list = h('ul', { hidden: true, role: 'listbox' })
+  let request = 0
+  let rows = []
+  let highlighted = -1
+  const close = () => {
+    request++
+    list.hidden = true
+    rows = []
+    highlighted = -1
+  }
+  const look = async () => {
+    const mine = ++request
+    const text = input.value.trim()
+    if (text.length < 2) return close()
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    if (mine !== request) return
+    const found = await api(`/api/suggest?for=search&q=${encodeURIComponent(text)}`).catch(() => null)
+    if (mine !== request || document.activeElement !== input) return
+    if (!found?.recipes) return close()
+    const row = (kind, value, ...content) => {
+      const run = () => (close(), pick[kind](value))
+      const element = h('li', { role: 'option', onmousedown: (event) => (event.preventDefault(), run()) }, content)
+      rows.push({ element, run })
+      return element
+    }
+    rows = []
+    highlighted = -1
+    fill(
+      list,
+      found.recipes.map((recipe) => row('recipe', recipe, picture(recipe), h('span.grow', recipe.title))),
+      found.ingredients.map((name) =>
+        row('ingredient', name, icon('leaf'), h('span.grow', name), h('span.soft', 'Ingredient')),
+      ),
+      found.tags.map((name) => row('tag', name, icon('filter'), h('span.grow', name), h('span.soft', 'Tag'))),
+    )
+    list.hidden = !rows.length
+  }
+  input.addEventListener('input', look)
+  input.addEventListener('blur', () => setTimeout(close, 180))
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') return highlighted >= 0 ? (event.preventDefault(), rows[highlighted].run()) : close()
+    if (list.hidden) return undefined
+    if (event.key === 'Escape') return (event.preventDefault(), close())
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return undefined
+    event.preventDefault()
+    highlighted = Math.max(-1, Math.min(rows.length - 1, highlighted + (event.key === 'ArrowDown' ? 1 : -1)))
+    for (const [index, { element }] of rows.entries())
+      element.setAttribute('aria-selected', String(index === highlighted))
+    return rows[highlighted]?.element.scrollIntoView({ block: 'nearest' })
+  })
+  return h('div.suggest.grow', input, list)
 }
 
 /** The next few planned meals, above the list. Left out quietly if there are none or the request fails. */

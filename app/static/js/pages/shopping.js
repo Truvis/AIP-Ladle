@@ -7,10 +7,25 @@
  */
 import { api, saved, state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
-import { capital, dayOf, plural, showDay } from '../format.js'
+import { capital, dayOf, fromDay, plural, showDay, today } from '../format.js'
 import { go } from '../router.js'
-import { showAmounts } from '../units.js'
-import { checkbox, chip, confirmAction, dialog, field, guard, iconButton, menu, menuItem, toast } from '../widgets.js'
+import { showAmount, showAmounts } from '../units.js'
+import {
+  checkbox,
+  completing,
+  confirmAction,
+  dialog,
+  field,
+  guard,
+  iconButton,
+  lineSource,
+  listSource,
+  menu,
+  menuItem,
+  select,
+  toast,
+  toggle,
+} from '../widgets.js'
 
 const CHECK_EVERY = 4000 // milliseconds between looking for changes
 
@@ -189,7 +204,7 @@ export async function listPage(root, params, id) {
       const text = h('input', { value: before })
       const answer = await dialog(
         'Change item',
-        () => field('Item', text),
+        () => [field('Item', completing(text, lineSource)), h('div.room-for-list')],
         (close) => [
           h('button.btn.danger', { type: 'button', onclick: () => close('remove') }, 'Remove'),
           h('button.btn.main', { type: 'button', onclick: () => close('save') }, 'Save'),
@@ -200,6 +215,20 @@ export async function listPage(root, params, id) {
       if (answer === 'save' && changed) return api(`/api/lists/${id}/items/${item.id}`, 'PATCH', { text: text.value })
       return false
     })
+  const toPantry = change(async () => {
+    const { added, kept } = await api(`/api/lists/${id}/to-pantry`, 'POST')
+    if (!added.length) throw new Error('Check off what you bought first.')
+    toast(
+      kept.length
+        ? `In the pantry now, except ${kept.join(', ')}`
+        : `${plural(added.length, 'thing')} put in the pantry`,
+      {
+        label: 'Open pantry',
+        run: () => go('/pantry'),
+      },
+    )
+    return true
+  })
   const rename = change(async () => {
     const name = h('input', { value: list.name })
     const ok = await dialog(
@@ -286,6 +315,7 @@ export async function listPage(root, params, id) {
   })
   const actions = () => [
     menuItem('edit', 'Rename', rename),
+    menuItem('jar', 'Put checked items in the pantry', toPantry),
     menuItem('check', 'Remove checked items', patchList({ clear_checked: true })),
     menuItem('copy', 'Uncheck everything', patchList({ uncheck_all: true })),
     list?.mine &&
@@ -313,7 +343,12 @@ export async function listPage(root, params, id) {
     ),
     progress,
     status,
-    h('form.add-item.no-print', { onsubmit: submit }, newItem, h('button.btn.main', icon('plus'), 'Add')),
+    h(
+      'form.add-item.no-print',
+      { onsubmit: submit },
+      completing(newItem, lineSource),
+      h('button.btn.main', icon('plus'), 'Add'),
+    ),
     body,
   )
   if (list) draw()
@@ -337,40 +372,225 @@ export async function listPage(root, params, id) {
 
 /* ------------------------------------------------------------------- pantry */
 
-/** /pantry: things that are always in the kitchen. */
+const UNIT_CHOICES = [
+  ['', 'pieces'],
+  ...['cup', 'tbsp', 'tsp', 'fl oz', 'pint', 'quart', 'gallon', 'ml', 'l', 'oz', 'lb', 'g', 'kg'].map((unit) => [
+    unit,
+    unit,
+  ]),
+  ...[
+    'can',
+    'jar',
+    'package',
+    'bag',
+    'box',
+    'bottle',
+    'carton',
+    'container',
+    'bunch',
+    'head',
+    'clove',
+    'stick',
+    'slice',
+  ].map((unit) => [unit, unit]),
+]
+const MEASURES = UNIT_CHOICES.filter(([unit]) => /^(|cup|tbsp|tsp|fl oz|pint|ml|l|oz|lb|g|kg|slice|clove)$/.test(unit))
+const PACKAGES = ['can', 'jar', 'package', 'bag', 'box', 'bottle', 'carton', 'container']
+const SOON = 7 // days before its date that a food is pointed out
+
+/**
+ * /pantry: what is in the kitchen and how much of it.
+ *
+ * A food without an amount is always there, such as salt. With one, shopping lists only ask for what is missing, and "I
+ * made this" takes off what a recipe used.
+ */
 export async function pantryPage(root) {
-  const box = h('div.chips')
-  const input = h('input', { placeholder: 'Olive oil, salt, rice', 'aria-label': 'Add to pantry' })
+  const box = h('div')
+  const input = h('input', { placeholder: '2 lb rice, 3 cans black beans, salt', 'aria-label': 'Add to pantry' })
+  const filter = h('input', {
+    type: 'search',
+    placeholder: 'Find in the pantry',
+    'aria-label': 'Find in the pantry',
+    oninput: draw,
+  })
+  const filterBox = h('div', { hidden: true }, filter)
+  let foods = []
 
   async function load() {
-    const { foods } = await api('/api/pantry')
-    const remove = (food) => guard(async () => (await api('/api/pantry', 'POST', { remove: food.id }), load()))
+    foods = (await api('/api/pantry')).foods
+    filterBox.hidden = foods.length < 15
+    draw()
+  }
+
+  /** "2 lb", "Always there" or "Ran out". */
+  function amountOf(food) {
+    if (food.qty === null) return 'Always there'
+    if (!food.qty) return 'Ran out'
+    if (food.unit === 'serving') return plural(food.qty, 'serving')
+    return showAmount(food.qty, food.unit) || String(food.qty)
+  }
+  /** The line under a food: servings, size of a package, date and note. */
+  function detailsOf(food) {
+    const days = food.expires && Math.round((fromDay(food.expires) - fromDay(today())) / 86_400_000)
+    const when = days < 0 ? 'Past its date' : days === 0 ? 'Use it today' : `Use by ${showDay(food.expires)}`
+    return [
+      food.servings !== null &&
+        food.unit !== 'serving' &&
+        `About ${plural(food.servings >= 10 ? Math.round(food.servings) : food.servings, 'serving')}`,
+      food.pack_qty && `${showAmount(food.pack_qty, food.pack_unit)} in each`,
+      food.note,
+      food.expires && h('span', { class: days <= SOON ? 'soon' : '' }, when),
+    ].filter(Boolean)
+  }
+
+  function draw() {
+    const wanted = filter.value.trim().toLowerCase()
+    const shown = foods.filter((food) => food.name.includes(wanted))
+    const change = (food, by) =>
+      guard(async () => {
+        await api(`/api/pantry/${food.id}`, 'PATCH', { qty: Math.max(0, Math.round((food.qty + by) * 100) / 100) })
+        await load()
+      })
+    const row = (food) => {
+      const details = detailsOf(food)
+      return h(
+        'div.item.pantry-item',
+        { class: food.qty === 0 ? 'out' : '' },
+        h(
+          'button.pantry-name',
+          { type: 'button', onclick: () => edit(food) },
+          h('span.name', capital(food.name)),
+          details.length > 0 &&
+            h(
+              'span.help',
+              details.map((detail, index) => [index > 0 && '. ', detail]),
+            ),
+        ),
+        food.qty !== null && iconButton('minus', `One less ${food.name}`, change(food, -1), 'small'),
+        h('b.amount', amountOf(food)),
+        food.qty !== null && iconButton('plus', `One more ${food.name}`, change(food, 1), 'small'),
+        iconButton('edit', `Change ${food.name}`, () => edit(food), 'small'),
+      )
+    }
+    const aisles = [...new Set(shown.map((food) => food.aisle))].sort((a, b) => aisleOrder(a) - aisleOrder(b))
     fill(
       box,
-      foods.length
-        ? foods.map((food) => chip(food.name, { onremove: remove(food) }))
-        : h('p.soft', 'Nothing here yet.'),
+      !foods.length &&
+        h('div.empty', icon('jar'), h('p', 'Nothing here yet. Add what you have, with or without an amount.')),
+      aisles.map((aisle) => h('section.aisle', h('h2', aisle), shown.filter((food) => food.aisle === aisle).map(row))),
     )
   }
+
+  /** Everything about one food: how much there is, what a package and a serving hold, its date and a note. */
+  const edit = guard(async (food) => {
+    const number = (value, label, more = {}) =>
+      h('input', { inputmode: 'decimal', value: value ?? '', 'aria-label': label, ...more })
+    let always = food.qty === null
+    const qty = number(food.qty, 'How much')
+    const packQty = number(food.pack_qty, 'Size of a package')
+    const servingQty = number(food.serving_qty, 'Size of a serving')
+    const unit = select([...UNIT_CHOICES, ['serving', 'servings']], food.unit, update, { 'aria-label': 'Unit' })
+    const packUnit = select(MEASURES, food.pack_unit || 'oz', update, { 'aria-label': 'Unit of the package' })
+    const servingUnit = select(MEASURES, food.serving_unit || 'g', update, { 'aria-label': 'Unit of the serving' })
+    const expires = h('input', { type: 'date', value: food.expires })
+    const note = h('input', { value: food.note, placeholder: 'Top shelf' })
+    const amounts = h('div.stack')
+    const packField = h('div')
+    function update() {
+      const isPackage = PACKAGES.includes(unit.value)
+      amounts.hidden = always
+      fill(
+        packField,
+        isPackage && h('div.field', h('span.label', `One ${unit.value} holds`), h('div.row.two', packQty, packUnit)),
+      )
+    }
+    fill(
+      amounts,
+      h('div.field', h('span.label', 'How much there is'), h('div.row.two', qty, unit)),
+      packField,
+      h(
+        'div.field',
+        h('span.label', 'One serving is'),
+        h('div.row.two', servingQty, servingUnit),
+        h('span.help', 'With this, the pantry can say how many servings are left.'),
+      ),
+    )
+    update()
+    const answer = await dialog(
+      capital(food.name),
+      () => [
+        toggle(
+          'Always there',
+          'For things you never run out of, such as salt.',
+          always,
+          (on) => ((always = on), update()),
+        ),
+        amounts,
+        h('div.fields', field('Use by', expires), field('Note', note)),
+      ],
+      (close) => [
+        h('button.btn.danger', { type: 'button', onclick: () => close('remove') }, 'Remove'),
+        h(
+          'button.btn.main',
+          {
+            type: 'button',
+            onclick: guard(async () => {
+              const read = (box) => {
+                const text = box.value.trim().replace(',', '.')
+                if (!text) return null
+                const value = Number(text)
+                if (!(value >= 0)) throw new Error(`“${box.value}” isn’t a number.`)
+                return value
+              }
+              await api(`/api/pantry/${food.id}`, 'PATCH', {
+                qty: always ? null : (read(qty) ?? 0),
+                unit: unit.value,
+                pack_qty: PACKAGES.includes(unit.value) ? read(packQty) : null,
+                pack_unit: packUnit.value,
+                serving_qty: read(servingQty),
+                serving_unit: servingUnit.value,
+                expires: expires.value,
+                note: note.value,
+              })
+              close('saved')
+            }),
+          },
+          'Save',
+        ),
+      ],
+    )
+    if (answer === 'remove') await api('/api/pantry', 'POST', { remove: food.id })
+    if (answer) await load()
+  })
+
   const add = guard(async (event) => {
     event.preventDefault()
-    const { unknown } = await api('/api/pantry', 'POST', { add: input.value })
+    if (!input.value.trim()) return
+    const { unknown, added } = await api('/api/pantry', 'POST', { add: input.value })
     input.value = ''
-    if (unknown.length) toast(`Not recognized: ${unknown.join(', ')}`)
+    if (unknown.length) toast(`No food found in: ${unknown.join(', ')}`)
+    else toast(`Added ${added.join(', ')}`)
     await load()
+    input.focus()
   })
 
   root.classList.add('narrow')
   fill(
     root,
-    h('div.page-head', h('h1', 'Pantry')),
+    h(
+      'div.page-head',
+      h(
+        'div.row',
+        h('a.btn.quiet.square', { href: '/shopping', 'aria-label': 'Shopping', title: 'Shopping' }, icon('left')),
+        h('h1', 'Pantry'),
+      ),
+      h('a.btn', { href: '/?pantry=1' }, icon('pot'), 'What can I make?'),
+    ),
     h(
       'div.stack.loose',
-      h(
-        'p.soft',
-        'Things you always have. They start unchecked when you make a shopping list, and count as yours in “What can I make?”',
-      ),
-      h('form.add-item', { onsubmit: add }, input, h('button.btn.main', icon('plus'), 'Add')),
+      h('p.soft', 'Shopping lists only ask for what is missing here. “I made this” takes off what a recipe used.'),
+      h('form.add-item', { onsubmit: add }, completing(input, listSource), h('button.btn.main', icon('plus'), 'Add')),
+      filterBox,
       box,
     ),
   )

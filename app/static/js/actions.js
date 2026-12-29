@@ -15,6 +15,7 @@ import {
   dialog,
   field,
   guard,
+  picture,
   segmented,
   select,
   stepper,
@@ -40,8 +41,9 @@ const mainButton = (label, run) => h('button.btn.main', { type: 'button', onclic
 
 /**
  * Turns recipes into a shopping list: choose the servings, take off what you have, pick the list.
- * @param {Array<{id: number, title: string, servings?: number, wanted?: number}>} recipes `wanted` is the
- *   number of servings to start with. The same recipe may appear twice, for example on two days of a week.
+ * @param {Array<{id?: number, title: string, servings?: number, wanted?: number}>} recipes `wanted` is the
+ *   number of servings to start with. The same recipe may appear twice, for example on two days of a week. Without an id
+ *   it is an idea from the calendar, such as "chicken + rice".
  * @returns {Promise<number|undefined>} The id of the list.
  */
 export async function shopFor(recipes) {
@@ -56,15 +58,25 @@ export async function shopFor(recipes) {
 
   const refresh = guard(async () => {
     const mine = ++request
-    const wanted = rows.map((row) =>
-      row.servings ? { id: row.id, servings: row.amount } : { id: row.id, scale: row.amount },
-    )
+    const wanted = rows.map((row) => {
+      if (!row.id) return { title: row.title } // an idea from the calendar, such as "chicken + rice"
+      return row.servings ? { id: row.id, servings: row.amount } : { id: row.id, scale: row.amount }
+    })
     const answer = await api('/api/lists/preview', 'POST', { recipes: wanted })
     if (mine !== request) return // the servings were changed again while waiting
     items = answer.items
     skipped ??= new Set(items.filter((item) => item.in_pantry).map((item) => item.name))
     drawItems()
   })
+
+  /** What the pantry says about an item. Its amount already has that taken off. */
+  function atHome(item) {
+    const have = item.have && showAmounts([item.have])
+    if (item.unsure) return h('span.help', `You have ${have}. Check if that is enough.`)
+    if (item.in_pantry) return h('span.help', have ? `You have enough: ${have}` : 'In your pantry')
+    if (item.have) return h('span.help', item.have.qty ? `On top of the ${have} you have` : 'You ran out of this')
+    return null
+  }
 
   function drawItems() {
     const row = (item) =>
@@ -75,7 +87,7 @@ export async function shopFor(recipes) {
           checked: !skipped.has(item.name),
           onchange: (event) => (event.target.checked ? skipped.delete(item.name) : skipped.add(item.name)),
         }),
-        h('span.grow', item.name, item.in_pantry && h('span.soft', ' (in your pantry)')),
+        h('span.grow', item.name, atHome(item)),
         h('b.amount', showAmounts(item.amounts)),
       )
     fill(
@@ -96,6 +108,7 @@ export async function shopFor(recipes) {
   nameField.hidden = Boolean(unfinished)
 
   const servingsRow = (row) => {
+    if (!row.id) return h('div.line', h('b.grow', row.title), h('span.soft', 'Idea'))
     const label = row.servings ? 'Servings' : 'Batches'
     const change = (value) => ((row.amount = value), refresh())
     return h('div.line', h('span.grow', h('b', row.title)), h('span.soft', label), stepper(row.amount, change, label))
@@ -169,6 +182,9 @@ export async function planRecipes(recipes) {
 /** Records that a recipe was cooked. */
 export async function recordMade(recipe) {
   const entry = { recipe_id: recipe.id, day: today(), meal: 'dinner', note: '', made: true, servings: recipe.servings }
+  const { foods } = await api('/api/pantry')
+  const hasAmounts = foods.some((food) => food.qty)
+  let usePantry = hasAmounts
   const done = await dialog(
     'I made this',
     () => [
@@ -186,6 +202,7 @@ export async function recordMade(recipe) {
         'Note (optional)',
         h('input', { placeholder: 'Used less salt', oninput: (event) => (entry.note = event.target.value) }),
       ),
+      hasAmounts && checkbox('Take what it used from the pantry', true, (on) => (usePantry = on)),
     ],
     (close) => [
       cancelButton(close),
@@ -195,36 +212,137 @@ export async function recordMade(recipe) {
       }),
     ],
   )
-  if (done) toast('Saved to the calendar')
+  if (!done) return done
+  const used = usePantry ? await takeFromPantry(recipe) : []
+  if (!used.length) toast('Saved to the calendar')
   return done
 }
 
-/** Adds recipes to one of your collections, or to a new one. */
-export async function addToCollection(ids) {
-  const { collections } = await api('/api/collections')
-  const mine = collections.filter((collection) => collection.mine)
-  const name = h('input', { placeholder: 'New collection', 'aria-label': 'New collection name' })
-  const done = await dialog('Add to a collection', (close) => {
-    const addTo = (id) => guard(async () => (await api(`/api/collections/${id}`, 'PATCH', { add: ids }), close(true)))
-    const create = guard(async (event) => {
-      event.preventDefault()
-      await api('/api/collections', 'POST', { name: name.value, add: ids })
-      close(true)
-    })
-    const row = (collection) =>
-      h(
-        'button.line',
-        { type: 'button', onclick: addTo(collection.id) },
-        h('b.grow', collection.name),
-        h('span.soft', plural(collection.count, 'recipe')),
-      )
-    return [
-      mine.length > 0 && h('div', mine.map(row)),
-      h('form.row', { onsubmit: create }, h('div.grow', name), h('button.btn.main', 'Create')),
-    ]
+/** Takes what a recipe used off the amounts in the pantry, and offers to put it back. Returns what changed. */
+async function takeFromPantry(recipe) {
+  const { changes } = await api('/api/pantry/use', 'POST', { id: recipe.id, servings: recipe.servings })
+  if (!changes.length) return changes
+  const undo = guard(async () => {
+    for (const change of changes)
+      await api(`/api/pantry/${change.id}`, 'PATCH', { qty: change.before, unit: change.unit })
+    toast('The pantry is as it was')
   })
-  if (done) toast('Added to the collection')
-  return done
+  const gone = changes.filter((change) => !change.after).map((change) => change.name)
+  const text = `Saved. Took ${plural(changes.length, 'thing')} from the pantry${gone.length ? `. Now out of ${gone.join(', ')}` : ''}.`
+  toast(text, { label: 'Undo', run: undo })
+  return changes
+}
+
+/**
+ * Puts recipes in your collections. For one recipe the dialog shows which ones it is in, and a press takes it out again.
+ * It stays open until "Done", so a recipe can go into several, and every change is saved as it is made.
+ * @returns {Promise<boolean>} Whether anything was changed.
+ */
+export async function addToCollection(ids) {
+  const one = ids.length === 1 ? ids[0] : null
+  const list = h('div')
+  const name = h('input', { placeholder: 'Name of a new collection', 'aria-label': 'New collection name' })
+  let changed = false
+
+  async function draw() {
+    const { collections } = await api(`/api/collections${one ? `?recipe=${one}` : ''}`)
+    const mine = collections.filter((collection) => collection.mine)
+    const row = (collection) => {
+      const count = h('span.soft', plural(collection.count, 'recipe'))
+      const box = h('input', {
+        type: 'checkbox',
+        checked: Boolean(collection.has),
+        onchange: guard(async () => {
+          const wanted = box.checked
+          try {
+            await api(`/api/collections/${collection.id}`, 'PATCH', { [wanted ? 'add' : 'remove']: ids })
+          } catch (error) {
+            box.checked = !wanted // it wasn't saved, so show it as it is
+            throw error
+          }
+          changed = true
+          const fresh = (await api('/api/collections')).collections.find((other) => other.id === collection.id)
+          count.textContent = plural(fresh.count, 'recipe')
+          toast(wanted ? `Added to ${collection.name}` : `Taken out of ${collection.name}`)
+        }),
+      })
+      return h('label.line', box, h('b.grow', collection.name), count)
+    }
+    fill(list, mine.length ? mine.map(row) : h('p.soft', 'You have no collections yet. Make the first one here.'))
+  }
+  const create = guard(async (event) => {
+    event.preventDefault()
+    await api('/api/collections', 'POST', { name: name.value, add: ids })
+    toast(`Added to ${name.value.trim()}`)
+    changed = true
+    name.value = ''
+    await draw()
+  })
+
+  await draw()
+  await dialog(
+    one ? 'Collections' : `Add ${plural(ids.length, 'recipe')} to a collection`,
+    () => [list, h('form.row', { onsubmit: create }, h('div.grow', name), h('button.btn', icon('plus'), 'Create'))],
+    (close) => h('button.btn.main', { type: 'button', onclick: () => close() }, 'Done'),
+  )
+  return changed
+}
+
+/**
+ * Lets somebody choose recipes from the whole library, by searching.
+ * @param {string} title
+ * @param {string} label What the button says, such as "Add to this collection".
+ * @param {Set<number>} [without] Recipes that are there already.
+ * @returns {Promise<number[]|undefined>} The ids that were chosen.
+ */
+export async function chooseRecipes(title, label, without = new Set()) {
+  const chosen = new Map()
+  const list = h('div.choose')
+  const button = h('button.btn.main', { type: 'button', disabled: true }, label)
+  const search = h('input', { type: 'search', placeholder: 'Search your recipes', 'aria-label': 'Search recipes' })
+  let request = 0
+  const load = guard(async () => {
+    const mine = ++request
+    const answer = await api(`/api/recipes?limit=60&sort=title&q=${encodeURIComponent(search.value.trim())}`)
+    if (mine !== request) return
+    const row = (recipe) =>
+      h(
+        'label.line',
+        h('input', {
+          type: 'checkbox',
+          checked: chosen.has(recipe.id),
+          onchange: (event) => {
+            if (event.target.checked) chosen.set(recipe.id, recipe)
+            else chosen.delete(recipe.id)
+            button.disabled = !chosen.size
+            button.textContent = chosen.size ? `${label} (${chosen.size})` : label
+          },
+        }),
+        picture(recipe),
+        h('span.grow', recipe.title),
+      )
+    const others = answer.recipes.filter((recipe) => !without.has(recipe.id))
+    fill(
+      list,
+      others.map(row),
+      !others.length && h('p.soft', 'No recipes match.'),
+      answer.total > answer.recipes.length && h('p.help', `Showing 60 of ${answer.total}. Search to find the others.`),
+    )
+  })
+  let typing
+  search.addEventListener('input', () => {
+    clearTimeout(typing)
+    typing = setTimeout(load, 200)
+  })
+  await load()
+  return dialog(
+    title,
+    () => [search, list],
+    (close) => {
+      button.addEventListener('click', () => close([...chosen.keys()]))
+      return [cancelButton(close), button]
+    },
+  )
 }
 
 /** Adds one tag to several recipes. */
@@ -339,13 +457,6 @@ export function nameList(names, { onchange = () => {}, placeholder, kind = 'tag'
       if (answer.tag !== typed.toLowerCase()) fill(hint, `“${typed}” is kept as “${answer.tag}”.`)
       return
     }
-    if (answer.why === 'staple') {
-      fill(
-        hint,
-        `“${typed}” is a pantry staple, so it isn't used as a tag. You can still search for it as an ingredient.`,
-      )
-      return
-    }
     const newName = typed.toLowerCase()
     fill(
       hint,
@@ -372,7 +483,7 @@ export async function askWhatIsThere(current) {
     () => [
       h(
         'p.soft',
-        'List what you have. Recipes that need the fewest extra things come first. Basics such as salt and oil are assumed.',
+        'List what you have. Recipes that need the fewest extra things come first. Staples such as salt and oil are assumed.',
       ),
       nameList(have, { placeholder: 'Chicken, rice, cilantro', kind: 'ingredient' }),
       usePantry && checkbox(`Include ${plural(foods.length, 'thing')} from my pantry`, true, (on) => (usePantry = on)),

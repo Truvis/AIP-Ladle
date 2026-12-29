@@ -9,7 +9,19 @@ import { api, state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
 import { plural } from '../format.js'
 import { go, guardLeaving } from '../router.js'
-import { chip, confirmAction, field, guard, picture, segmented, toast } from '../widgets.js'
+import { FACTS } from '../label.js'
+import {
+  chip,
+  completing,
+  confirmAction,
+  field,
+  guard,
+  lineSource,
+  picture,
+  segmented,
+  toast,
+  wholeSource,
+} from '../widgets.js'
 
 /** Rows with a section and text, back to the text shown in the form. */
 export function rowsToText(rows, separator) {
@@ -68,6 +80,7 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
     cook_min: minutes('cook_min'),
     total_min: minutes('total_min'),
     source_url: input('source_url', { type: 'url', placeholder: 'https://' }),
+    source_name: input('source_name'),
     author: input('author'),
   }
   const ingredients = h('textarea.tall', {
@@ -80,7 +93,41 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
     name: 'steps',
     value: rowsToText(recipe.steps || [], '\n\n'),
     placeholder: 'Season the chicken.\n\nCook for 6 minutes on each side.',
-    oninput: touch,
+    oninput: () => (touch(), recognize()),
+  })
+  title.addEventListener('change', () => recognize())
+  simple.total_min.addEventListener('change', () => recognize())
+
+  /** While typing the method: the ingredients of this recipe that start like the last word. */
+  let foods = []
+  const stepSource = async (line) => {
+    const typed = line.match(/[\p{L}-]{2,}$/u)?.[0] || ''
+    const starts = (name) => name.split(' ').some((word) => word.startsWith(typed.toLowerCase()))
+    return {
+      typed,
+      names: typed ? foods.filter((name) => starts(name) && name !== typed.toLowerCase()).slice(0, 6) : [],
+    }
+  }
+
+  /* nutrition: what was found, or what somebody typed over it */
+
+  const facts = recipe.facts?.source === 'estimate' ? {} : { ...recipe.facts?.facts, ...recipe.nutrition_numbers }
+  let nutrition = recipe.nutrition || {}
+  const factInputs = FACTS.map(([name, label, unit]) => {
+    const box = h('input', {
+      inputmode: 'decimal',
+      value: facts[name] ?? '',
+      oninput: () => {
+        touch()
+        if (box.value.trim()) facts[name] = box.value
+        else delete facts[name]
+        nutrition = Object.fromEntries(
+          FACTS.filter(([key]) => facts[key] !== undefined).map(([key]) => [key, facts[key]]),
+        )
+        nutrition.by = 'person'
+      },
+    })
+    return field(`${label}${unit ? ` (${unit})` : ''}`, box)
   })
 
   /* tags */
@@ -98,7 +145,7 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
     const left = found.filter((name) => hidden.includes(name))
     fill(
       foundBox,
-      found.length > 0 && h('p.help', 'From the ingredients'),
+      found.length > 0 && h('p.help', 'Added by themselves, from the ingredients and the method'),
       h(
         'div.chips',
         kept.map((name) => chip(name, { kind: 'plain', onremove: hide(name) })),
@@ -122,11 +169,18 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
     typing = setTimeout(
       guard(async () => {
         const mine = ++request
-        const { items } = await api('/api/parse', 'POST', { lines: ingredients.value.split('\n') })
+        const { items, tags: automatic } = await api('/api/parse', 'POST', {
+          lines: ingredients.value.split('\n'),
+          title: title.value,
+          steps: textToSteps(steps.value),
+          total_min: simple.total_min.value,
+          tags,
+        })
         if (mine !== request) return
-        found = [...new Set(items.map((item) => item.tag).filter(Boolean))]
+        found = automatic.filter((name) => !tags.includes(name))
         drawFound()
-        const unknown = items.filter((item) => !item.food)
+        foods = [...new Set(items.flatMap((item) => [item, ...item.more]).map((item) => item.food || item.name))]
+        const unknown = items.filter((item) => !item.food && !item.tag)
         const summary = unknown.length
           ? `${unknown.length} of ${items.length} not recognized`
           : `${plural(items.length, 'ingredient')} recognized`
@@ -134,7 +188,14 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
           h(
             'li',
             h('span.grow', item.original),
-            item.food ? h('span.chip.plain', item.food) : h('span.soft', 'not recognized'),
+            [item, ...item.more].map((food) =>
+              food.food || food.tag
+                ? h(
+                    'span.chip.plain',
+                    `${food.part === 'or' ? 'or ' : ''}${food.food || food.name}${food.food ? '' : ' (new)'}`,
+                  )
+                : h('span.soft', 'not recognized'),
+            ),
           )
         recognized.hidden = !items.length
         fill(
@@ -142,7 +203,7 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
           h('summary', summary),
           h(
             'p.help',
-            'These standard names are used for tags, search and shopping lists. Unrecognized ones are kept as typed.',
+            'These standard names are used for tags, search, nutrition and shopping lists. New ones are added to the list of foods when you save.',
           ),
           h('ul', items.map(row)),
         )
@@ -258,8 +319,7 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
         hidden_tags: hidden,
         images,
         visibility,
-        nutrition: recipe.nutrition || {},
-        source_name: recipe.source_name || '',
+        nutrition,
         published: recipe.published || '',
         ...(recipe.details && { details: recipe.details }),
       })
@@ -282,14 +342,22 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
     { onsubmit: save },
     h(
       'div.stack.loose',
-      field('Name', title),
+      field('Name', completing(title, wholeSource('recipe'))),
       field('Description', description),
       h(
         'div.stack.tight',
-        field('Ingredients', ingredients, 'One on each line. End a line with a colon to start a group.'),
+        field(
+          'Ingredients',
+          completing(ingredients, lineSource),
+          'One on each line. End a line with a colon to start a group.',
+        ),
         recognized,
       ),
-      field('Method', steps, 'Leave a blank line between steps. End a line with a colon to start a group.'),
+      field(
+        'Method',
+        completing(steps, stepSource),
+        'Leave a blank line between steps. End a line with a colon to start a group.',
+      ),
       field('Notes', notes),
     ),
     h(
@@ -309,7 +377,14 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
         segmented(VISIBILITIES, visibility, (value) => ((visibility = value), touch()), 'Who can see it'),
       ),
       field('Source link', simple.source_url),
-      field('Author', simple.author),
+      field('Site or book', completing(simple.source_name, wholeSource('source'))),
+      field('Author', completing(simple.author, wholeSource('author'))),
+      h(
+        'details',
+        h('summary', 'Nutrition for one serving'),
+        h('p.help', 'Leave it empty to have it estimated from the ingredients.'),
+        h('div.fields.facts', factInputs),
+      ),
     ),
     h('div.save-bar', h('button.btn', { type: 'button', onclick: cancel }, 'Cancel'), saveButton),
   )
@@ -339,12 +414,9 @@ export async function editRecipePage(root, params, id) {
     throw new Error(
       'Only the person who added this recipe can change it. You can make your own version from the recipe’s menu.',
     )
-  const fromIngredients = [...new Set(recipe.ingredients.map((ingredient) => ingredient.tag).filter(Boolean))]
-  const shown = recipe.tags.map((tag) => tag.name)
   const start = {
     ...recipe,
-    auto_tags: fromIngredients,
-    hidden_tags: fromIngredients.filter((name) => !shown.includes(name)),
+    auto_tags: recipe.tags.filter((tag) => tag.source === 'auto').map((tag) => tag.name),
   }
   const form = recipeForm(start, {
     onsave: (data) => api(`/api/recipes/${id}`, 'PUT', data),

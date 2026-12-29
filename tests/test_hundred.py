@@ -146,7 +146,7 @@ def test_everything_that_can_happen_to_a_link(ana, web, quick):
     after = next(item for item in finished(ana)["items"] if item["id"] == similar["id"])
     assert after["state"] in ("added", "duplicate")
     ana("POST", "/api/import/batch", {"urls": []}, status=400)
-    ana("POST", "/api/import/batch", {"urls": ["x"] * 1001}, status=400)
+    ana("POST", "/api/import/batch", {"urls": [f"x{n}" for n in range(5001)]}, status=400)
 
 
 def test_goes_on_after_a_restart(ana, people, web, quick):
@@ -257,10 +257,10 @@ def test_importing_your_own_file_twice(ana):
     import json
 
     ana("POST", "/api/recipes", {"title": "Flan", "ingredients": ["2 eggs", "1 cup milk"], "steps": ["x"]})
-    file = {"file": ("r.json", json.dumps(ana.get("/api/export")).encode())}
-    answer = ana("POST", "/api/import/file", files=file)
-    assert answer["saved"] == 0 and answer["skipped"] == ["Flan: already here"]
-    assert ana("POST", "/api/import/file", files=file, data={"anyway": "1"})["saved"] == 1
+    got = ana.bring("r.json", json.dumps(ana.get("/api/export")))["Flan"]
+    assert got["state"] == "similar"
+    ana("POST", "/api/import/batch/retry", {"ids": [got["id"]], "anyway": True})
+    assert ana.finished()["items"][1]["state"] == "added" and ana.get("/api/recipes?q=flan")["total"] == 2
 
 
 def test_details_from_the_site_are_kept(ana, web):
@@ -326,6 +326,7 @@ def test_what_kind_of_dish_it_is():
 def test_every_dish_tag_exists():
     """dish_seed.txt may only use tags that are in tag_seed.txt."""
     known = {name for _, line in vocab._sections("tag_seed.txt") for name, _ in vocab._split(line)}
+    known = {name.lstrip("+") for name in known}
     for words in dishes._words().values():
         assert set(words.values()) <= known, set(words.values()) - known
 

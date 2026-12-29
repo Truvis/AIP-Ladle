@@ -111,33 +111,95 @@ export default async function calendarPage(root, params) {
     }),
   })
 
-  /** Adds a recipe, or anything typed ("Dinner at Mia's"), to a day. */
+  /**
+   * Adds a meal to a day: one of the recipes, a general idea such as "chicken + rice", or anything typed ("Dinner at Mia's").
+   * Pieces that are pressed are put together with a plus.
+   */
   const addMeal = guard(async (target) => {
     let meal = 'dinner'
     let made = target < today()
-    let chosen = null
-    const picked = h('p')
+    let recipe = null
+    const pieces = []
+    const ideas = await api('/api/plan/ideas')
+    const picked = h('p.picked')
     const search = suggestBox({
       placeholder: 'Search your recipes, or type anything',
       label: 'What to eat',
       source: async (text) => {
-        const { recipes } = await api(`/api/recipes?limit=8&q=${encodeURIComponent(text)}`)
-        return recipes.map((recipe) => ({ label: recipe.title, recipe }))
+        const { recipes } = await api(`/api/recipes?limit=6&q=${encodeURIComponent(text)}`)
+        const known = [...ideas.recent, ...ideas.usual].filter((idea) =>
+          idea.toLowerCase().includes(text.toLowerCase()),
+        )
+        return [...recipes.map((found) => ({ label: found.title, recipe: found })), ...known.slice(0, 4)]
       },
       onpick: (choice) => {
-        chosen = choice.recipe || { title: choice }
-        fill(picked, h('span.chip', chosen.title))
+        if (choice.recipe) {
+          recipe = choice.recipe
+          pieces.length = 0
+        } else setIdea(choice)
+        show()
       },
     })
+    const setIdea = (text) => {
+      recipe = null
+      pieces.splice(0, pieces.length, ...text.split(/\s*\+\s*/).filter(Boolean))
+    }
+    const buttons = []
+    /** @param {() => void} press What pressing it changes. `isOn` tells whether it is part of the choice now. */
+    const chipButton = (text, press, isOn) => {
+      const button = h('button.chip', { type: 'button', onclick: () => (press(), show()) }, text)
+      buttons.push([button, isOn])
+      return button
+    }
+    const idea = (text) =>
+      chipButton(
+        text,
+        () => setIdea(text),
+        () => pieces.join(' + ').toLowerCase() === text.toLowerCase(),
+      )
+    const piece = (text) =>
+      chipButton(
+        text,
+        () => {
+          recipe = null
+          if (pieces.includes(text)) pieces.splice(pieces.indexOf(text), 1)
+          else pieces.push(text)
+        },
+        () => pieces.includes(text),
+      )
+    function show() {
+      const chosen = recipe ? recipe.title : pieces.join(' + ')
+      fill(picked, chosen && h('span.chip', chosen))
+      for (const [button, isOn] of buttons) button.setAttribute('aria-pressed', String(isOn()))
+    }
+    const body = [
+      search,
+      picked,
+      h(
+        'details.ideas',
+        { open: true },
+        h('summary', 'Ideas without a recipe'),
+        h(
+          'div.stack.tight',
+          ideas.recent.length > 0 && [
+            h('p.help', 'You had before'),
+            h('div.chips', ideas.recent.slice(0, 8).map(idea)),
+          ],
+          h('p.help', 'Ready-made'),
+          h('div.chips', ideas.usual.map(idea)),
+          h('p.help', 'Or put one together'),
+          Object.entries(ideas.parts).map(([name, foods]) =>
+            h('div.idea-row', h('span.soft', name), h('div.chips', foods.map(piece))),
+          ),
+        ),
+      ),
+      segmented(MEALS, meal, (value) => (meal = value), 'Meal'),
+      checkbox('Already made', made, (on) => (made = on)),
+    ]
+    show()
     const done = await dialog(
       showDay(target, { weekday: 'long', month: 'long', day: 'numeric' }),
-      () => [
-        search,
-        picked,
-        segmented(MEALS, meal, (value) => (meal = value), 'Meal'),
-        checkbox('Already made', made, (on) => (made = on)),
-        h('div.room-for-list'),
-      ],
+      () => body,
       (close) =>
         h(
           'button.btn.main',
@@ -145,15 +207,17 @@ export default async function calendarPage(root, params) {
             type: 'button',
             onclick: guard(async () => {
               const typed = search.input.value.trim()
-              const what = typed ? { title: typed } : chosen // what is still in the box was typed last
-              if (!what) throw new Error("Choose a recipe or type what you're having.")
-              const entry = { day: target, meal, made, recipe_id: what.id, title: what.title, servings: what.servings }
-              await api('/api/plan', 'POST', { entries: [entry] })
+              const title = typed || pieces.join(' + ') // what is still in the box was typed last
+              if (!recipe && !title) throw new Error("Choose a recipe or an idea, or type what you're having.")
+              const what =
+                typed || !recipe ? { title } : { recipe_id: recipe.id, title: recipe.title, servings: recipe.servings }
+              await api('/api/plan', 'POST', { entries: [{ day: target, meal, made, ...what }] })
               close(true)
             }),
           },
           'Add to calendar',
         ),
+      { wide: true },
     )
     if (done) load()
   })
@@ -167,11 +231,16 @@ export default async function calendarPage(root, params) {
       made: Boolean(entry.made),
       servings: entry.servings,
     }
+    const title = h('input', { value: entry.title, oninput: (event) => (changes.title = event.target.value) })
+    const matching = `/?${(entry.foods || []).map((food) => `with=${encodeURIComponent(food)}`).join('&')}`
     const recipeLink = `/recipe/${entry.recipe_id}${entry.servings ? `?servings=${entry.servings}` : ''}`
     const done = await dialog(
       entry.title,
       () => [
         entry.recipe_id && h('div', h('a.btn', { href: recipeLink }, icon('recipes'), 'Open recipe')),
+        !entry.recipe_id && entry.title !== 'Private recipe' && field('What', title),
+        entry.foods?.length > 0 &&
+          h('div', h('a.btn', { href: matching }, icon('search'), `Recipes with ${entry.foods.join(' and ')}`)),
         h(
           'div.fields',
           field(
@@ -227,10 +296,11 @@ export default async function calendarPage(root, params) {
     const sunday = view === 'week' ? startOfWeek(day) : startOfWeek(today())
     const from = sunday < today() ? today() : sunday
     const answer = await api(`/api/plan?from=${from}&to=${addDays(sunday, 6)}`)
-    const upcoming = answer.entries.filter((entry) => entry.recipe_id && !entry.made)
-    if (!upcoming.length) throw new Error('There are no recipes planned for the rest of that week.')
+    const upcoming = answer.entries.filter((entry) => (entry.recipe_id || entry.foods?.length) && !entry.made)
+    if (!upcoming.length) throw new Error('Nothing to shop for is planned for the rest of that week.')
     const recipes = await Promise.all(
       upcoming.map(async (entry) => {
+        if (!entry.recipe_id) return { title: entry.title } // "chicken + rice"
         const recipe = await api(`/api/recipes/${entry.recipe_id}`)
         return {
           id: recipe.id,

@@ -171,6 +171,34 @@ class Client:
     def get(self, path, status=200):
         return self("GET", path, status=status)
 
+    def upload(self, name, content, status=200, **query):
+        """Send one file to be imported in the background."""
+        r = self.s.post(
+            self.base + "/api/import/upload",
+            params={"name": name, **query},
+            data=content,
+            headers={"X-Ladle": "1"},
+        )
+        assert r.status_code == status, (name, r.status_code, r.text[:400])
+        return r.json()
+
+    def bring(self, name, content, **query):
+        """Import one file and wait until everything in it is done. Returns the items by title or name."""
+        self.upload(name, content, **query)
+        return {item["title"] or item["url"]: item for item in self.finished()["items"]}
+
+    def finished(self, seconds=60):
+        """Wait until the queue is empty and return it."""
+        import time
+
+        end = time.time() + seconds
+        while time.time() < end:
+            got = self.get("/api/import/batch")
+            if not got["busy"]:
+                return got
+            time.sleep(0.05)
+        raise AssertionError(f"still busy: {got}")
+
 
 @pytest.fixture(scope="session")
 def people(server):

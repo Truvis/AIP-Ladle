@@ -15,9 +15,10 @@ from urllib.parse import urlsplit
 
 from starlette.responses import FileResponse, JSONResponse
 
-from . import images
+from . import images, nutrition, upkeep
 from .importer import same_page
 from .ingredients import parse_block
+from .steps import explain
 from .vocab import Vocab, key
 from .web import Fail, as_id, as_number, route
 
@@ -70,16 +71,30 @@ def full(ctx, recipe):
         recipe[name] = json.loads(recipe[name])
     recipe.pop("source_key", None)  # only for finding duplicates
     recipe["ingredients"] = ctx.all(
-        "SELECT i.section, i.original, i.qty, i.qty_max, i.unit, i.rest, i.name, f.name AS food, t.name AS tag "
+        "SELECT i.section, i.original, i.qty, i.qty_max, i.unit, i.rest, i.alt_qty, i.alt_unit, i.name, i.part, i.pos, "
+        "f.name AS food, f.aisle, t.name AS tag "
         "FROM ingredients i LEFT JOIN foods f ON f.id=i.food_id LEFT JOIN tags t ON t.id=f.tag_id "
-        "WHERE i.recipe_id=? ORDER BY i.pos",
+        "WHERE i.recipe_id=? ORDER BY i.pos, i.id",
         rid,
     )
+    recipe["ingredients"] = _lines(recipe["ingredients"])
+    recipe["facts"] = nutrition.read(ctx.con, rid)
+    for step, about in zip(
+        recipe["steps"], explain(recipe["steps"], recipe["ingredients"], recipe["notes"]), strict=True
+    ):
+        step["about"] = about
     recipe["tags"] = ctx.all(
         "SELECT t.name, t.kind, rt.source FROM recipe_tags rt JOIN tags t ON t.id=rt.tag_id "
-        "WHERE rt.recipe_id=? AND rt.source<>'hidden' ORDER BY t.kind='ingredient', t.name",
+        "WHERE rt.recipe_id=? AND rt.source<>'hidden' ORDER BY t.kind='staple', t.kind='ingredient', t.name",
         rid,
     )
+    recipe["hidden_tags"] = [
+        row["name"]
+        for row in ctx.all(
+            "SELECT t.name FROM recipe_tags rt JOIN tags t ON t.id=rt.tag_id WHERE recipe_id=? AND rt.source='hidden'",
+            rid,
+        )
+    ]
     pictures = ctx.all("SELECT id FROM images WHERE recipe_id=? ORDER BY pos", rid)
     recipe["images"] = [picture["id"] for picture in pictures]
     recipe["reviews"] = ctx.all(
@@ -97,6 +112,20 @@ def full(ctx, recipe):
     if ctx.user:
         recipe.update(_history(ctx, rid))
     return recipe
+
+
+def _lines(rows):
+    """Put the further foods of a line ("sugar + salt") in the "more" of the line itself."""
+    lines: list[dict] = []
+    for row in rows:
+        place, part = row.pop("pos"), row["part"]
+        if part and lines:
+            lines[-1]["more"].append(row)
+        else:
+            lines.append({**row, "more": [], "pos": place})
+    for line in lines:
+        del line["pos"], line["part"]  # the aisle is needed once more, to explain the steps
+    return lines
 
 
 def _history(ctx, rid):
@@ -118,6 +147,27 @@ def _history(ctx, rid):
             date.today().isoformat(),
         ),
     }
+
+
+@route("/api/recipes/{id:int}/group", "POST", "user")
+def group_lines(ctx):
+    """Give some ingredients a heading, after somebody confirmed which ones "the sauce ingredients" are.
+
+    {"section": "Sauce", "lines": [places in the list]}. The text of the ingredients isn't touched.
+    """
+    recipe = get_editable(ctx, ctx.path["id"])
+    section = ctx.text("section", 100, "Give the group a name.")
+    places = {place for place in ctx.items("lines") if isinstance(place, int)}
+    known = {row["pos"] for row in ctx.all("SELECT pos FROM ingredients WHERE recipe_id=?", recipe["id"])}
+    if not places or not places <= known:
+        raise Fail("Choose the ingredients that belong to it.")
+    remember(ctx, recipe["id"], f"Grouped the ingredients of the {section.lower()}")
+    for place in places:
+        ctx.con.execute(
+            "UPDATE ingredients SET section=? WHERE recipe_id=? AND pos=?", (section, recipe["id"], place)
+        )
+    upkeep.reread(ctx.con, recipe["id"])
+    return full(ctx, get_visible(ctx, recipe["id"]))
 
 
 @route("/api/recipes/{id:int}")
@@ -182,6 +232,12 @@ SORTS = {
     "quickest": "r.total_min IS NULL, r.total_min, r.title COLLATE NOCASE, r.id",
     "most_made": "times_made DESC, r.title COLLATE NOCASE, r.id",
     "longest_ago": "times_made=0, last_made, r.title COLLATE NOCASE, r.id",
+    # by what is in a serving
+    "protein": "protein IS NULL, protein DESC, r.title COLLATE NOCASE, r.id",
+    "fiber": "fiber IS NULL, fiber DESC, r.title COLLATE NOCASE, r.id",
+    "calories": "calories IS NULL, calories, r.title COLLATE NOCASE, r.id",
+    "carbs": "carbs IS NULL, carbs, r.title COLLATE NOCASE, r.id",
+    "sodium": "sodium IS NULL, sodium, r.title COLLATE NOCASE, r.id",
 }
 MOST_AT_ONCE = 200  # recipes in one answer
 
@@ -224,6 +280,8 @@ def search(ctx):
     with, without            ingredients to require or avoid. Can be repeated.
     tag                      tags to require. Can be repeated.
     max_min                  the longest total time in minutes
+    min_protein, max_carbs …  the least or most of a nutrition fact in one serving (see nutrition.FACTS). Recipes
+                             whose nutrition isn't known are left out.
     favorites, mine, never_made   "1" to show only those (signed in)
     collection               a collection's id
     have, pantry             "what can I make?": foods at hand, and "1" to include the pantry
@@ -260,6 +318,15 @@ def search(ctx):
         )
     if query.get("max_min"):
         where.add("r.total_min<=?", _whole(query["max_min"], 0))
+    for name in nutrition.FACTS:
+        for prefix, sign in (("min_", ">="), ("max_", "<=")):
+            limit_to = as_number(query.get(prefix + name), 100_000)
+            if limit_to is None and query.get(prefix + name) in ("0", "0.0"):
+                limit_to = 0.0
+            if limit_to is not None:
+                where.add(
+                    f"EXISTS(SELECT 1 FROM nutrition x WHERE x.recipe_id=r.id AND x.{name}{sign}?)", limit_to
+                )
     if query.get("collection"):
         where.add(
             "EXISTS(SELECT 1 FROM collection_recipes x JOIN collections c ON c.id=x.collection_id "
@@ -273,7 +340,8 @@ def search(ctx):
     missing = None
     have = [name[:100] for name in query.getlist("have") if name.strip()][:60]
     if ctx.user and query.get("pantry"):
-        pantry = "SELECT f.name FROM pantry p JOIN foods f ON f.id=p.food_id WHERE p.household_id=?"
+        pantry = "SELECT f.name FROM pantry p JOIN foods f ON f.id=p.food_id WHERE p.household_id=? "
+        pantry += "AND (p.qty IS NULL OR p.qty>0)"
         have += [food["name"] for food in ctx.all(pantry, ctx.hid)]
     if have or query.get("pantry"):
         missing = _what_is_missing(ctx, vocab, have, where)
@@ -330,8 +398,9 @@ def _list_rows(ctx, where, order, limit, offset):
         (SELECT ROUND(AVG(rating),1) FROM reviews v WHERE v.recipe_id=r.id) AS rating,
         EXISTS(SELECT 1 FROM favorites f WHERE f.recipe_id=r.id AND f.user_id={int(uid)}) AS favorite,
         (SELECT MAX(day) FROM plan p WHERE p.recipe_id=r.id AND p.made=1 AND p.household_id={int(hid)}) AS last_made,
-        (SELECT COUNT(*) FROM plan p WHERE p.recipe_id=r.id AND p.made=1 AND p.household_id={int(hid)}) AS times_made
-        FROM recipes r WHERE {where.sql} ORDER BY {order} LIMIT ? OFFSET ?""",
+        (SELECT COUNT(*) FROM plan p WHERE p.recipe_id=r.id AND p.made=1 AND p.household_id={int(hid)}) AS times_made,
+        n.calories, n.protein, n.fiber, n.carbs, n.sodium, n.source AS nutrition_source
+        FROM recipes r LEFT JOIN nutrition n ON n.recipe_id=r.id WHERE {where.sql} ORDER BY {order} LIMIT ? OFFSET ?""",
         *where.values,
         limit,
         offset,
@@ -341,7 +410,7 @@ def _list_rows(ctx, where, order, limit, offset):
     ids = ",".join(str(row["id"]) for row in rows) or "0"
     for rid, name in ctx.con.execute(
         "SELECT rt.recipe_id, t.name FROM recipe_tags rt JOIN tags t ON t.id=rt.tag_id "
-        f"WHERE rt.recipe_id IN ({ids}) AND rt.source<>'hidden' ORDER BY t.kind='ingredient', t.id"
+        f"WHERE rt.recipe_id IN ({ids}) AND rt.source<>'hidden' ORDER BY t.kind='staple', t.kind='ingredient', t.id"
     ):
         tags.setdefault(rid, []).append(name)
     for row in rows:
@@ -352,7 +421,7 @@ def _list_rows(ctx, where, order, limit, offset):
 def _what_is_missing(ctx, vocab, have, where):
     """For "what can I make?": recipes that use something at hand, and what else each one needs.
 
-    Only foods with a tag count. Salt, oil, broth and the like are taken as given.
+    Staples such as salt, oil and broth don't count. They are taken as given.
 
     Returns {recipe id: [names of missing foods]}, fewest missing first. Among equals, the recipe that uses
     the most of what is there comes first.
@@ -367,20 +436,31 @@ def _what_is_missing(ctx, vocab, have, where):
         if tag and (not food or key(food["name"]) == key(tag["name"]) or key(tag["name"]) == key(name)):
             tags.add(tag["id"])
 
-    needed: dict[int, dict[int, tuple[str, bool]]] = {}  # recipe -> food -> (name, whether it is at hand)
-    for row in ctx.con.execute(
-        "SELECT r.id AS rid, f.id AS food_id, f.name, f.tag_id FROM recipes r "
-        "JOIN ingredients i ON i.recipe_id=r.id JOIN foods f ON f.id=i.food_id AND f.tag_id IS NOT NULL "
+    rows = ctx.con.execute(
+        "SELECT r.id AS rid, i.pos, i.part, f.name, f.id AS food_id, f.tag_id FROM recipes r "
+        "JOIN ingredients i ON i.recipe_id=r.id JOIN foods f ON f.id=i.food_id "
+        "JOIN tags t ON t.id=f.tag_id AND (t.kind='ingredient' OR i.part='or') "
         f"WHERE {where.sql}",
         where.values,
-    ):
-        at_hand = row["food_id"] in foods or row["tag_id"] in tags
-        needed.setdefault(row["rid"], {})[row["food_id"]] = (row["name"], at_hand)
-
+    ).fetchall()
+    at_hand = {
+        (row["rid"], row["food_id"]) for row in rows if row["food_id"] in foods or row["tag_id"] in tags
+    }
+    # "Butter or olive oil": having either one is enough.
+    replaced = {
+        (row["rid"], row["pos"])
+        for row in rows
+        if row["part"] == "or" and (row["rid"], row["food_id"]) in at_hand
+    }
+    needed: dict[int, dict[str, bool]] = {}  # recipe -> name of a food -> whether it is at hand
+    for row in rows:
+        if row["part"] != "or":
+            have_it = (row["rid"], row["food_id"]) in at_hand or (row["rid"], row["pos"]) in replaced
+            needed.setdefault(row["rid"], {})[row["name"]] = have_it
     missing = {
-        rid: [name for name, at_hand in uses.values() if not at_hand]
+        rid: [name for name, have_it in uses.items() if not have_it]
         for rid, uses in needed.items()
-        if any(at_hand for _, at_hand in uses.values())
+        if any(uses.values())
     }
     best_first = sorted(missing, key=lambda rid: (len(missing[rid]), -len(needed[rid]), -rid))
     return {rid: missing[rid] for rid in best_first}
@@ -438,7 +518,11 @@ DETAILS = {
     **dict.fromkeys(("rating", "rating_count"), int),
     **dict.fromkeys(("category", "cuisine", "keywords", "diet", "equipment", "read_by"), list),
     **dict.fromkeys(
-        ("updated", "method", "cost", "language", "publisher", "video", "photo_credit", "based_on"), str
+        (
+            *("updated", "method", "cost", "language", "publisher", "video", "photo_credit", "based_on"),
+            *("from_app", "difficulty", "added"),
+        ),
+        str,
     ),
 }
 
@@ -489,24 +573,32 @@ def resolve_tags(ctx, vocab, names, create=True):
     return list(dict.fromkeys(ids)), notes
 
 
-def index(con, rid):
-    """Refresh what text search knows about a recipe."""
-    recipe = con.execute("SELECT title, description, notes FROM recipes WHERE id=?", (rid,)).fetchone()
-    lines = con.execute(
-        "SELECT i.original, f.name FROM ingredients i LEFT JOIN foods f ON f.id=i.food_id WHERE recipe_id=?",
-        (rid,),
+def remember(ctx, rid, why):
+    """Keep a recipe as it is before this request changes it. See upkeep.remember()."""
+    upkeep.remember(ctx.con, rid, ctx.uid, why)
+
+
+@route("/api/recipes/{id:int}/versions", need="user")
+def versions(ctx):
+    """How this recipe was before its latest changes, newest first: when, what changed it and by whom."""
+    recipe = get_editable(ctx, ctx.path["id"])
+    rows = ctx.all(
+        "SELECT v.id, v.created_at, v.why, v.data, u.display_name AS name FROM revisions v "
+        "LEFT JOIN users u ON u.id=v.user_id WHERE v.recipe_id=? ORDER BY v.id DESC",
+        recipe["id"],
     )
-    # Both what was written and the standard name, so either finds it.
-    ingredients = " ".join(f"{original} {name or ''}" for original, name in lines)
-    tags = con.execute(
-        "SELECT t.name FROM recipe_tags rt JOIN tags t ON t.id=rt.tag_id WHERE recipe_id=? AND source<>'hidden'",
-        (rid,),
-    )
-    con.execute("DELETE FROM recipe_fts WHERE rowid=?", (rid,))
-    con.execute(
-        "INSERT INTO recipe_fts(rowid, title, description, ingredients, tags, notes) VALUES(?,?,?,?,?,?)",
-        (rid, recipe[0], recipe[1], ingredients, " ".join(row[0] for row in tags), recipe[2]),
-    )
+    return {"versions": [{**row, "data": json.loads(row["data"])} for row in rows]}
+
+
+@route("/api/recipes/{id:int}/versions/{version:int}", "POST", "user")
+def version_restore(ctx):
+    """Bring a recipe back to an earlier version. How it is now is kept as well, so this can be undone too."""
+    recipe = get_editable(ctx, ctx.path["id"])
+    found = ctx.one("SELECT * FROM revisions WHERE id=? AND recipe_id=?", ctx.path["version"], recipe["id"])
+    if not found:
+        raise Fail("That version is no longer kept.", 404)
+    remember(ctx, recipe["id"], "Went back to an earlier version")
+    write(ctx, json.loads(found["data"]), recipe["id"])
 
 
 def _new_id(con):
@@ -601,46 +693,13 @@ def write(ctx, data, rid=None):
         con.execute(
             f"UPDATE recipes SET {changes}, updated_at=CURRENT_TIMESTAMP WHERE id=?", (*values.values(), rid)
         )
-        con.execute("DELETE FROM ingredients WHERE recipe_id=?", (rid,))
-    con.executemany(
-        "INSERT INTO ingredients(recipe_id, pos, section, original, qty, qty_max, unit, rest, name, food_id) "
-        "VALUES(?,?,?,?,?,?,?,?,?,?)",
-        [
-            (
-                rid,
-                place,
-                item["section"][:100],
-                item["original"][:500],
-                item["qty"],
-                item["qty_max"],
-                item["unit"],
-                item["rest"][:500],
-                item["name"],
-                item["food_id"],
-            )
-            for place, item in enumerate(ingredients)
-        ],
-    )
-    notes = _write_tags(ctx, vocab, data, rid, ingredients)
+    chosen, notes = resolve_tags(ctx, vocab, rows_from(data.get("tags"), "tags", 60))
+    hidden, _ = resolve_tags(ctx, vocab, rows_from(data.get("hidden_tags"), "tags", 200), create=False)
+    known = {**values, "steps": steps, "nutrition": json.loads(values["nutrition"])}
+    upkeep.store(con, vocab, rid, known, ingredients, chosen, set(hidden) - set(chosen))
     if "images" in data:
         _write_images(ctx, rows_from(data.get("images"), "pictures", 20), rid)
-    index(con, rid)
     return rid, notes
-
-
-def _write_tags(ctx, vocab, data, rid, ingredients):
-    """Store a recipe's tags: the automatic ones, and the ones a person chose. Returns notes for the person."""
-    automatic = {vocab.foods[item["food_id"]]["tag_id"] for item in ingredients if item["food_id"]} - {None}
-    chosen, notes = resolve_tags(ctx, vocab, rows_from(data.get("tags"), "tags", 60))
-    hidden, _ = resolve_tags(ctx, vocab, rows_from(data.get("hidden_tags"), "tags", 60), create=False)
-    ctx.con.execute("DELETE FROM recipe_tags WHERE recipe_id=?", (rid,))
-    rows = [(tag, "hidden" if tag in hidden and tag not in chosen else "auto") for tag in automatic]
-    rows += [(tag, "manual") for tag in chosen if tag not in automatic]
-    ctx.con.executemany(
-        "INSERT INTO recipe_tags(recipe_id, tag_id, source) VALUES(?,?,?)",
-        [(rid, tag, source) for tag, source in rows],
-    )
-    return notes
 
 
 def _write_images(ctx, wanted, rid):
@@ -669,6 +728,7 @@ def create(ctx):
 def update(ctx):
     """Replace a recipe. See write() for what to send."""
     recipe = get_editable(ctx, ctx.path["id"])
+    remember(ctx, recipe["id"], "Edited")
     rid, notes = write(ctx, ctx.data, recipe["id"])
     return {"id": rid, "notes": notes}
 
@@ -737,7 +797,7 @@ def bulk(ctx):
                     "DO UPDATE SET source=CASE source WHEN 'hidden' THEN 'manual' ELSE source END",
                     (recipe["id"], tag_id),
                 )
-            index(ctx.con, recipe["id"])
+            upkeep.index(ctx.con, recipe["id"])
     if ctx.data.get("visibility") in VISIBILITIES:
         for recipe in recipes:
             ctx.con.execute(
@@ -807,6 +867,12 @@ def _schema_steps(steps):
     return out
 
 
+def _schema_nutrition(said):
+    """Nutrition with the names of schema.org, whoever gave it."""
+    names = {name: standard for name, (standard, _) in nutrition.FACTS.items()}
+    return {names.get(name, name): value for name, value in said.items() if name != "by"}
+
+
 def as_schema(recipe):
     """A recipe in the standard schema.org form, which other recipe apps can read.
 
@@ -831,7 +897,9 @@ def as_schema(recipe):
         "recipeInstructions": _schema_steps(recipe["steps"]),
         "keywords": ", ".join(tag["name"] for tag in recipe["tags"]),
         "nutrition": (
-            {"@type": "NutritionInformation", **recipe["nutrition"]} if recipe["nutrition"] else None
+            {"@type": "NutritionInformation", **_schema_nutrition(recipe["nutrition"])}
+            if recipe["nutrition"]
+            else None
         ),
         "url": recipe["source_url"] or None,
         "author": {"@type": "Person", "name": recipe["author"]} if recipe["author"] else None,

@@ -11,6 +11,7 @@ opening and closing the database, reading the request, and turning errors into a
 import json
 import logging
 import math
+import secrets
 import sqlite3
 
 from starlette.concurrency import run_in_threadpool
@@ -197,11 +198,34 @@ async def _read_form(request):
     return data, files
 
 
-async def _read_request(request):
+async def _read_to_disk(request):
+    """A large file that was sent as it is, as (data, files) with the place on disk instead of its bytes.
+
+    Its name is in the address (?name=...), because the whole body is the file. The handler moves it away; if it
+    doesn't, the endpoint removes it.
+    """
+    config.QUEUE_DIR.mkdir(parents=True, exist_ok=True)
+    place, size = config.QUEUE_DIR / f"upload-{secrets.token_urlsafe(12)}", 0
+    try:
+        with place.open("wb") as file:
+            async for piece in request.stream():
+                size += len(piece)
+                if size > config.MAX_IMPORT:
+                    raise Fail(f"That's too large. The limit is {config.MAX_IMPORT // 1048576} MB.", 413)
+                file.write(piece)
+    except BaseException:
+        place.unlink(missing_ok=True)
+        raise
+    return dict(request.query_params), {"file": [(request.query_params.get("name") or "file", place)]}
+
+
+async def _read_request(request, to_disk=False):
     """What was sent, as (data, files). Refuses requests that another website made in someone's name."""
     # A browser lets another site send a form here with the person's cookie, but not add this header.
     if request.headers.get("x-ladle") != "1":
         raise Fail("That request didn't come from the app.", 403)
+    if to_disk:
+        return await _read_to_disk(request)
     if int(request.headers.get("content-length") or 0) > config.MAX_UPLOAD:
         raise Fail(TOO_LARGE, 413)
     if request.headers.get("content-type", "").startswith("multipart/"):
@@ -225,7 +249,7 @@ def _set_cookies(ctx, answer):
         )
 
 
-def route(path, method="GET", need=None, slow=False):
+def route(path, method="GET", need=None, slow=False, companion=False, to_disk=False):
     """Connect an address to the function below it.
 
     path:   for example "/api/recipes/{id:int}"
@@ -234,6 +258,9 @@ def route(path, method="GET", need=None, slow=False):
     slow:   for handlers that wait on something else, such as another website. Changes normally hold the
             database's write lock from start to finish, so two at once can't trip over each other. A slow one
             would make everybody wait, so it takes the lock itself, once it has what it needs (ctx.lock()).
+
+    companion: also open to the browser extension, which sends a key instead of a cookie (see companion.py)
+    to_disk: the body is one large file, which is written to the disk instead of read into memory
 
     The function returns something that can be sent as JSON, nothing (which answers {"ok": true}), or a
     Starlette Response. To refuse, it raises Fail.
@@ -246,6 +273,8 @@ def route(path, method="GET", need=None, slow=False):
             """Runs in a worker thread, because the database and pictures would hold up other visitors."""
             with db.session() as con:
                 user = auth.user_for(con, request.cookies.get(auth.COOKIE))
+                if companion and not user:
+                    user = auth.companion_for(con, request.headers.get("authorization"))
                 if need and not user:
                     raise Fail("Sign in to do that.", 401)
                 if need == "admin" and not user["is_admin"]:
@@ -260,8 +289,9 @@ def route(path, method="GET", need=None, slow=False):
 
         async def endpoint(request):
             """Reads the request, runs the handler, and turns anything that goes wrong into an answer."""
+            files: dict = {}
             try:
-                data, files = await _read_request(request) if method != "GET" else ({}, {})
+                data, files = await _read_request(request, to_disk) if method != "GET" else ({}, {})
                 return await run_in_threadpool(work, request, data, files)
             except Fail as e:
                 return JSONResponse({"error": str(e), **e.extra}, e.status)
@@ -278,6 +308,9 @@ def route(path, method="GET", need=None, slow=False):
                 log.exception("%s %s", method, request.url.path)
                 text = "Something went wrong on the server. The log has the details."
                 return JSONResponse({"error": text}, 500)
+            finally:
+                for _, place in files.get("file", []) if to_disk else []:
+                    place.unlink(missing_ok=True)  # unless the handler moved it
 
         routes.append(Route(path, endpoint, methods=[method]))
         described.append({"path": path, "method": method, "need": need, "handler": handler})

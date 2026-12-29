@@ -138,7 +138,21 @@ async function open({ redraw = false, scroll = 0 } = {}) {
   if (!isOpen()) return
 
   const position = redraw ? scrollY : scroll
+  const typingIn = redraw && main.contains(document.activeElement) ? document.activeElement : null
   fill(main, root)
+  if (typingIn) keepFocus(typingIn, root)
   scrollTo(0, position)
   if (!redraw) main.focus({ preventScroll: true }) // so keyboards and screen readers start at the new page
+}
+
+/** After drawing a page again: puts the cursor back in the text box somebody was typing in, at the same place. */
+function keepFocus(before, root) {
+  const nameOf = (box) => box.name || box.getAttribute('aria-label')
+  const same = [...root.querySelectorAll('input, textarea')].filter(
+    (box) => nameOf(box) && nameOf(box) === nameOf(before),
+  )
+  if (same.length !== 1) return
+  same[0].focus({ preventScroll: true })
+  if (typeof before.selectionStart === 'number' && typeof same[0].selectionStart === 'number')
+    same[0].setSelectionRange(before.selectionStart, before.selectionEnd)
 }

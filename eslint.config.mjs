@@ -1,8 +1,12 @@
 // Checks the interface code for mistakes:  npx eslint app/static
 const browser = Object.fromEntries(
-  ('window document location history navigator localStorage fetch alert confirm print console setTimeout clearTimeout setInterval ' +
+  (
+    'window document location history navigator localStorage fetch alert confirm print console setTimeout clearTimeout setInterval ' +
     'clearInterval addEventListener removeEventListener matchMedia scrollTo scrollY innerHeight URL URLSearchParams FormData Node ' +
-    'AudioContext self caches').split(' ').map((name) => [name, 'readonly']),
+    'AudioContext self caches Event getComputedStyle XMLHttpRequest ResizeObserver'
+  )
+    .split(' ')
+    .map((name) => [name, 'readonly']),
 )
 export default [
   {

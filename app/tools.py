@@ -1,0 +1,522 @@
+"""Work on the whole library: read everything again, fill gaps, let AI go over it, and check that nothing is broken.
+
+    rebuild   works out foods, tags, nutrition and the search again from the text of every recipe (see upkeep.py)
+    refetch   opens the page each recipe came from once more, and fills in what is missing here
+    ai        has AI fill gaps, name the groups of ingredients and write vague steps out in full
+    check     looks for damage in the database and for pictures without a file
+
+These take minutes or hours, so each runs as a job in the background. One runs at a time, and one that was cut off by a
+restart goes on where it was. No job throws anything away: a recipe is kept as it was before every change (see
+upkeep.remember), and what AI suggests is only used by itself when it passes the checks and somebody asked for that.
+"""
+
+import json
+import logging
+import threading
+
+from . import ai, browser, config, db, download, images, importer, nutrition, upkeep
+from .importing import _copy_pictures, _dish_tags, _read_link
+from .recipes import get_editable, get_visible, remember, visible, write
+from .vocab import FOOD_KINDS, Vocab
+from .web import Ctx, Fail, route
+
+log = logging.getLogger("ladle")
+
+KINDS = ("rebuild", "refetch", "ai", "check")
+BETWEEN_PAGES = 1.5  # seconds between two pages when refetching, so no site takes it for an attack
+GIVE_UP_AFTER = 5  # times in a row that AI can't be reached
+SITE_NAMES = {name: standard for name, (standard, _) in nutrition.FACTS.items()}
+
+_new_work = threading.Event()
+
+
+# --- addresses -----------------------------------------------------------------------------------
+
+
+@route("/api/tools", need="admin")
+def overview(ctx):
+    """What could be better in the library, as counts, and the jobs that ran last."""
+    counts = {
+        "recipes": "1",
+        "unclear": "r.unclear>0",
+        "no_nutrition": "NOT EXISTS(SELECT 1 FROM nutrition n WHERE n.recipe_id=r.id AND n.source<>'')",
+        "estimated": "EXISTS(SELECT 1 FROM nutrition n WHERE n.recipe_id=r.id AND n.source IN ('estimate','ai'))",
+        "no_picture": "NOT EXISTS(SELECT 1 FROM images i WHERE i.recipe_id=r.id)",
+        "no_time": "r.total_min IS NULL",
+        "no_servings": "r.servings IS NULL",
+        "no_steps": "r.steps='[]'",
+        "unread": "EXISTS(SELECT 1 FROM ingredients i WHERE i.recipe_id=r.id AND i.food_id IS NULL)",
+        "with_source": "r.source_url<>''",
+    }
+    sums = ", ".join(f"COALESCE(SUM({condition}),0) AS {name}" for name, condition in counts.items())
+    out = ctx.one(f"SELECT {sums} FROM recipes r WHERE {visible(ctx)}")
+    out["suggestions"] = ctx.one(
+        f"SELECT COUNT(*) AS n FROM suggestions s JOIN recipes r ON r.id=s.recipe_id WHERE {visible(ctx)}"
+    )["n"]
+    out["learned"] = ctx.one("SELECT COUNT(*) AS n FROM foods WHERE needs_review=1")["n"]
+    return {
+        "counts": out,
+        "jobs": ctx.all("SELECT * FROM jobs ORDER BY id DESC LIMIT 8"),
+        "ai": ai.enabled(ctx.settings),
+        "browser": browser.available(),
+        "size": config.DB_PATH.stat().st_size,
+    }
+
+
+@route("/api/tools/browser", need="admin", slow=True)
+def browser_state(ctx):
+    """Whether the browser that opens difficult pages is there, and which one it is."""
+    return {"set_up": browser.available(), "browser": browser.health()}
+
+
+@route("/api/tools/jobs", "POST", "admin")
+def job_start(ctx):
+    """Start a job: {"kind"}, one of KINDS. For "ai" also:
+
+    only    "gaps" (the default) for recipes that miss something or have vague steps, or "all"
+    apply   true to use what passes the checks straight away. Otherwise everything waits for somebody to look.
+    """
+    kind = ctx.data.get("kind")
+    if kind not in KINDS:
+        raise Fail("Choose what to do.")
+    if ctx.one("SELECT 1 FROM jobs WHERE state='running'"):
+        raise Fail("Something is running already. Wait until it is done, or stop it.")
+    if kind == "ai" and not ai.enabled(ctx.settings):
+        raise Fail("AI isn't set up. Turn it on in Settings first.")
+    options = {
+        "only": "all" if ctx.data.get("only") == "all" else "gaps",
+        "apply": ctx.data.get("apply") is True,
+    }
+    row = ctx.con.execute(
+        "INSERT INTO jobs(user_id, kind, options) VALUES(?,?,?)", (ctx.uid, kind, json.dumps(options))
+    )
+    _new_work.set()
+    return {"id": row.lastrowid}
+
+
+@route("/api/tools/jobs/{id:int}", need="admin")
+def job_read(ctx):
+    """How far a job is."""
+    job = ctx.one("SELECT * FROM jobs WHERE id=?", ctx.path["id"])
+    if not job:
+        raise Fail("That job is no longer known.", 404)
+    return job
+
+
+@route("/api/tools/jobs/{id:int}", "DELETE", "admin")
+def job_stop(ctx):
+    """Stop a job. What it did so far stays."""
+    ctx.con.execute(
+        "UPDATE jobs SET state='stopped', finished_at=CURRENT_TIMESTAMP WHERE id=? AND state='running'",
+        (ctx.path["id"],),
+    )
+
+
+@route("/api/tools/suggestions", need="admin")
+def suggestions(ctx):
+    """What AI would change, 20 recipes at a time: ?offset=20."""
+    offset = int(ctx.query.get("offset") or 0) if str(ctx.query.get("offset") or "0").isdigit() else 0
+    rows = ctx.all(
+        f"SELECT s.recipe_id FROM suggestions s JOIN recipes r ON r.id=s.recipe_id WHERE {visible(ctx)} "
+        "ORDER BY s.warnings<>'[]', s.recipe_id LIMIT 20 OFFSET ?",
+        offset,
+    )
+    total = f"SELECT COUNT(*) AS n FROM suggestions s JOIN recipes r ON r.id=s.recipe_id WHERE {visible(ctx)}"
+    return {
+        "total": ctx.one(total)["n"],
+        "suggestions": [_with_original(ctx, row["recipe_id"]) for row in rows],
+    }
+
+
+@route("/api/tools/suggestions", "POST", "admin")
+def suggestions_all(ctx):
+    """Use every suggestion that passed the checks, {"apply": true}, or drop all of them, {"apply": false}."""
+    done = 0
+    for row in ctx.all(
+        f"SELECT s.* FROM suggestions s JOIN recipes r ON r.id=s.recipe_id WHERE {visible(ctx)} ORDER BY s.recipe_id"
+    ):
+        if ctx.data.get("apply") is True and row["warnings"] != "[]":
+            continue
+        if ctx.data.get("apply") is True:
+            _apply(ctx, row["recipe_id"], json.loads(row["changes"]))
+        ctx.con.execute("DELETE FROM suggestions WHERE recipe_id=?", (row["recipe_id"],))
+        done += 1
+    return {"done": done}
+
+
+@route("/api/recipes/{id:int}/suggestion", need="user")
+def suggestion(ctx):
+    """What AI would change about one recipe, next to how it is now."""
+    return _with_original(ctx, get_editable(ctx, ctx.path["id"])["id"])
+
+
+@route("/api/recipes/{id:int}/suggestion", "POST", "user", slow=True)
+def suggestion_make(ctx):
+    """Have AI look at one recipe now. Answers with what it would change. Nothing is saved yet."""
+    recipe = get_editable(ctx, ctx.path["id"])
+    if not ai.enabled(ctx.settings):
+        raise Fail("AI isn't set up. An admin can turn it on in Settings.")
+    try:
+        found = _ask_ai(ctx, recipe["id"], Vocab(ctx.con))
+    except ai.AIError as e:
+        raise Fail(str(e), 502) from e
+    ctx.lock()
+    _keep_suggestion(ctx.con, recipe["id"], *found)
+    return _with_original(ctx, recipe["id"])
+
+
+@route("/api/recipes/{id:int}/suggestion", "PUT", "user")
+def suggestion_use(ctx):
+    """Use the suggestion for a recipe: {"use": ["steps", "sections", ...]}. An empty list drops it."""
+    recipe = get_editable(ctx, ctx.path["id"])
+    row = ctx.one("SELECT * FROM suggestions WHERE recipe_id=?", recipe["id"])
+    if not row:
+        raise Fail("That suggestion is no longer there.", 404)
+    use = [name for name in ctx.items("use") if isinstance(name, str)]
+    changes = {name: value for name, value in json.loads(row["changes"]).items() if name in use}
+    if changes:
+        _apply(ctx, recipe["id"], changes)
+    ctx.con.execute("DELETE FROM suggestions WHERE recipe_id=?", (recipe["id"],))
+
+
+def _with_original(ctx, rid):
+    """A suggestion with the parts of the recipe it is about. "changes" is empty when there is nothing to change."""
+    row = ctx.one("SELECT * FROM suggestions WHERE recipe_id=?", rid)
+    now = upkeep.as_data(ctx.con, rid)
+    return {
+        "id": rid,
+        "title": now["title"],
+        "changes": json.loads(row["changes"]) if row else {},
+        "warnings": json.loads(row["warnings"]) if row else [],
+        "now": {name: now[name] for name in ("ingredients", "steps", "notes")},
+    }
+
+
+# --- the worker ----------------------------------------------------------------------------------
+
+
+def start(stop):
+    """Start the worker. `stop` is an event that ends it."""
+    threading.Thread(target=_work, args=(stop,), daemon=True).start()
+
+
+def _work(stop):
+    """Runs one job after another."""
+    while not stop.is_set():
+        try:
+            with db.session() as con:
+                job = con.execute("SELECT * FROM jobs WHERE state='running' ORDER BY id LIMIT 1").fetchone()
+            if job:
+                _run(dict(job), stop)
+                continue
+        except Exception:
+            log.exception("The worker for long jobs failed")
+        _new_work.wait(5)
+        _new_work.clear()
+
+
+def _run(job, stop):
+    """Run one job and write down how it ended."""
+    ending, note = "done", ""
+    try:
+        note = {"rebuild": _rebuild, "refetch": _refetch, "ai": _improve, "check": _check}[job["kind"]](
+            job, stop
+        ) or ""
+    except _Stopped:
+        return  # by the person, who has set the state already, or because the app is closing and it goes on later
+    except Exception as e:
+        log.exception("The job %s failed", job["kind"])
+        ending, note = "failed", str(e) if isinstance(e, (Fail, ai.AIError)) else "The log has the details."
+    with db.session() as con:
+        con.execute(
+            "UPDATE jobs SET state=?, note=?, finished_at=CURRENT_TIMESTAMP WHERE id=? AND state='running'",
+            (ending, note, job["id"]),
+        )
+        con.execute("DELETE FROM jobs WHERE id NOT IN (SELECT id FROM jobs ORDER BY id DESC LIMIT 50)")
+
+
+class _Stopped(Exception):
+    """The job was stopped by somebody, or the app is closing."""
+
+
+def _step(con, job, stop, **changes):
+    """Write down how far a job is, and raise _Stopped if it has to end."""
+    job.update(changes)
+    con.execute(
+        "UPDATE jobs SET position=?, total=?, done=?, changed=?, failed=? WHERE id=?",
+        (*(job[name] for name in ("position", "total", "done", "changed", "failed")), job["id"]),
+    )
+    state = con.execute("SELECT state FROM jobs WHERE id=?", (job["id"],)).fetchone()
+    con.commit()
+    if stop.is_set() or not state or state[0] != "running":
+        raise _Stopped
+
+
+def _context(con, job):
+    """A Ctx for the person who started a job. It only touches recipes that person may see."""
+    user = con.execute(
+        "SELECT * FROM users WHERE id=? AND active=1 AND is_admin=1", (job["user_id"],)
+    ).fetchone()
+    if not user:
+        raise Fail("The account that started this is gone.")
+    return Ctx(None, con, dict(user), db.get_settings(con), {}, {})
+
+
+def _each_recipe(job, stop, condition, work, wait=0.0):
+    """Do something with each recipe that fits a condition, going on after the last one if the job was cut off.
+
+    work: called with (ctx, recipe id). Returns whether the recipe changed. A Fail or ImportProblem counts as failed.
+    """
+    with db.session() as con:
+        ctx = _context(con, job)
+        where = f"{visible(ctx)} AND ({condition})"
+        ids = [
+            row["id"]
+            for row in ctx.all(
+                f"SELECT r.id FROM recipes r WHERE {where} AND r.id>? ORDER BY r.id", job["position"]
+            )
+        ]
+        _step(con, job, stop, total=job["done"] + len(ids))
+    for rid in ids:
+        changed = failed = 0
+        with db.session() as con:
+            ctx = _context(con, job)
+            try:
+                if ctx.one("SELECT 1 FROM recipes WHERE id=?", rid):  # it may have been deleted meanwhile
+                    changed = int(bool(work(ctx, rid)))
+                con.commit()
+            except (Fail, download.ImportProblem) as e:
+                con.rollback()
+                log.info("Recipe %s was left as it is: %s", rid, e)
+                failed = 1
+            _step(
+                con,
+                job,
+                stop,
+                position=rid,
+                done=job["done"] + 1,
+                changed=job["changed"] + changed,
+                failed=job["failed"] + failed,
+            )
+        if wait and stop.wait(wait):
+            raise _Stopped
+
+
+# --- the jobs ------------------------------------------------------------------------------------
+
+
+def _rebuild(job, stop):
+    """Read every recipe again from its text, a few hundred at a time so that others can save in between."""
+    with db.session() as con:
+        ids = [
+            row["id"]
+            for row in con.execute("SELECT id FROM recipes WHERE id>? ORDER BY id", (job["position"],))
+        ]
+        _step(con, job, stop, total=job["done"] + len(ids))
+    known: dict = {}
+    for begin in range(0, len(ids), 200):
+        part = ids[begin : begin + 200]
+        with db.session() as con:
+            con.execute("BEGIN IMMEDIATE")
+            vocab = Vocab(con)
+            there = {
+                row[0]
+                for row in con.execute(f"SELECT id FROM recipes WHERE id IN ({','.join(map(str, part))})")
+            }
+            changed = sum(upkeep.reread(con, rid, vocab, known) for rid in part if rid in there)
+            _step(
+                con,
+                job,
+                stop,
+                position=part[-1],
+                done=job["done"] + len(part),
+                changed=job["changed"] + changed,
+            )
+    with db.session() as con:
+        con.execute("DELETE FROM recipe_fts WHERE rowid NOT IN (SELECT id FROM recipes)")
+        upkeep.forget_unused(con)
+    return ""
+
+
+def _check(job, stop):
+    """Look for damage: in the database file, in the links between its tables, and pictures without a file."""
+    with db.session() as con:
+        problems = [row[0] for row in con.execute("PRAGMA integrity_check(20)") if row[0] != "ok"]
+        problems += [
+            f"{row[0]}: row {row[1]} points at something that is gone"
+            for row in con.execute("PRAGMA foreign_key_check")
+        ]
+        lost = [
+            row["id"]
+            for row in con.execute("SELECT id FROM images").fetchall()
+            if not all(images.path(row["id"], size).exists() for size in images.SIZES)
+        ]
+        con.execute("INSERT INTO recipe_fts(recipe_fts) VALUES('optimize')")
+        con.execute("PRAGMA optimize")
+        pictures = con.execute("SELECT COUNT(*) FROM images").fetchone()[0]
+        recipes = con.execute("SELECT COUNT(*) FROM recipes").fetchone()[0]
+        _step(con, job, stop, total=recipes, done=recipes, failed=len(problems) + len(lost))
+    if lost:
+        problems.append(f"{len(lost)} of {pictures} pictures have lost their file")
+    if problems:
+        return "Found: " + "; ".join(problems[:10])
+    return f"No damage found. {recipes} recipes and {pictures} pictures were checked."
+
+
+def _refetch(job, stop):
+    """Fill gaps from the pages the recipes came from."""
+    gaps = (
+        "r.source_url<>'' AND (r.total_min IS NULL OR r.servings IS NULL OR r.steps='[]' OR r.details='{}' OR r.author='' "
+        "OR NOT EXISTS(SELECT 1 FROM images i WHERE i.recipe_id=r.id) "
+        "OR NOT EXISTS(SELECT 1 FROM ingredients i WHERE i.recipe_id=r.id) "
+        "OR NOT EXISTS(SELECT 1 FROM nutrition n WHERE n.recipe_id=r.id AND n.source IN ('site','person')) OR r.unclear>0)"
+    )
+    _each_recipe(job, stop, gaps, fill_from_site, BETWEEN_PAGES)
+
+
+def fill_from_site(ctx, rid):
+    """Open the page a recipe came from, and take over what is missing here. Nothing that is there is replaced."""
+    data = upkeep.as_data(ctx.con, rid)
+    found = _read_link(data["source_url"], lambda page, address: importer.read_html(page, address))
+    new = dict(data)
+    for name in (
+        "description",
+        "servings",
+        "yield_text",
+        "prep_min",
+        "cook_min",
+        "total_min",
+        "author",
+        "published",
+        "notes",
+    ):
+        new[name] = data[name] or found.get(name)
+    for name in ("ingredients", "steps"):
+        new[name] = data[name] or found[name]
+    # Headings such as "Sauce", if the list is otherwise the same
+    same_length = len(data["ingredients"]) == len(found["ingredients"])
+    if same_length and not any(item["section"] for item in data["ingredients"]):
+        new["ingredients"] = [
+            {**item, "section": other["section"]}
+            for item, other in zip(data["ingredients"], found["ingredients"], strict=True)
+        ]
+    new["nutrition"] = data["nutrition"] or found["nutrition"]
+    new["details"] = {**found["details"], **data["details"]}
+    if not data["tags"]:
+        new["tags"] = _dish_tags(Vocab(ctx.con), found["keywords"])
+    if not ctx.one("SELECT 1 FROM images WHERE recipe_id=?", rid) and found["images"]:
+        new["images"] = _copy_pictures(ctx, found["images"], data["source_url"], 1)
+    if new == data:
+        return False
+    ctx.lock()
+    remember(ctx, rid, "Filled in from the original page")
+    write(ctx, new, rid)
+    return True
+
+
+def _improve(job, stop):
+    """Let AI go over the recipes."""
+    options = json.loads(job["options"])
+    gaps = (
+        "r.unclear>0 OR r.description='' OR r.servings IS NULL OR r.total_min IS NULL "
+        "OR NOT EXISTS(SELECT 1 FROM nutrition n WHERE n.recipe_id=r.id AND n.source<>'')"
+    )
+    unanswered = 0
+
+    def work(ctx, rid):
+        """One recipe. Stops the whole job when AI seems to be gone, rather than failing thousands of times."""
+        nonlocal unanswered
+        if not ai.enabled(ctx.settings):
+            raise ai.AIError("AI was switched off.")
+        try:
+            changes, warnings = _ask_ai(ctx, rid, Vocab(ctx.con))
+            unanswered = 0
+        except ai.AIError as e:
+            unanswered += 1
+            if unanswered >= GIVE_UP_AFTER:
+                raise
+            raise Fail(str(e)) from e
+        ctx.lock()
+        if options["apply"] and not warnings and changes:
+            _apply(ctx, rid, changes)
+            ctx.con.execute("DELETE FROM suggestions WHERE recipe_id=?", (rid,))
+        else:
+            _keep_suggestion(ctx.con, rid, changes, warnings)
+        return bool(changes)
+
+    _each_recipe(job, stop, "1" if options["only"] == "all" else gaps, work)
+
+
+# --- what AI suggests ----------------------------------------------------------------------------
+
+
+def _ask_ai(ctx, rid, vocab):
+    """Ask AI about one recipe. Returns (changes, warnings), with only what is really different."""
+    data = upkeep.as_data(ctx.con, rid)
+    names = [tag["name"] for tag in vocab.tags.values() if tag["kind"] not in (*FOOD_KINDS, "diet")]
+    asked = ("title", "ingredients", "steps", "notes", "servings", "prep_min", "cook_min", "total_min")
+    found = ai.improve(ctx.settings, {name: data[name] for name in asked}, names)
+    changes: dict = {}
+    warnings = [f"The AI noticed: {problem}" for problem in found["problems"][:10]]
+    if found["steps"] and found["steps"] != data["steps"]:
+        old, new = (" ".join(step["text"] for step in steps) for steps in (data["steps"], found["steps"]))
+        warnings += ai.check_steps(old, new, data, vocab) if data["steps"] else []
+        changes["steps"] = found["steps"]
+    if (
+        found["sections"]
+        and any(found["sections"])
+        and not any(item["section"] for item in data["ingredients"])
+    ):
+        changes["sections"] = found["sections"]
+    for name in ("description", "servings"):
+        if not data[name] and found[name]:
+            changes[name] = found[name]
+    if not (data["prep_min"] or data["cook_min"] or data["total_min"]):
+        for name in ("prep_min", "cook_min"):
+            if found[name]:
+                changes[name] = found[name]
+    # An estimate from the ingredients goes before one from AI, which can't add up as well.
+    known = nutrition.read(ctx.con, rid)
+    if len(found["nutrition"]) >= 4 and not (known and known["source"]):
+        changes["nutrition"] = found["nutrition"]
+    have = {
+        row["name"]
+        for row in ctx.all(
+            "SELECT t.name FROM recipe_tags rt JOIN tags t ON t.id=rt.tag_id WHERE recipe_id=?", rid
+        )
+    }
+    tags = [name for name in found["tags"] if name in names and name not in have]
+    if tags:
+        changes["tags"] = tags
+    return changes, warnings
+
+
+def _keep_suggestion(con, rid, changes, warnings):
+    """Keep a suggestion until somebody has looked at it. Without any change there is nothing to keep but warnings."""
+    con.execute("DELETE FROM suggestions WHERE recipe_id=?", (rid,))
+    if changes or warnings:
+        con.execute(
+            "INSERT INTO suggestions(recipe_id, changes, warnings) VALUES(?,?,?)",
+            (rid, json.dumps(changes), json.dumps(warnings)),
+        )
+
+
+def _apply(ctx, rid, changes):
+    """Change a recipe the way AI suggested. How it was is kept."""
+    get_visible(ctx, rid)
+    data = upkeep.as_data(ctx.con, rid)
+    remember(ctx, rid, "Improved with AI")
+    for name in ("steps", "description", "servings", "prep_min", "cook_min"):
+        if name in changes:
+            data[name] = changes[name]
+    if len(changes.get("sections", ())) == len(data["ingredients"]):
+        data["ingredients"] = [
+            {**item, "section": section}
+            for item, section in zip(data["ingredients"], changes["sections"], strict=True)
+        ]
+    if "nutrition" in changes:
+        data["nutrition"] = {SITE_NAMES[name]: str(value) for name, value in changes["nutrition"].items()} | {
+            "by": "ai"
+        }
+    data["tags"] = data["tags"] + changes.get("tags", [])
+    write(ctx, data, rid)

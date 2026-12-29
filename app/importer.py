@@ -995,6 +995,7 @@ NAMES = {
     "ai": "AI",
     "text": "the text you pasted",
     "photo": "text in the photo",
+    "app": "another app",
 }
 
 

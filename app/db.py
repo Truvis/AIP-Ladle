@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS sessions(
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at INTEGER NOT NULL);
 
--- The standard tags. kind: ingredient, course, cuisine, diet, method, occasion or other.
+-- The standard tags. kind: ingredient, staple, course, cuisine, diet, method, occasion or other.
 -- needs_review: made by a member and not looked at by an admin yet
 CREATE TABLE IF NOT EXISTS tags(
   id INTEGER PRIMARY KEY,
@@ -58,12 +58,13 @@ CREATE TABLE IF NOT EXISTS tags(
   needs_review INTEGER NOT NULL DEFAULT 0);
 
 -- The standard foods, as they appear on a shopping list. Several share a tag: chicken thighs and chicken
--- breast are both tagged "chicken". Staples such as salt and broth have no tag.
+-- breast are both tagged "chicken". needs_review: learned from a recipe, and not looked at by an admin yet.
 CREATE TABLE IF NOT EXISTS foods(
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL UNIQUE COLLATE NOCASE,
   aisle TEXT NOT NULL DEFAULT 'Other',
-  tag_id INTEGER REFERENCES tags(id) ON DELETE SET NULL);
+  tag_id INTEGER REFERENCES tags(id) ON DELETE SET NULL,
+  needs_review INTEGER NOT NULL DEFAULT 0);
 
 -- Every way of writing a food or tag, its own name included. key is the simplified form that text is
 -- compared with (see vocab.key); label is how it was typed.
@@ -79,6 +80,7 @@ CREATE TABLE IF NOT EXISTS aliases(
 -- source_url, source_name, author, published: where it came from. published is YYYY-MM-DD.
 -- source_key: source_url in a form for finding duplicates (see importer.same_page)
 -- details: JSON with what else the site said about it (see importer._details)
+-- unclear: how many steps leave the reader guessing (see steps.py)
 -- visibility: public (everyone), members (signed in) or private (only the owner)
 -- share_token: the secret part of the share link, or NULL while there is none
 CREATE TABLE IF NOT EXISTS recipes(
@@ -98,6 +100,7 @@ CREATE TABLE IF NOT EXISTS recipes(
   notes TEXT NOT NULL DEFAULT '',
   nutrition TEXT NOT NULL DEFAULT '{}',
   steps TEXT NOT NULL DEFAULT '[]',
+  unclear INTEGER NOT NULL DEFAULT 0,
   visibility TEXT NOT NULL DEFAULT 'public' CHECK(visibility IN ('public','members','private')),
   share_token TEXT UNIQUE,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -106,6 +109,9 @@ CREATE INDEX IF NOT EXISTS ix_recipes_owner ON recipes(owner_id);
 
 -- One line of a recipe's ingredients. qty, qty_max, unit and rest come from ingredients.parse().
 -- name: the standard food's name, or a cleaned-up version of the text when the food isn't known
+-- part: '' for the line itself. A further food in the same line has a row of its own with the same pos and
+-- original, and '+', '&' or 'or' here (see ingredients.PARTS).
+-- alt_qty, alt_unit: the same amount in another measure, from "(about 2 cups)"
 CREATE TABLE IF NOT EXISTS ingredients(
   id INTEGER PRIMARY KEY,
   recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
@@ -116,7 +122,9 @@ CREATE TABLE IF NOT EXISTS ingredients(
   unit TEXT NOT NULL DEFAULT '',
   rest TEXT NOT NULL DEFAULT '',
   name TEXT NOT NULL DEFAULT '',
-  food_id INTEGER REFERENCES foods(id) ON DELETE SET NULL);
+  food_id INTEGER REFERENCES foods(id) ON DELETE SET NULL,
+  part TEXT NOT NULL DEFAULT '',
+  alt_qty REAL, alt_unit TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_ing_recipe ON ingredients(recipe_id);
 CREATE INDEX IF NOT EXISTS ix_ing_food ON ingredients(food_id);
 
@@ -202,23 +210,39 @@ CREATE TABLE IF NOT EXISTS list_items(
   checked INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS ix_items_list ON list_items(list_id);
 
--- Foods a household always has. They start unchecked when a shopping list is made.
+-- What a household has at home.
+-- qty, unit: how much. qty is NULL for something that is simply always there, such as salt.
+-- pack_qty, pack_unit: what one can, bag or box of it holds. serving_qty, serving_unit: what counts as one serving.
+-- expires: YYYY-MM-DD or ''
 CREATE TABLE IF NOT EXISTS pantry(
   household_id INTEGER NOT NULL REFERENCES households(id) ON DELETE CASCADE,
   food_id INTEGER NOT NULL REFERENCES foods(id) ON DELETE CASCADE,
+  qty REAL, unit TEXT NOT NULL DEFAULT '',
+  pack_qty REAL, pack_unit TEXT NOT NULL DEFAULT '',
+  serving_qty REAL, serving_unit TEXT NOT NULL DEFAULT '',
+  expires TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
   PRIMARY KEY(household_id, food_id));
 
--- Text search. rowid is the recipe's id. Filled by recipes.index(). "porter" makes "roasting" find "roast".
+-- Text search. rowid is the recipe's id. Filled by upkeep.index(). "porter" makes "roasting" find "roast".
 CREATE VIRTUAL TABLE IF NOT EXISTS recipe_fts USING fts5(
   title, description, ingredients, tags, notes, tokenize='porter unicode61 remove_diacritics 2');
 
--- Links waiting to be added, and what became of them (see batch.py)
--- state: waiting, reading, added, duplicate, similar, incomplete or failed. note: the reason, for the person.
+-- Links and files waiting to be added, and what became of them (see batch.py)
+-- kind: url, page, photo, archive (an export of another app) or recipe (one out of such an export)
+-- url: the link, or the name of the file. file: its name in the queue folder.
+-- state: waiting, reading, added, duplicate, similar, incomplete, opened (an archive) or failed
+-- note: the reason, for the person. code: the same for the program, such as "blocked" (see download.ImportProblem)
+-- options: JSON with what the person chose for the whole batch
+-- anyway: 1 to save it even though it looks like another one or isn't complete
 -- after: the earliest time to try, in seconds since 1970
 CREATE TABLE IF NOT EXISTS import_queue(
   id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   url TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'url',
+  file TEXT NOT NULL DEFAULT '',
+  code TEXT NOT NULL DEFAULT '',
+  options TEXT NOT NULL DEFAULT '{}',
   state TEXT NOT NULL DEFAULT 'waiting',
   note TEXT NOT NULL DEFAULT '',
   title TEXT NOT NULL DEFAULT '',
@@ -227,6 +251,60 @@ CREATE TABLE IF NOT EXISTS import_queue(
   tries INTEGER NOT NULL DEFAULT 0,
   after INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS ix_queue_state ON import_queue(state);
+
+-- Recipes as they were before a change (see upkeep.remember). why: what changed it. data: JSON for recipes.write()
+CREATE TABLE IF NOT EXISTS revisions(
+  id INTEGER PRIMARY KEY,
+  recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  why TEXT NOT NULL,
+  data TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_revisions_recipe ON revisions(recipe_id);
+
+-- What AI would change about a recipe, until somebody has looked at it (see tools.py).
+-- changes: JSON with the new values. warnings: JSON list of what the checks found wrong with them.
+CREATE TABLE IF NOT EXISTS suggestions(
+  recipe_id INTEGER PRIMARY KEY REFERENCES recipes(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  changes TEXT NOT NULL,
+  warnings TEXT NOT NULL DEFAULT '[]');
+
+-- Long work on the whole library (see tools.py). kind: rebuild, refetch, ai or check
+-- state: running, done, stopped or failed. position: the last recipe that was dealt with, to go on after a restart.
+CREATE TABLE IF NOT EXISTS jobs(
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,
+  options TEXT NOT NULL DEFAULT '{}',
+  state TEXT NOT NULL DEFAULT 'running',
+  position INTEGER NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL DEFAULT 0,
+  done INTEGER NOT NULL DEFAULT 0,
+  changed INTEGER NOT NULL DEFAULT 0,
+  failed INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  finished_at TEXT NOT NULL DEFAULT '');
+
+-- Keys for the browser extension, one for each browser it was added to (see companion.py). Only a hash is kept.
+CREATE TABLE IF NOT EXISTS companions(
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_used TEXT NOT NULL DEFAULT '');
+
+-- What one serving contains (see nutrition.py). A column is NULL when that fact isn't known.
+-- source: site, person, ai or estimate. '' when an estimate was tried but too much was unknown.
+-- share: the part of the ingredients that an estimate counted. left_out: JSON list with the others.
+CREATE TABLE IF NOT EXISTS nutrition(
+  recipe_id INTEGER PRIMARY KEY REFERENCES recipes(id) ON DELETE CASCADE,
+  source TEXT NOT NULL,
+  share REAL NOT NULL DEFAULT 1,
+  left_out TEXT NOT NULL DEFAULT '[]',
+  calories REAL, fat REAL, saturated_fat REAL, trans_fat REAL, cholesterol REAL, sodium REAL,
+  carbs REAL, fiber REAL, sugar REAL, added_sugar REAL, protein REAL);
 
 -- Pairs of recipes that somebody said are not the same. The smaller id is always first.
 CREATE TABLE IF NOT EXISTS different(
@@ -241,6 +319,23 @@ NEW_COLUMNS = [
     ("recipes", "published", "TEXT NOT NULL DEFAULT ''"),  # 1.1
     ("recipes", "source_key", "TEXT NOT NULL DEFAULT ''"),  # 1.2
     ("recipes", "details", "TEXT NOT NULL DEFAULT '{}'"),  # 1.2
+    ("recipes", "unclear", "INTEGER NOT NULL DEFAULT 0"),  # 1.3
+    ("foods", "needs_review", "INTEGER NOT NULL DEFAULT 0"),  # 1.3
+    ("ingredients", "part", "TEXT NOT NULL DEFAULT ''"),  # 1.3
+    ("ingredients", "alt_qty", "REAL"),  # 1.3
+    ("ingredients", "alt_unit", "TEXT NOT NULL DEFAULT ''"),  # 1.3
+    ("import_queue", "kind", "TEXT NOT NULL DEFAULT 'url'"),  # 1.3
+    ("import_queue", "file", "TEXT NOT NULL DEFAULT ''"),  # 1.3
+    ("import_queue", "code", "TEXT NOT NULL DEFAULT ''"),  # 1.3
+    ("import_queue", "options", "TEXT NOT NULL DEFAULT '{}'"),  # 1.3
+    ("pantry", "qty", "REAL"),  # 1.3, like the rest
+    ("pantry", "unit", "TEXT NOT NULL DEFAULT ''"),
+    ("pantry", "pack_qty", "REAL"),
+    ("pantry", "pack_unit", "TEXT NOT NULL DEFAULT ''"),
+    ("pantry", "serving_qty", "REAL"),
+    ("pantry", "serving_unit", "TEXT NOT NULL DEFAULT ''"),
+    ("pantry", "expires", "TEXT NOT NULL DEFAULT ''"),
+    ("pantry", "note", "TEXT NOT NULL DEFAULT ''"),
 ]
 
 # Settings an admin can change, and what they are until then. The type of the default decides the type kept.
@@ -284,9 +379,9 @@ def session():
 
 def init():
     """Get everything ready when the app starts: folders, tables, the first household and the dictionary."""
-    from . import vocab  # here, because vocab.py is only needed once and imports would go round in a circle
+    from . import upkeep, vocab  # here, because imports would otherwise go round in a circle
 
-    for folder in (config.DATA_DIR, config.IMAGE_DIR, config.BACKUP_DIR):
+    for folder in (config.DATA_DIR, config.IMAGE_DIR, config.BACKUP_DIR, config.QUEUE_DIR):
         folder.mkdir(parents=True, exist_ok=True)
     with session() as con:
         con.execute("PRAGMA journal_mode=WAL")  # reading doesn't have to wait for writing
@@ -295,6 +390,8 @@ def init():
         if not con.execute("SELECT 1 FROM households").fetchone():
             con.execute("INSERT INTO households(name) VALUES('Home')")
         vocab.seed(con)
+        if upkeep.is_due(con):
+            upkeep.rebuild(con)
 
 
 def _add_new_columns(con):
