@@ -41,7 +41,9 @@ CREATE TABLE IF NOT EXISTS users(
   active INTEGER NOT NULL DEFAULT 1,
   household_id INTEGER NOT NULL REFERENCES households(id),
   prefs TEXT NOT NULL DEFAULT '{}',
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  email TEXT NOT NULL DEFAULT '',
+  last_seen TEXT NOT NULL DEFAULT '');
 
 -- One row for each signed-in device. expires_at is in seconds since 1970.
 CREATE TABLE IF NOT EXISTS sessions(
@@ -81,6 +83,7 @@ CREATE TABLE IF NOT EXISTS aliases(
 -- source_key: source_url in a form for finding duplicates (see importer.same_page)
 -- details: JSON with what else the site said about it (see importer._details)
 -- unclear: how many steps leave the reader guessing (see steps.py)
+-- nutrition_site: what the site said, once somebody chose other numbers, so that they can go back to it
 -- visibility: public (everyone), members (signed in) or private (only the owner)
 -- share_token: the secret part of the share link, or NULL while there is none
 CREATE TABLE IF NOT EXISTS recipes(
@@ -101,6 +104,7 @@ CREATE TABLE IF NOT EXISTS recipes(
   nutrition TEXT NOT NULL DEFAULT '{}',
   steps TEXT NOT NULL DEFAULT '[]',
   unclear INTEGER NOT NULL DEFAULT 0,
+  nutrition_site TEXT NOT NULL DEFAULT '',
   visibility TEXT NOT NULL DEFAULT 'public' CHECK(visibility IN ('public','members','private')),
   share_token TEXT UNIQUE,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -295,6 +299,25 @@ CREATE TABLE IF NOT EXISTS companions(
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   last_used TEXT NOT NULL DEFAULT '');
 
+-- Links that let somebody in once: an invitation, or a new password (see accounts.py). Only a hash is kept.
+-- kind: invite or reset. user_id: whose password it is for. expires_at is in seconds since 1970.
+CREATE TABLE IF NOT EXISTS links(
+  id INTEGER PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  email TEXT NOT NULL DEFAULT '',
+  options TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at INTEGER NOT NULL);
+
+-- Whom somebody mailed something, to suggest the address next time and to limit how much is sent.
+CREATE TABLE IF NOT EXISTS sent_mail(
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  address TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+
 -- What one serving contains (see nutrition.py). A column is NULL when that fact isn't known.
 -- source: site, person, ai or estimate. '' when an estimate was tried but too much was unknown.
 -- share: the part of the ingredients that an estimate counted. left_out: JSON list with the others.
@@ -305,6 +328,16 @@ CREATE TABLE IF NOT EXISTS nutrition(
   left_out TEXT NOT NULL DEFAULT '[]',
   calories REAL, fat REAL, saturated_fat REAL, trans_fat REAL, cholesterol REAL, sodium REAL,
   carbs REAL, fiber REAL, sugar REAL, added_sugar REAL, protein REAL);
+
+-- What a food contains, where somebody or AI said so. It goes before the built-in table in nutrition_seed.txt.
+-- The facts are for 100 grams. cup and each: what a cup and what one of it weigh, in grams.
+-- source: person, ai, or none (AI was asked and didn't know, so it isn't asked again)
+CREATE TABLE IF NOT EXISTS food_facts(
+  food_id INTEGER PRIMARY KEY REFERENCES foods(id) ON DELETE CASCADE,
+  source TEXT NOT NULL,
+  cup REAL, each REAL,
+  calories REAL, fat REAL, saturated_fat REAL, cholesterol REAL, sodium REAL,
+  carbs REAL, fiber REAL, sugar REAL, protein REAL);
 
 -- Pairs of recipes that somebody said are not the same. The smaller id is always first.
 CREATE TABLE IF NOT EXISTS different(
@@ -336,6 +369,9 @@ NEW_COLUMNS = [
     ("pantry", "serving_unit", "TEXT NOT NULL DEFAULT ''"),
     ("pantry", "expires", "TEXT NOT NULL DEFAULT ''"),
     ("pantry", "note", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "email", "TEXT NOT NULL DEFAULT ''"),  # 1.4
+    ("users", "last_seen", "TEXT NOT NULL DEFAULT ''"),  # 1.4
+    ("recipes", "nutrition_site", "TEXT NOT NULL DEFAULT ''"),  # 1.4
 ]
 
 # Settings an admin can change, and what they are until then. The type of the default decides the type kept.
@@ -349,9 +385,34 @@ DEFAULTS = {
     "ai_model": "",
     "ai_key": "",
     "ai_auto": True,  # let AI step in when a page has no readable recipe
+    "ai_nutrition": True,  # let AI look up what foods contain that the built-in table doesn't have
+    "smtp_host": "",  # the mail server. Empty means that nothing can be mailed
+    "smtp_port": "587",
+    "smtp_security": "starttls",  # starttls, ssl or none
+    "smtp_user": "",
+    "smtp_password": "",
+    "mail_from": "",  # the address mail comes from
+    "site_url": "",  # where people open this site, for links in mail
 }
+SECRETS = ("ai_key", "smtp_password")  # never sent to a browser, and left out of backups
 # These can also be set in the environment, which then wins and locks them in the app.
-ENV_OVERRIDES = {name: name.upper() for name in ("site_name", "ai_provider", "ai_url", "ai_model", "ai_key")}
+ENV_OVERRIDES = {
+    name: name.upper()
+    for name in (
+        "site_name",
+        "ai_provider",
+        "ai_url",
+        "ai_model",
+        "ai_key",
+        "smtp_host",
+        "smtp_port",
+        "smtp_security",
+        "smtp_user",
+        "smtp_password",
+        "mail_from",
+        "site_url",
+    )
+}
 
 
 def connect():
@@ -379,7 +440,7 @@ def session():
 
 def init():
     """Get everything ready when the app starts: folders, tables, the first household and the dictionary."""
-    from . import upkeep, vocab  # here, because imports would otherwise go round in a circle
+    from . import nutrition, upkeep, vocab  # here, because imports would otherwise go round in a circle
 
     for folder in (config.DATA_DIR, config.IMAGE_DIR, config.BACKUP_DIR, config.QUEUE_DIR):
         folder.mkdir(parents=True, exist_ok=True)
@@ -390,6 +451,7 @@ def init():
         if not con.execute("SELECT 1 FROM households").fetchone():
             con.execute("INSERT INTO households(name) VALUES('Home')")
         vocab.seed(con)
+        nutrition.load_own(con)
         if upkeep.is_due(con):
             upkeep.rebuild(con)
 
@@ -407,6 +469,9 @@ def _add_new_columns(con):
                     con.execute("UPDATE recipes SET source_key=? WHERE id=?", changed)
     # Here rather than in SCHEMA, because the column may only have been added just now.
     con.execute("CREATE INDEX IF NOT EXISTS ix_recipes_source ON recipes(source_key)")
+    con.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email COLLATE NOCASE) WHERE email<>''"
+    )
 
 
 # --- settings ------------------------------------------------------------------------------------

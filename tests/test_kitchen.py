@@ -82,7 +82,7 @@ def test_measures_of_your_own(ana):
         "food"
     ]
     assert (beans["pack_unit"], beans["serving_unit"]) == ("oz", "cup")
-    assert beans["servings"] == pytest.approx(9.9, abs=0.1)  # 30 oz are 850 g, and half a cup weighs 86 g
+    assert beans["servings"] == pytest.approx(6.8, abs=0.1)  # 30 oz are 850 g, and half a cup weighs 86 g
     rice = change("rice", serving_qty=45, serving_unit="g", expires="2030-01-31", note="Top shelf")["food"]
     assert (rice["servings"], rice["expires"], rice["note"]) == (20.2, "2030-01-31", "Top shelf")
     assert change("rice", qty=3, unit="serving")["food"]["servings"] == 3

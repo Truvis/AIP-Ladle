@@ -5,7 +5,7 @@ import time
 import pytest
 
 import hundred
-from conftest import Site
+from conftest import ROOT, Site
 from app import batch, db, dishes, importer, vocab
 from app.ingredients import parse_block
 
@@ -214,6 +214,13 @@ def test_similar_recipes(ana):
         )
         == "similar"
     )
+    # Two sites, each with its own banana bread
+    bread = ("2 cups flour", "1 cup sugar", "2 eggs", "1/2 cup butter", "3 bananas", "1 tsp baking soda")
+    save("Banana Bread", *bread)
+    other = ("240 g flour", "3/4 cup sugar", "1 egg", "1/3 cup butter", "2 bananas", "1 1/2 tsp baking soda")
+    assert check("Easy Banana Bread", *other) is None
+    twice = ("4 cups flour", "2 cups sugar", "4 eggs", "1 cup butter", "6 bananas", "2 tsp baking soda")
+    assert check("Banana Bread", *bread) == check("My Banana Bread", *twice) == "similar"
     # Different dishes that have a lot in common
     assert check("Chicken Tacos", "2 lb shrimp", "1 cup rice") is None
     assert (
@@ -317,7 +324,9 @@ def test_what_kind_of_dish_it_is():
     assert kind("Grandma's Sunday Surprise", "potato") == []  # nothing is claimed without a reason
     assert kind("Cheese Scones with Chive Butter", total=25) == ["breakfast", "quick"]
     # The site knows best
-    assert "soup" not in kind("Ramen", given={"main dish": "course", "korean": "cuisine"})
+    assert "soup" in kind("Ramen", given={"main dish": "course", "korean": "cuisine"})  # "dinner" says little
+    assert "soup" not in kind("Ramen", given={"snack": "course", "korean": "cuisine"})
+    assert "japanese" not in kind("Ramen", given={"main dish": "course", "korean": "cuisine"})
     # Nothing ever claims that a dish is safe for a diet
     text = (dishes.Path(dishes.__file__).with_name("dish_seed.txt")).read_text("utf-8")
     assert "## diet" not in text
@@ -328,7 +337,60 @@ def test_every_dish_tag_exists():
     known = {name for _, line in vocab._sections("tag_seed.txt") for name, _ in vocab._split(line)}
     known = {name.lstrip("+") for name in known}
     for words in dishes._words().values():
-        assert set(words.values()) <= known, set(words.values()) - known
+        assert set(words.values()) - {"none"} <= known, set(words.values()) - known
+
+
+def test_hundreds_of_dishes_by_name():
+    """tests/fixtures/dishes.txt has the course and cuisine a person gave 460 dishes. A few are a matter of taste."""
+    kinds = {
+        name.lstrip("+"): kind
+        for kind, line in vocab._sections("tag_seed.txt")
+        for name, _ in vocab._split(line)
+    }
+    wrong, dishes_seen = {"course": [], "cuisine": []}, 0
+    for line in (ROOT / "tests" / "fixtures" / "dishes.txt").read_text("utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        title, course, cuisine, *foods = [part.strip() for part in line.split("|")]
+        dishes_seen += 1
+        got = dishes.suggest(title, {}, foods, None)
+        for kind, wanted in (("course", course), ("cuisine", cuisine)):
+            found = [tag for tag in got if kinds.get(tag) == kind] or ["-"]
+            if found != [wanted]:
+                wrong[kind].append(f"{title}: {found[0]} instead of {wanted}")
+    assert dishes_seen > 450
+    for kind, mistakes in wrong.items():
+        assert len(mistakes) <= dishes_seen * 0.015, (kind, mistakes)
+
+
+def test_a_course_from_the_ingredients():
+    """A name that says nothing still ends up on the right shelf."""
+    course = lambda main, others=(): dishes.suggest("Grandma's Favorite", {}, main, None, "", others)
+    assert course(["chicken", "onion"]) == ["main dish"]
+    assert course(["chocolate"], ["sugar", "all-purpose flour"]) == ["dessert"]
+    assert course([], ["bread flour", "yeast", "salt"]) == ["baking"]
+    assert course(["pasta", "tomato", "garlic"]) == ["main dish"]
+    assert course(["zucchini", "garlic"], ["olive oil"]) == ["side dish"]
+    assert course([]) == []
+
+
+@pytest.mark.parametrize(
+    "label,tags",
+    [
+        ("Soups & Stews", ["soup"]),
+        ("Cookies & Bars", ["dessert"]),
+        ("Easy Weeknight Dinners", ["main dish"]),
+        ("Main dish > Poultry", ["main dish"]),
+        ("Indian Inspired", ["indian"]),
+        ("Mexican American", ["mexican"]),
+        ("US", ["american"]),
+        ("Poultry", []),
+        ("Our favorite things", []),
+    ],
+)
+def test_labels_of_sites(people, label, tags):
+    with db.session() as con:
+        assert [tag["name"] for tag in vocab.Vocab(con).tags_for_label(label)] == tags
 
 
 # --- ingredient names ----------------------------------------------------------------------------
@@ -389,3 +451,32 @@ def test_new_foods_reach_a_site_that_already_runs(tmp_path, monkeypatch):
     db.init()  # only once
     with db.session() as con:
         assert con.execute("SELECT COUNT(*) FROM foods").fetchone()[0] == count
+
+
+def test_an_older_library_learns_better_names(ana):
+    """What an older version stored: a heading as an ingredient, and foods it learned under poor names."""
+    from app import db, upkeep, vocab
+
+    rid = ana(
+        "POST",
+        "/api/recipes",
+        {"title": "Old one", "ingredients": ["1 cup milk", "1 lb linguica", "2 eggs"], "steps": ["Mix."]},
+    )["id"]
+    with db.session() as con:
+        con.execute("UPDATE ingredients SET original='For the sauce', food_id=NULL WHERE recipe_id=? AND original='1 cup milk'", (rid,))  # fmt: skip
+        tag = con.execute("INSERT INTO tags(name, kind) VALUES('room', 'ingredient')").lastrowid
+        food = con.execute(
+            "INSERT INTO foods(name, aisle, tag_id, needs_review) VALUES('room', 'Other', ?, 1)", (tag,)
+        ).lastrowid
+        vocab.add_alias(con, "room", food_id=food)
+        con.execute("UPDATE foods SET needs_review=1, aisle='Other' WHERE name='grapefruit juice'")
+        con.execute("UPDATE settings SET value='3' WHERE key='vocab_version'")
+        vocab.upgrade(con)
+        upkeep.rebuild(con)
+        assert not con.execute("SELECT 1 FROM foods WHERE name='room'").fetchone()
+        assert con.execute("SELECT needs_review FROM foods WHERE name='grapefruit juice'").fetchone()[0] == 0
+    got = ana.get(f"/api/recipes/{rid}")["ingredients"]
+    assert [(line["section"], line["food"]) for line in got] == [
+        ("For the sauce", "chorizo"),
+        ("For the sauce", "eggs"),
+    ]

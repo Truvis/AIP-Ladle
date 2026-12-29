@@ -45,6 +45,7 @@ def overview(ctx):
         "no_time": "r.total_min IS NULL",
         "no_servings": "r.servings IS NULL",
         "no_steps": "r.steps='[]'",
+        "no_notes": "r.source_url<>'' AND r.notes=''",
         "unread": "EXISTS(SELECT 1 FROM ingredients i WHERE i.recipe_id=r.id AND i.food_id IS NULL)",
         "with_source": "r.source_url<>''",
     }
@@ -366,7 +367,7 @@ def _check(job, stop):
 def _refetch(job, stop):
     """Fill gaps from the pages the recipes came from."""
     gaps = (
-        "r.source_url<>'' AND (r.total_min IS NULL OR r.servings IS NULL OR r.steps='[]' OR r.details='{}' OR r.author='' "
+        "r.source_url<>'' AND (r.total_min IS NULL OR r.servings IS NULL OR r.steps='[]' OR r.details='{}' OR r.author='' OR r.notes='' "
         "OR NOT EXISTS(SELECT 1 FROM images i WHERE i.recipe_id=r.id) "
         "OR NOT EXISTS(SELECT 1 FROM ingredients i WHERE i.recipe_id=r.id) "
         "OR NOT EXISTS(SELECT 1 FROM nutrition n WHERE n.recipe_id=r.id AND n.source IN ('site','person')) OR r.unclear>0)"
@@ -375,7 +376,11 @@ def _refetch(job, stop):
 
 
 def fill_from_site(ctx, rid):
-    """Open the page a recipe came from, and take over what is missing here. Nothing that is there is replaced."""
+    """Open the page a recipe came from, and take over what is missing here.
+
+    Nothing that is there is replaced, with one exception: a list of which every word is on the page too, where the page
+    says more, such as the amounts. Somebody's own changes aren't on the page, so those always stay.
+    """
     data = upkeep.as_data(ctx.con, rid)
     found = _read_link(data["source_url"], lambda page, address: importer.read_html(page, address))
     new = dict(data)
@@ -393,6 +398,9 @@ def fill_from_site(ctx, rid):
         new[name] = data[name] or found.get(name)
     for name in ("ingredients", "steps"):
         new[name] = data[name] or found[name]
+        mine, theirs = (importer.words_in(rows) for rows in (new[name], found[name]))
+        if theirs.total() > 1.15 * mine.total() + 3 and not mine - theirs:
+            new[name] = found[name]
     # Headings such as "Sauce", if the list is otherwise the same
     same_length = len(data["ingredients"]) == len(found["ingredients"])
     if same_length and not any(item["section"] for item in data["ingredients"]):

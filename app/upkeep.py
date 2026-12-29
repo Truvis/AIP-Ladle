@@ -8,12 +8,12 @@ any time, and has to be when the dictionary changes or a new version of Ladle re
 import json
 
 from . import dishes, nutrition, steps
-from .ingredients import every_food, read_line
+from .ingredients import every_food, is_heading, read_line
 from .vocab import Vocab
 
 # Goes up when a new version of the code would read the same recipe differently. Every recipe is then read again
 # once, when the app starts (see db.init).
-VERSION = 1
+VERSION = 2
 
 COLUMNS = (
     "pos",
@@ -78,8 +78,9 @@ def automatic_tags(vocab, items, title, method, total_min, chosen=()):
     ids = dict.fromkeys(food["tag_id"] for food in foods if food["tag_id"])
     given = {vocab.tags[tag_id]["name"]: vocab.tags[tag_id]["kind"] for tag_id in chosen}
     main = [food["tag"] for food in foods if food["kind"] == "ingredient"]
+    staples = [food["tag"] or food["name"] for food in foods if food["kind"] != "ingredient"]
     text = " ".join(step["text"] for step in method)
-    for name in dishes.suggest(title, given, main, total_min, text):
+    for name in dishes.suggest(title, given, main, total_min, text, staples):
         tag, _ = vocab.tag_for(name)  # an admin may have renamed or removed it
         if tag:
             ids[tag["id"]] = None
@@ -158,14 +159,22 @@ def reread(con, rid, vocab=None, known=None):
     items = []
     lines = con.execute(
         "SELECT section, original FROM ingredients WHERE recipe_id=? AND part='' ORDER BY pos, id", (rid,)
-    )
-    for line in lines.fetchall():
+    ).fetchall()
+    heading, group = "", None  # "For the sauce" that an earlier version took for an ingredient
+    for line, after in zip(lines, [*lines[1:], None], strict=False):
+        if line["section"] != group:
+            heading, group = "", line["section"]
+        if not line["section"] and (
+            found := is_heading(line["original"], after["original"] if after else "")
+        ):
+            heading = found
+            continue
         if line["original"] not in known:
             item = read_line(line["original"], vocab)
             for food in every_food([item]):
                 vocab.learn(con, food)
             known[line["original"]] = item
-        items.append({**known[line["original"]], "section": line["section"]})
+        items.append({**known[line["original"]], "section": line["section"] or heading})
     tags = con.execute("SELECT tag_id, source FROM recipe_tags WHERE recipe_id=?", (rid,)).fetchall()
     chosen = [tag["tag_id"] for tag in tags if tag["source"] == "manual"]
     hidden = [tag["tag_id"] for tag in tags if tag["source"] == "hidden"]

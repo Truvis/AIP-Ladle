@@ -81,6 +81,16 @@ class Site(BaseHTTPRequestHandler):
             self.out(200, "not a picture", "image/jpeg")
         elif self.path == "/moved":
             self.out(302, "", Location="/jsonld")
+        elif self.path == "/points-to":
+            self.out(
+                200, '<h1>Nice pie</h1><p>We loved it.</p><p><a href="/jsonld">Get the full recipe</a></p>'
+            )
+        elif self.path == "/round-up":
+            links = '<a href="/hot-honey-salmon">Hot honey salmon</a><a href="/dish/pear-pie-1">Pear pie</a>'
+            self.out(200, f"<article><h1>Ten dinners</h1><p>For a week.</p>{links}</article>")
+        elif self.path == "/unclear":
+            links = '<a href="/some-other-dish">The sauce</a><a href="/copy-of-jsonld">The dish itself</a>'
+            self.out(200, f"<article><h1>Our favorite</h1><p>So good.</p>{links}</article>")
         elif self.path == "/loop":
             self.out(302, "", Location="/loop")
         elif self.path == "/blocked":

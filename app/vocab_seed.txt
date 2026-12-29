@@ -3,8 +3,8 @@
 # "tag: food (alias, alias), food"  = every food on the line gets that one standard tag
 # "-: food"  = a staple (salt, oils, broths, sauces). Each gets a tag of its own name, which is shown last.
 # "none: food"  = a food without a tag
-# "+food"  = added in version 2, "++food" in version 3. Sites that already run get these once, and keep everything
-#            an admin changed.
+# "+food"  = added in version 2, "++food" in version 3, "+++food" in version 4. Sites that already run get these once,
+#            and keep everything an admin changed. A food can come back in a later line, to give it more spellings.
 # Capital letters, plurals and words such as "organic", "fresh" or "chopped" are ignored, so they are not listed.
 
 ## Produce
@@ -115,7 +115,7 @@ radicchio: +radicchio
 escarole: +escarole (frisee)
 
 ## Meat & poultry
-chicken: chicken (whole chicken, roasting chicken, cooked chicken, shredded chicken, chicken piece, chicken meat, diced chicken, chicken fillet), chicken breast (breast of chicken, chicken breast half, chicken breast fillet, chicken cutlet, chicken tender, chicken tenderloin), chicken thighs (chicken thigh, chicken thigh fillet), chicken drumsticks (chicken drumstick, chicken leg, chicken leg quarter), chicken wings (chicken wing, wingette), ground chicken (chicken mince, minced chicken), rotisserie chicken
+chicken: chicken (whole chicken, roasting chicken, cooked chicken, shredded chicken, chicken piece, chicken meat, diced chicken), chicken breast (breast of chicken, chicken breast half, chicken breast fillet, chicken cutlet, chicken tender, chicken tenderloin), chicken thighs (chicken thigh, chicken thigh fillet), chicken drumsticks (chicken drumstick, chicken leg, chicken leg quarter), chicken wings (chicken wing, wingette), ground chicken (chicken mince, minced chicken), rotisserie chicken
 turkey: turkey (whole turkey, cooked turkey, turkey meat), turkey breast, ground turkey (turkey mince, minced turkey), deli turkey (sliced turkey)
 duck: duck (duck breast, duck leg)
 beef: ground beef (beef mince, minced beef, hamburger meat, ground chuck, ground sirloin, mince, lean ground beef), beef (pot roast), steak (beef steak, hanger steak, flat iron steak), beef short ribs (short rib, beef short rib), corned beef, +stew meat (stewing beef, beef stew meat, stewing steak, beef stew, beef for stew), +chuck roast (beef chuck, beef chuck roast, braising steak, chuck steak), +brisket (beef brisket), +flank steak, +skirt steak, +sirloin steak (sirloin, sirloin tip, steak tip, sirloin steak tip, rump steak, top sirloin), +ribeye steak (ribeye, rib eye, rib eye steak), +strip steak (new york strip, new york strip steak), +beef tenderloin (filet mignon, beef fillet, tenderloin steak), +beef roast (rump roast, eye of round, bottom round roast, top round, beef joint, round roast, prime rib), +oxtail, +beef shank (beef shin), +roast beef (deli roast beef, sliced roast beef)
@@ -264,3 +264,60 @@ mixed vegetables: +mixed vegetables (mixed vegetable, frozen vegetable, frozen m
 
 ## Snacks
 -: +potato chips (potato chip), +pretzels (pretzel), +popcorn (popcorn kernel, popped popcorn), +fritos (corn chip, frito), +pork rinds (pork rind)
+
+## Produce
+ginger: +++pickled ginger (beni shoga, beni shouga, sushi ginger)
+grapefruit: +++grapefruit juice
+pineapple: +++pineapple juice
+pomegranate: +++pomegranate juice
+-: +++carrot juice
+bok choy: +++bok choy (yu choy, choy sum)
+broccoli: +++broccolini (tenderstem, tenderstem broccoli)
+avocado: +++avocado (avocadoes)
+parsley: +++parsley (pasrley)
+yam: +++chinese yam (nagaimo)
+bottle gourd: +++bottle gourd (lau, lauki, calabash)
+shiso: +++shiso (perilla leaf, shiso leaf)
+
+## Meat & poultry
+chicken: +++chicken breast (chicken fillet, breaded chicken fillet, chicken escalope)
+sausage: +++chorizo (chourico, chouriço, linguica, linguiça, ground chourico, portuguese sausage, ground linguica)
+goat: +++goat meat (goat, mutton)
+quail: +++quail (whole quail)
+crayfish: +++crayfish (crawfish, crawfish tail)
+beef: +++ground meat (minced meat)
+
+## Fish & seafood
+-: +++bonito flakes (bonito thread, katsuobushi), +++shrimp powder (dried shrimp powder, ground crayfish)
+
+## Dairy & eggs
+yogurt: +++skyr
+cheese: +++queso blanco
+
+## Bakery
+-: +++pizza crust (pre baked pizza crust, prebaked pizza crust, pizza base), +++pound cake (angel food cake, sponge cake), +++dinner rolls (potato roll, sweet dinner potato roll)
+
+## Pasta, rice & grains
+freekeh: +++freekeh
+-: +++vital wheat gluten (wheat gluten, seitan powder), +++tapioca pearls (tapioca pearl, boba, small pearl tapioca, sago)
+lentils: +++red lentils (masoor, whole masoor)
+
+## Cans & jars
+-: +++cream of mushroom soup (golden mushroom soup)
+
+## Oils, sauces & condiments
+-: +++soy sauce (shoyu), +++blue cheese dressing, +++sweet soy sauce (ketjap manis, kecap manis, ketjap), +++peanut sauce (satay sauce), +++gochujang (gochuchang), +++toum (garlic sauce), +++black vinegar (chinese black vinegar, chinkiang vinegar), +++chili oil (chilli oil, hot chili oil, red chili oil), +++maggi seasoning (maggi, maggi sauce)
+sesame seeds: +++sesame paste (chinese sesame paste)
+
+## Spices & seasonings
+-: +++anise seeds (anise seed, ground anise, ground anise seed, aniseed), +++mace (ground mace), +++turmeric (tumeric), +++allspice (all spice), +++tandoori masala (tandoori spice, tandoori powder), +++beef rub (chili rub, ancho chili rub, spice rub, bbq rub, dry rub), +++spice blend (middle eastern spice blend, burger seasoning, everything but the bagel seasoning, gorom moshla)
+
+## Baking
+-: +++maple extract (maple flavoring), +++coconut extract, +++mint extract, +++anise extract, +++pistachio extract, +++raspberry extract, +++almond extract (almond essence), +++almond flour (almond powder), +++cornstarch (maizena, maïzena), +++agar agar (agar, agar agar powder), +++frosting (buttercream, swiss meringue buttercream, icing), +++toffee bits (heath bit), +++cacao nibs (cocoa nib), +++gum arabic, +++spirulina (blue spirulina, spirulina powder), +++fruit powder (pink pitaya powder, pitaya powder, blueberry powder, strawberry powder, raspberry powder, freeze dried fruit powder), +++xanthan gum (xantham gum), +++piloncillo (panela, jaggery), +++ladyfingers (savoiardi, vienna finger), +++candy (gummy worm, hersheys kiss, hershey kiss, m and m, m and ms, mini m and ms, mini m and m, pink m and m, peppermint candy, candy cane, crushed peppermint)
+
+## Drinks
+wine: +++white wine (chardonnay, sauvignon blanc, pinot grigio, riesling), +++red wine (cabernet, merlot, pinot noir), +++shaoxing wine (shaoxing)
+coffee: +++coffee (cold brew, brew, iced latte)
+-: +++amaretto (amaretto liqueur), +++ouzo (pernod, pastis), +++creme de menthe (creme de menthe liqueur), +++elderflower liqueur (st germain, st germaine elderflower liqueur)
+hops: +++hops (hop, cascade hop, magnum hop, perle hop, saaz hop)
+malt: +++malt (pale row, carapils, white wheat malt, pale malt)

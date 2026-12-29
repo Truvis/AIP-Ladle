@@ -13,9 +13,10 @@ import { editRecipePage, newRecipePage } from './pages/edit.js'
 import importPage from './pages/import.js'
 import recipePage from './pages/recipe.js'
 import toolsPage from './pages/tools.js'
-import yourSettingsPage, { namesPage, peoplePage, siteSettingsPage } from './pages/settings.js'
+import peoplePage from './pages/people.js'
+import yourSettingsPage, { namesPage, siteSettingsPage } from './pages/settings.js'
 import listsPage, { listPage, pantryPage } from './pages/shopping.js'
-import { setUpPage, signInPage } from './pages/signin.js'
+import { linkPage, setUpPage, signInPage } from './pages/signin.js'
 import { reload, startRouter } from './router.js'
 import { restoreTimers } from './timers.js'
 import { toast } from './widgets.js'
@@ -51,6 +52,7 @@ const ROUTES = [
   { pattern: /^\/settings\/names$/, page: namesPage, need: 'admin' },
   { pattern: /^\/settings\/tools$/, page: toolsPage, need: 'admin' },
   { pattern: /^\/login$/, page: signInPage, open: true },
+  { pattern: /^\/(?:join|reset)\/([\w-]+)$/, page: linkPage, open: true },
 ]
 
 /** Decides whether something else has to be shown first, such as signing in. */

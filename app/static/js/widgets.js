@@ -263,7 +263,7 @@ export function popover(label, build, options = {}) {
 export const menu = (items, options = {}) =>
   popover(options.label ?? icon('dots'), () => h('div.menu', items()), {
     menu: true,
-    name: options.label ? undefined : 'More',
+    name: options.label ? undefined : options.name || 'More',
     class: options.class ?? 'square',
   })
 

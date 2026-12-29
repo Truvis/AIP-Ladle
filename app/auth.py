@@ -80,6 +80,30 @@ def user_for(con, token):
             "UPDATE sessions SET expires_at=? WHERE token_hash=?", (now + SESSION_DAYS * DAY, _digest(token))
         )
         con.commit()
+    if row and row["last_seen"] < time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(now - 3600)):
+        con.execute("UPDATE users SET last_seen=CURRENT_TIMESTAMP WHERE id=?", (row["id"],))
+        con.commit()
+    return dict(row) if row else None
+
+
+def new_link(con, kind, hours, user_id=None, email="", options="{}"):
+    """Make a link that works once: an invitation, or for a new password. Returns its token; only a hash is kept."""
+    token, now = secrets.token_urlsafe(32), int(time.time())
+    con.execute("DELETE FROM links WHERE expires_at<?", (now,))
+    if user_id:  # a newer link replaces the older ones
+        con.execute("DELETE FROM links WHERE user_id=? AND kind=?", (user_id, kind))
+    con.execute(
+        "INSERT INTO links(token_hash, kind, user_id, email, options, expires_at) VALUES(?,?,?,?,?,?)",
+        (_digest(token), kind, user_id, email, options, now + hours * 3600),
+    )
+    return token
+
+
+def link_for(con, token):
+    """The row of a link that still works, or None."""
+    row = con.execute(
+        "SELECT * FROM links WHERE token_hash=? AND expires_at>?", (_digest(token), int(time.time()))
+    ).fetchone()
     return dict(row) if row else None
 
 
@@ -155,6 +179,13 @@ def too_many_registrations(address):
         return _recent((address, "register")) > REGISTRATIONS
 
 
+def too_many(what, address, most):
+    """Whether something else is asked for too often from an address or for a person. Each call counts."""
+    _count((address, what))
+    with _lock:
+        return _recent((address, what)) > most
+
+
 def forget_failures():
     """Start counting again from zero."""
     with _lock:
@@ -162,8 +193,15 @@ def forget_failures():
 
 
 def login(con, address, username, password):
-    """The user as a dict if the name and password are right, otherwise None. Wrong guesses are counted."""
+    """The user as a dict if the name and password are right, otherwise None. Wrong guesses are counted.
+
+    An email address works as well as the user name.
+    """
     row = con.execute("SELECT * FROM users WHERE username=? AND active=1", (username,)).fetchone()
+    if not row and "@" in username:
+        row = con.execute(
+            "SELECT * FROM users WHERE email=? COLLATE NOCASE AND email<>'' AND active=1", (username,)
+        ).fetchone()
     matches = check_password(password, row["password"] if row else _NOBODY)
     if not row or not matches:
         _count((address, "user", username.lower()), (address, "any"))

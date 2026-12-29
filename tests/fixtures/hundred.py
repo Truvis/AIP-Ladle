@@ -19,8 +19,8 @@ Blueberry Muffins|baking|-|35|2 cups all-purpose flour; 1 1/2 cups fresh blueber
 Shrimp Pad Thai|main dish|thai|30|8 oz flat rice noodles; 1 lb shrimp, peeled; 2 eggs; 1/4 cup chopped peanuts; 1 lime, cut into wedges|noodles shrimp eggs peanut lime
 Fudgy Brownies|dessert|-|45|1 cup semisweet chocolate chips; 1/2 cup cocoa powder; 3 large eggs; 1 cup sugar|chocolate eggs
 Chicken Noodle Soup|soup|-|60|1 lb chicken breast; 8 oz egg noodles; 3 carrots, sliced; 3 ribs celery; 8 cups chicken broth|chicken noodles carrot celery
-Slow Cooker Pulled Pork|main dish|-|480|4 lb pork shoulder; 1 cup BBQ sauce; 1 onion, sliced; 4 cloves garlic|pork onion garlic
-Guacamole|sauce|mexican|10|3 ripe avocados; 1 lime, juiced; 1/4 cup organic cilantro; 1 jalapeño, minced|avocado lime cilantro chili pepper
+Slow Cooker Pulled Pork|main dish|american|480|4 lb pork shoulder; 1 cup BBQ sauce; 1 onion, sliced; 4 cloves garlic|pork onion garlic
+Guacamole|appetizer|mexican|10|3 ripe avocados; 1 lime, juiced; 1/4 cup organic cilantro; 1 jalapeño, minced|avocado lime cilantro chili pepper
 Banana Bread|baking|-|70|3 very ripe bananas, mashed; 1 1/2 cups flour; 1 egg; 1/2 cup chopped walnuts|banana eggs walnut
 Vegetable Stir-Fry with Tofu|main dish|-|25|14 oz extra-firm tofu; 1 red bell pepper; 2 cups broccoli florets; 1 Tbsp grated ginger|tofu bell pepper broccoli ginger
 French Onion Soup|soup|french|75|4 large yellow onions; 1 baguette, sliced; 2 cups grated Gruyère; 6 cups beef stock|onion bread cheese
@@ -33,8 +33,8 @@ Lentil Soup|soup|-|50|1 1/2 cups brown lentils; 2 carrots; 2 stalks celery; 1 bu
 Pancakes|breakfast|-|20|1 1/2 cups flour; 1 1/4 cups milk; 1 egg; 3 Tbsp melted butter|eggs
 Beef and Broccoli|main dish|chinese|25|1 lb flank steak, thinly sliced; 4 cups broccoli florets; 1/4 cup low-sodium soy sauce; 2 tsp cornstarch|beef broccoli
 Garlic Butter Salmon|main dish|-|20|4 salmon fillets; 4 cloves garlic; 2 tbsp butter; 1 lemon|salmon garlic lemon
-Chili Con Carne|soup|-|75|2 lbs ground beef; 2 cans kidney beans; 1 can diced tomatoes; 1 green bell pepper; 2 tbsp chili powder|beef kidney beans tomato bell pepper
-Hummus|sauce|middle eastern|10|1 can chickpeas; 1/4 cup tahini; 1 lemon, juiced; 1 clove garlic|chickpeas tahini lemon garlic
+Chili Con Carne|soup|mexican|75|2 lbs ground beef; 2 cans kidney beans; 1 can diced tomatoes; 1 green bell pepper; 2 tbsp chili powder|beef kidney beans tomato bell pepper
+Hummus|appetizer|middle eastern|10|1 can chickpeas; 1/4 cup tahini; 1 lemon, juiced; 1 clove garlic|chickpeas tahini lemon garlic
 Eggplant Parmesan|main dish|italian|70|2 large eggplants; 2 cups marinara; 2 cups mozzarella; 1 cup panko; 2 eggs|eggplant mozzarella eggs
 Chocolate Chip Cookies|dessert|-|30|2 1/4 cups flour; 1 cup butter; 2 cups semi-sweet chocolate chips; 2 eggs|chocolate eggs
 Thai Green Curry|main dish|thai|35|1 lb chicken thighs; 1 can coconut milk; 3 tbsp green curry paste; 1 cup Thai basil|chicken coconut basil
@@ -45,7 +45,7 @@ Roasted Brussels Sprouts|side dish|-|30|1 1/2 lb Brussels sprouts; 3 slices baco
 Apple Crisp|dessert|-|60|6 Granny Smith apples; 1 cup rolled oats; 1/2 cup brown sugar; 1 tsp cinnamon|apple oats
 Spaghetti Carbonara|main dish|italian|25|12 oz spaghetti; 4 oz guanciale or pancetta; 3 egg yolks; 1 cup Pecorino Romano|pasta bacon eggs parmesan
 Pho Bo|soup|vietnamese|240|2 lb beef brisket; 1 lb rice noodles; 1 (4-inch) piece ginger; 2 star anise; 1 cup bean sprouts|beef noodles ginger bean sprouts
-Coleslaw|salad|-|15|1 small green cabbage; 2 carrots; 1/2 cup mayonnaise; 1 tbsp apple cider vinegar|cabbage carrot
+Coleslaw|salad|american|15|1 small green cabbage; 2 carrots; 1/2 cup mayonnaise; 1 tbsp apple cider vinegar|cabbage carrot
 Mashed Potatoes|side dish|-|35|3 lb russet potatoes; 1/2 cup butter; 1 cup whole milk|potato
 Teriyaki Chicken|main dish|japanese|30|1 1/2 lbs chicken thighs; 1/2 cup soy sauce; 2 tbsp honey; 1 tsp sesame seeds; 2 scallions|chicken sesame seeds green onion
 Lemon Bars|dessert|-|60|1 cup butter; 2 cups flour; 4 eggs; 2/3 cup fresh lemon juice|eggs lemon
@@ -61,7 +61,7 @@ Clam Chowder|soup|american|45|3 cans chopped clams; 1 lb potatoes; 4 slices baco
 Kung Pao Chicken|main dish|chinese|30|1 lb chicken breast, diced; 8 dried red chilies; 1/2 cup roasted peanuts; 4 scallions|chicken chili pepper peanut green onion
 Avocado Toast|breakfast|-|10|2 slices sourdough bread; 1 ripe avocado; 2 eggs; red pepper flakes|bread avocado eggs
 Tiramisu|dessert|italian|30|24 ladyfingers; 16 oz mascarpone; 4 eggs; 1 cup strong espresso; 2 tbsp cocoa powder|cheese eggs coffee chocolate
-Pot Roast|main dish|-|210|3 lb chuck roast; 1 lb baby potatoes; 4 carrots; 2 sprigs rosemary; 1 cup red wine|beef potato carrot rosemary wine
+Pot Roast|main dish|american|210|3 lb chuck roast; 1 lb baby potatoes; 4 carrots; 2 sprigs rosemary; 1 cup red wine|beef potato carrot rosemary wine
 Quinoa Black Bean Salad|salad|-|25|1 cup quinoa; 1 can black beans; 1 cup corn; 1/2 cup cilantro; 2 limes|quinoa black beans corn cilantro lime
 Bibimbap|main dish|korean|45|8 oz ground beef; 4 cups cooked rice; 2 cups spinach; 4 eggs; 2 tbsp gochujang; 1 carrot|beef rice spinach eggs carrot
 Air Fryer Chicken Wings|appetizer|-|30|2 lb chicken wings; 1 tbsp baking powder; 1/2 cup Buffalo sauce|chicken
@@ -81,13 +81,13 @@ Stuffed Bell Peppers|main dish|-|60|6 bell peppers; 1 lb ground turkey; 1 cup co
 Pesto Pasta|main dish|italian|20|1 lb penne; 2 cups basil; 1/3 cup pine nuts; 1/2 cup Parmesan; 2 cloves garlic|pasta basil pine nuts parmesan garlic
 Mango Smoothie|drink|-|5|1 cup frozen mango; 1 banana; 1/2 cup Greek yogurt; 1 cup orange juice|mango banana yogurt orange
 Corned Beef Hash|breakfast|-|35|2 cups corned beef; 3 russet potatoes; 1 onion; 4 eggs|beef potato onion eggs
-Black Bean Burgers|sandwich|-|35|2 cans black beans; 1/2 cup panko; 1 egg; 4 brioche buns|black beans eggs bread
+Black Bean Burgers|sandwich|american|35|2 cans black beans; 1/2 cup panko; 1 egg; 4 brioche buns|black beans eggs bread
 Lamb Gyros|sandwich|greek|40|1 lb ground lamb; 4 pitas; 1 tomato; 1/2 red onion; 1 cup tzatziki|lamb bread tomato onion
 Macaroni and Cheese|main dish|american|40|1 lb elbow macaroni; 4 cups sharp cheddar; 2 cups milk; 1/4 cup flour|pasta cheddar
 Gazpacho|soup|spanish|20|2 lb ripe tomatoes; 1 cucumber; 1 green bell pepper; 1 clove garlic; 2 tbsp sherry vinegar|tomato cucumber bell pepper garlic
 Seafood Paella|main dish|spanish|60|1 lb mussels; 1 lb shrimp; 2 cups bomba rice; 1 pinch saffron; 1 cup peas|mussels shrimp rice peas
 Carrot Cake|dessert|-|75|3 cups grated carrots; 4 eggs; 8 oz cream cheese; 1 cup walnuts; 1/2 cup crushed pineapple|carrot eggs cream cheese walnut pineapple
-Deviled Eggs|appetizer|-|25|12 large eggs; 1/4 cup mayonnaise; 1 tsp Dijon mustard; paprika|eggs
+Deviled Eggs|appetizer|american|25|12 large eggs; 1/4 cup mayonnaise; 1 tsp Dijon mustard; paprika|eggs
 Ramen with Soft Eggs|soup|japanese|40|4 packages ramen noodles; 4 eggs; 8 cups chicken stock; 1 cup shiitake mushrooms; 2 baby bok choy|noodles eggs mushroom bok choy
 Cauliflower Tacos|main dish|mexican|35|1 head cauliflower; 8 corn tortillas; 1 cup cabbage; 1/4 cup cilantro leaves|cauliflower tortilla cabbage cilantro
 Chana Masala|main dish|indian|40|2 cans chickpeas; 1 can crushed tomatoes; 1 onion; 1 inch ginger; 2 tbsp coriander leaves|chickpeas tomato onion ginger cilantro
@@ -95,15 +95,15 @@ Grilled Pork Chops|main dish|-|25|4 bone-in pork chops; 2 tbsp olive oil; 1 tsp 
 Cheesecake|dessert|-|90|32 oz cream cheese; 1 1/2 cups graham cracker crumbs; 4 eggs; 1 cup sour cream|cream cheese eggs cream
 Split Pea Soup with Ham|soup|-|100|1 lb dried split peas; 1 ham hock; 2 carrots; 2 ribs celery|split peas ham carrot celery
 Turkey Meatballs|main dish|-|30|1 1/2 lb ground turkey; 1/2 cup breadcrumbs; 1 egg; 2 tbsp parsley|turkey eggs parsley
-Waldorf Salad|salad|-|15|2 apples; 1 cup grapes; 1/2 cup walnuts; 2 stalks celery|apple grape walnut celery
+Waldorf Salad|salad|american|15|2 apples; 1 cup grapes; 1/2 cup walnuts; 2 stalks celery|apple grape walnut celery
 Key Lime Pie|dessert|-|40|1 can sweetened condensed milk; 4 egg yolks; 1/2 cup key lime juice; 1 graham cracker crust|eggs lime
 Gumbo|soup|cajun|120|1 lb andouille sausage; 1 lb okra; 2 cups cooked chicken; 1 green pepper; 1 onion|sausage okra chicken bell pepper onion
 Caprese Salad|salad|italian|10|3 heirloom tomatoes; 8 oz fresh mozzarella; 1 cup basil leaves|tomato mozzarella basil
 Fried Rice|main dish|chinese|20|4 cups day-old rice; 2 eggs; 1 cup frozen peas and carrots; 3 green onions|rice eggs green onion mixed vegetables
 Dal Tadka|main dish|indian|40|1 cup red lentils; 1 tomato; 1 tsp cumin seeds; 2 green chilies; 2 tbsp fresh coriander|lentils tomato chili pepper cilantro
 Swedish Meatballs|main dish|-|45|1 lb ground beef; 1/2 lb ground pork; 1/2 cup heavy cream; 1/2 tsp allspice|beef pork cream
-Spinach Artichoke Dip|sauce|-|30|10 oz frozen spinach; 1 can artichoke hearts; 8 oz cream cheese; 1/2 cup Parmesan|spinach artichoke cream cheese parmesan
-Crab Cakes|main dish|-|30|1 lb lump crab meat; 1/2 cup panko; 1 egg; 1 tsp Old Bay; 1 lemon|crab eggs lemon
+Spinach Artichoke Dip|appetizer|-|30|10 oz frozen spinach; 1 can artichoke hearts; 8 oz cream cheese; 1/2 cup Parmesan|spinach artichoke cream cheese parmesan
+Crab Cakes|main dish|american|30|1 lb lump crab meat; 1/2 cup panko; 1 egg; 1 tsp Old Bay; 1 lemon|crab eggs lemon
 Beef Bourguignon|main dish|french|200|3 lb beef chuck; 1 bottle red wine; 8 oz pearl onions; 1 lb mushrooms; 4 slices bacon|beef wine onion mushroom bacon
 Rice Pudding|dessert|-|45|1/2 cup white rice; 4 cups milk; 1/3 cup raisins; 1 cinnamon stick|rice raisins
 Tuna Salad Sandwich|sandwich|-|10|2 cans tuna in water; 1/4 cup mayo; 1 stalk celery; 4 slices whole wheat bread|tuna celery bread

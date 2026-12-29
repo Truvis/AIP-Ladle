@@ -420,10 +420,33 @@ export default async function importPage(root, params) {
     scrollTo(0, 0)
   }
 
+  /** The recipes that a page links to, to add the ones somebody wants. */
+  function chooseLinks(links) {
+    const chosen = new Set(links.map((link) => link.url))
+    const button = h(
+      'button.btn.main',
+      { type: 'button', onclick: guard(() => readMany([...chosen])) },
+      `Add ${plural(chosen.size, 'recipe')}`,
+    )
+    const count = () => {
+      button.disabled = !chosen.size
+      button.textContent = `Add ${plural(chosen.size, 'recipe')}`
+    }
+    const row = (link) => {
+      const press = (on) => (on ? chosen.add(link.url) : chosen.delete(link.url), count())
+      return h(
+        'label.line',
+        h('input', { type: 'checkbox', checked: true, onchange: (event) => press(event.target.checked) }),
+        h('span.grow', link.title, h('span.help', new URL(link.url).hostname.replace(/^www\./, ''))),
+      )
+    }
+    return h('section.stack', h('h2', 'Which ones do you want?'), h('div', links.map(row)), h('div', button))
+  }
+
   /** Says what went wrong, and offers the ways that can still work. */
   function showProblem(error) {
-    const canTryAnother = ['blocked', 'no_browser', 'busy', 'no_recipe', 'unreachable'].includes(error.code)
-    const needsPerson = canTryAnother && last.url && !last.html
+    const canTryAnother = ['blocked', 'no_browser', 'busy', 'no_recipe', 'unreachable', 'links'].includes(error.code)
+    const needsPerson = canTryAnother && last.url && !last.html && error.code !== 'links'
     const switchTo = (name, iconName, label) =>
       source !== name && h('button.btn', { type: 'button', onclick: () => choose(name) }, icon(iconName), label)
     fill(
@@ -431,6 +454,7 @@ export default async function importPage(root, params) {
       h(
         'div.stack',
         h('p.note.bad', { role: 'alert' }, error.message),
+        error.code === 'links' && chooseLinks(error.links),
         needsPerson &&
           h(
             'section.stack',

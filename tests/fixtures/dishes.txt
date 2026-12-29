@@ -1,0 +1,464 @@
+# Dish names, each with the course and cuisine a person would give it. "-" means none: nothing should be claimed.
+# name | course | cuisine | main ingredients, when the name alone can't tell
+Chicken Noodle Soup | soup | -
+Taco Soup | soup | mexican
+Beef Stew | soup | -
+White Chicken Chili | soup | -
+Chili Con Carne | soup | mexican
+Chili Lime Shrimp | main dish | - | shrimp
+Sweet Chili Chicken Bites | main dish | - | chicken
+Green Chili Chicken Enchiladas | main dish | mexican
+French Onion Soup | soup | french
+New England Clam Chowder | soup | american
+Tom Kha Gai | soup | thai
+Hot and Sour Soup | soup | chinese
+Minestrone | soup | italian
+Butternut Squash Soup | soup | -
+Split Pea and Ham Soup | soup | -
+Pozole Rojo | soup | mexican
+Borscht | soup | -
+Loaded Baked Potato Soup | soup | -
+Zuppa Toscana | soup | italian
+Avgolemono | soup | greek
+Caesar Salad | salad | -
+Greek Salad | salad | greek
+Potato Salad | salad | -
+Egg Salad Sandwich | sandwich | -
+Chicken Salad | salad | -
+Cobb Salad | salad | american
+Asian Slaw | salad | asian
+Broccoli Salad | salad | -
+Quinoa Tabbouleh | salad | middle eastern
+Caprese Salad | salad | italian
+Fruit Salad | salad | -
+Taco Salad | salad | mexican
+Thai Peanut Noodle Salad | salad | thai
+Southwest Chicken Wrap | sandwich | -
+Blueberry Pancakes | breakfast | -
+Buttermilk Waffles | breakfast | -
+Eggs Benedict | breakfast | -
+Spinach Frittata | breakfast | -
+Breakfast Burritos | breakfast | mexican
+Overnight Oats | breakfast | -
+Avocado Toast | breakfast | -
+Shakshuka | breakfast | middle eastern
+French Toast Casserole | breakfast | -
+Huevos Rancheros | breakfast | mexican
+Biscuits and Gravy | breakfast | american
+Sausage Breakfast Casserole | breakfast | -
+Banana Bread | baking | -
+Zucchini Bread | baking | -
+Blueberry Muffins | baking | -
+Buttermilk Biscuits | baking | -
+Cinnamon Rolls | baking | -
+Garlic Naan | baking | indian
+Sourdough Bread | baking | -
+Rosemary Focaccia | baking | italian
+Soft Pretzels | baking | -
+Challah | baking | -
+Irish Soda Bread | baking | british
+Jalapeno Cornbread | baking | american
+Hamburger Buns | baking | -
+Chocolate Chip Cookies | dessert | -
+Fudgy Brownies | dessert | -
+Apple Pie | dessert | -
+Key Lime Pie | dessert | -
+New York Cheesecake | dessert | -
+Carrot Cake | dessert | -
+Lemon Bars | dessert | -
+Peach Cobbler | dessert | -
+Tiramisu | dessert | italian
+Creme Brulee | dessert | french
+Panna Cotta | dessert | italian
+Tres Leches Cake | dessert | mexican
+Churros | dessert | mexican
+Baklava | dessert | middle eastern
+Chocolate Mousse | dessert | -
+Banana Pudding | dessert | -
+Rice Pudding | dessert | -
+Pumpkin Pie | dessert | -
+Vanilla Ice Cream | dessert | -
+Strawberry Shortcake | dessert | -
+Peanut Butter Fudge | dessert | -
+Sticky Toffee Pudding | dessert | british
+Apple Crisp | dessert | -
+Chocolate Covered Strawberries | dessert | -
+Peanut Butter Balls | dessert | -
+Snickerdoodles | dessert | -
+Gingerbread | dessert | -
+Mango Sticky Rice | dessert | thai
+Bread Pudding | dessert | -
+Dump Cake | dessert | -
+Beef Tacos | main dish | mexican
+Chicken Enchiladas | main dish | mexican
+Fish Tacos | main dish | mexican
+Shrimp Fajitas | main dish | mexican
+Carne Asada | main dish | mexican
+Chicken Burrito Bowl | main dish | mexican
+Chile Relleno Casserole | main dish | mexican
+Chicken Mole | main dish | mexican
+Spaghetti and Meatballs | main dish | italian
+Spaghetti Carbonara | main dish | italian
+Lasagna | main dish | italian
+Baked Ziti | main dish | italian
+Chicken Parmesan | main dish | italian
+Eggplant Parmesan | main dish | italian
+Fettuccine Alfredo | main dish | italian
+Shrimp Scampi | main dish | italian
+Cacio e Pepe | main dish | italian
+Mushroom Risotto | main dish | italian
+Margherita Pizza | main dish | italian
+Tuscan Chicken | main dish | italian
+Marry Me Chicken | main dish | - | chicken
+Pesto Pasta | main dish | italian
+Pesto | sauce | italian
+Penne alla Vodka | main dish | italian
+Gnocchi with Brown Butter Sage | main dish | italian
+Chicken Tikka Masala | main dish | indian
+Butter Chicken | main dish | indian
+Chana Masala | main dish | indian
+Palak Paneer | main dish | indian
+Aloo Gobi | main dish | indian
+Red Lentil Dal | main dish | indian
+Lamb Biryani | main dish | indian
+Coconut Chickpea Curry | main dish | - 
+Thai Green Curry | main dish | thai
+Pad Thai | main dish | thai
+Thai Basil Chicken | main dish | thai
+Massaman Curry | main dish | thai
+Kung Pao Chicken | main dish | chinese
+General Tso's Chicken | main dish | chinese
+Orange Chicken | main dish | chinese
+Beef and Broccoli | main dish | chinese
+Mapo Tofu | main dish | chinese
+Chow Mein | main dish | chinese
+Pork Fried Rice | main dish | chinese
+Sweet and Sour Pork | main dish | chinese
+Mongolian Beef | main dish | chinese
+Char Siu | main dish | chinese
+Chicken Teriyaki | main dish | japanese
+Chicken Katsu | main dish | japanese
+Tonkotsu Ramen | soup | japanese
+Miso Soup | soup | japanese
+Miso Glazed Salmon | main dish | japanese
+Beef Bulgogi | main dish | korean
+Bibimbap | main dish | korean
+Japchae | main dish | korean
+Korean Fried Chicken | main dish | korean
+Kimchi Fried Rice | main dish | korean
+Beef Pho | soup | vietnamese
+Banh Mi | sandwich | vietnamese
+Vietnamese Lemongrass Pork | main dish | vietnamese
+Chicken Souvlaki | main dish | greek
+Moussaka | main dish | greek
+Spanakopita | appetizer | greek
+Chicken Gyros | sandwich | greek
+Chicken Shawarma | main dish | middle eastern
+Falafel | main dish | middle eastern
+Beef Kofta | main dish | middle eastern
+Lamb Tagine | main dish | moroccan
+Moroccan Chicken | main dish | moroccan
+Seafood Paella | main dish | spanish
+Patatas Bravas | appetizer | spanish
+Gazpacho | soup | spanish
+Ratatouille | main dish | french
+Coq au Vin | main dish | french
+Beef Bourguignon | main dish | french
+Quiche Lorraine | breakfast | french
+Cassoulet | main dish | french
+Wiener Schnitzel | main dish | german
+Beef Stroganoff | main dish | -
+Chicken Paprikash | main dish | -
+Swedish Meatballs | main dish | -
+Pierogi | main dish | -
+Shepherd's Pie | main dish | british
+Fish and Chips | main dish | british
+Beef Wellington | main dish | british
+Bangers and Mash | main dish | british
+Chicken Pot Pie | main dish | american
+Meatloaf | main dish | american
+Mac and Cheese | main dish | american
+Pot Roast | main dish | american
+Sloppy Joes | sandwich | american
+Pulled Pork Sandwiches | sandwich | american
+Cheeseburgers | sandwich | american
+Philly Cheesesteak | sandwich | american
+Smash Burger | sandwich | american
+Turkey Burgers | sandwich | american
+Black Bean Burgers | sandwich | american
+Grilled Cheese | sandwich | american
+Cheeseburger Soup | soup | american
+Hamburger Helper | main dish | american
+Green Bean Casserole | side dish | american
+Tuna Noodle Casserole | main dish | american
+Tater Tot Casserole | main dish | american
+King Ranch Chicken | main dish | - | chicken
+BBQ Ribs | main dish | american
+Smoked Brisket | main dish | american
+Fried Chicken | main dish | american
+Chicken and Waffles | main dish | american
+Chicken and Dumplings | main dish | american
+Jambalaya | main dish | cajun
+Shrimp and Grits | main dish | american
+Shrimp Etouffee | main dish | cajun
+Gumbo | soup | cajun
+Cajun Shrimp Pasta | main dish | cajun
+Jerk Chicken | main dish | caribbean
+Cuban Sandwich | sandwich | caribbean
+Ropa Vieja | main dish | caribbean
+Roast Chicken | main dish | -
+Lemon Garlic Salmon | main dish | -
+Garlic Butter Steak Bites | main dish | -
+Honey Garlic Pork Chops | main dish | -
+Stuffed Peppers | main dish | -
+Stuffed Bell Peppers | main dish | -
+Stuffed Mushrooms | appetizer | -
+Baked Salmon | main dish | -
+Prime Rib | main dish | -
+Roast Turkey | main dish | -
+Honey Glazed Ham | main dish | - | ham
+Sheet Pan Sausage and Vegetables | main dish | -
+Instant Pot Pulled Chicken | main dish | - | chicken
+Slow Cooker Beef Roast | main dish | - | beef
+Air Fryer Chicken Breast | main dish | - | chicken
+Baked Cod with Lemon | main dish | -
+Vegetable Stir Fry | main dish | -
+Buddha Bowl | main dish | -
+Poke Bowl | main dish | -
+Lettuce Wraps | main dish | - | chicken
+Mashed Potatoes | side dish | -
+Roasted Brussels Sprouts | side dish | -
+Scalloped Potatoes | side dish | -
+Creamed Corn | side dish | -
+Mexican Street Corn | side dish | mexican
+Cilantro Lime Rice | side dish | mexican
+Mexican Rice | side dish | mexican
+Garlic Bread | side dish | italian
+Baked Beans | side dish | american
+Collard Greens | side dish | american
+Sweet Potato Fries | side dish | -
+Roasted Asparagus | side dish | -
+Sauteed Mushrooms | side dish | -
+Glazed Carrots | side dish | -
+Yorkshire Pudding | side dish | british
+Stuffing | side dish | -
+Coleslaw | salad | american
+Twice Baked Potatoes | side dish | -
+Macaroni Salad | salad | american
+Refried Beans | side dish | mexican
+Deviled Eggs | appetizer | american
+Buffalo Wings | appetizer | american
+Spinach Artichoke Dip | appetizer | -
+Buffalo Chicken Dip | appetizer | american
+Seven Layer Dip | appetizer | mexican
+Guacamole | appetizer | mexican
+Hummus | appetizer | middle eastern
+Bruschetta | appetizer | italian
+Pigs in a Blanket | appetizer | -
+Jalapeno Poppers | appetizer | american
+Crab Rangoon | appetizer | chinese
+Spring Rolls | appetizer | -
+Potstickers | appetizer | chinese
+Samosas | appetizer | indian
+Mozzarella Sticks | appetizer | american
+Shrimp Cocktail | appetizer | american
+Pico de Gallo | sauce | mexican
+Salsa Verde | sauce | mexican
+Ranch Dressing | sauce | american
+Balsamic Vinaigrette | sauce | -
+Tzatziki | sauce | greek
+Chimichurri | sauce | -
+Marinara Sauce | sauce | italian
+Alfredo Sauce | sauce | italian
+Teriyaki Sauce | sauce | japanese
+Homemade BBQ Sauce | sauce | american
+Taco Seasoning | sauce | mexican
+Steak Marinade | sauce | -
+Cranberry Sauce | sauce | american
+Turkey Gravy | sauce | american
+Strawberry Jam | sauce | -
+Buttercream Frosting | dessert | -
+Whipped Cream | dessert | -
+Margarita | drink | mexican
+Green Smoothie | drink | -
+Hot Chocolate | drink | -
+Mojito | drink | caribbean
+Iced Coffee | drink | -
+Mango Lassi | drink | indian
+Moscow Mule | drink | -
+Lemonade | drink | -
+Granola Bars | snack | -
+Trail Mix | snack | -
+Kale Chips | snack | -
+Energy Balls | snack | -
+Popcorn | snack | -
+Roasted Chickpeas | snack | -
+Homemade Granola | breakfast | -
+Soft Boiled Eggs | breakfast | -
+Scrambled Eggs | breakfast | -
+Hash Browns | breakfast | -
+Homemade Pizza Dough | baking | italian
+Pie Crust | baking | -
+Flour Tortillas | baking | mexican
+Chicken Stock | soup | -
+Tomato Basil Soup | soup | -
+Chicken Tortilla Soup | soup | mexican
+Beef Barley Soup | soup | -
+Corn Chowder | soup | -
+Lobster Bisque | soup | -
+Italian Wedding Soup | soup | italian
+Turkey Chili | soup | -
+Wonton Soup | soup | chinese
+Lentil Soup | soup | -
+Mushroom Barley Stew | soup | -
+Broccoli Cheddar Soup | soup | -
+Strawberry Spinach Salad | salad | -
+Wedge Salad | salad | -
+Three Bean Salad | salad | -
+Orzo Pasta Salad | salad | -
+Watermelon Feta Salad | salad | -
+Cucumber Tomato Salad | salad | -
+Kale Caesar Salad | salad | -
+Mexican Corn Salad | salad | mexican
+Ham and Cheese Omelette | breakfast | -
+Lemon Ricotta Pancakes | breakfast | -
+Baked Oatmeal | breakfast | -
+Sheet Pan Pancakes | breakfast | -
+Egg Muffins | breakfast | -
+Corned Beef Hash | breakfast | -
+Crepes | breakfast | french
+Apple Cinnamon Muffins | baking | -
+Cheddar Bay Biscuits | baking | -
+Parker House Rolls | baking | -
+No Knead Bread | baking | -
+Everything Bagels | baking | -
+Pumpkin Bread | baking | -
+Cranberry Orange Scones | baking | -
+Oatmeal Raisin Cookies | dessert | -
+Sugar Cookies | dessert | -
+Blondies | dessert | -
+Texas Sheet Cake | dessert | american
+Pecan Pie | dessert | -
+Blueberry Crumble | dessert | -
+Chocolate Lava Cake | dessert | -
+Pavlova | dessert | -
+Lemon Meringue Pie | dessert | -
+Cannoli | dessert | italian
+German Chocolate Cake | dessert | -
+Chocolate Bark | dessert | -
+Salmon Burgers | sandwich | american
+Reuben Sandwich | sandwich | -
+Tuna Melt | sandwich | -
+Meatball Subs | sandwich | italian
+BLT | sandwich | american
+Veggie Wrap | sandwich | -
+Pork Carnitas | main dish | mexican
+Beef Enchiladas | main dish | mexican
+Chicken Quesadillas | sandwich | mexican
+Steak Fajitas | main dish | mexican
+Shrimp Tacos with Mango Salsa | main dish | mexican
+Barbacoa | main dish | mexican
+Tamales | main dish | mexican
+Chicken Piccata | main dish | italian
+Chicken Marsala | main dish | italian
+Chicken Cacciatore | main dish | italian
+Rigatoni Bolognese | main dish | italian
+Stuffed Shells | main dish | -
+Sausage and Peppers | main dish | -
+Pasta Primavera | main dish | italian
+One Pot Creamy Cajun Pasta | main dish | cajun
+Lobster Ravioli | main dish | italian
+Lamb Vindaloo | main dish | indian
+Chicken Korma | main dish | indian
+Saag Paneer | main dish | indian
+Vegetable Samosas | appetizer | indian
+Red Curry Chicken | main dish | thai
+Pad See Ew | main dish | thai
+Tom Yum Soup | soup | thai
+Sesame Chicken | main dish | chinese
+Beef Lo Mein | main dish | chinese
+Honey Walnut Shrimp | main dish | chinese
+Shrimp Fried Rice | main dish | chinese
+Dan Dan Noodles | main dish | chinese
+Egg Rolls | appetizer | chinese
+Shoyu Ramen | soup | japanese
+Salmon Sushi Bake | main dish | japanese
+Beef Udon | main dish | japanese
+Gyoza | appetizer | japanese
+Korean Beef Bowl | main dish | korean
+Tteokbokki | main dish | korean
+Vietnamese Summer Rolls | appetizer | vietnamese
+Greek Chicken Bowls | main dish | greek
+Pastitsio | main dish | greek
+Chicken Tagine with Apricots | main dish | moroccan
+Beef Kebabs | main dish | -
+Lamb Gyros | sandwich | greek
+Chicken Cordon Bleu | main dish | -
+Sole Meuniere | main dish | -
+Salade Nicoise | salad | french
+Croque Monsieur | sandwich | french
+Potato Gratin | side dish | french
+Cottage Pie | main dish | british
+Guinness Beef Stew | soup | british
+Corned Beef and Cabbage | main dish | -
+Sauerbraten | main dish | german
+Chicken Fried Steak | main dish | american
+Baby Back Ribs | main dish | american
+Buffalo Chicken Sandwich | sandwich | american
+Beer Can Chicken | main dish | -
+Nashville Hot Chicken | main dish | american
+Crab Cakes | main dish | american
+Lobster Roll | sandwich | american
+Red Beans and Rice | side dish | cajun
+Blackened Catfish | main dish | cajun
+Chicken Adobo | main dish | -
+Swedish Meatballs with Gravy | main dish | -
+Teriyaki Salmon Bowls | main dish | japanese
+Garlic Parmesan Wings | appetizer | -
+Lemon Pepper Chicken | main dish | -
+Maple Glazed Pork Tenderloin | main dish | -
+Herb Crusted Rack of Lamb | main dish | -
+Seared Scallops | main dish | -
+Grilled Shrimp Skewers | main dish | -
+Balsamic Chicken with Vegetables | main dish | -
+Turkey Meatloaf | main dish | american
+Skillet Chicken Thighs | main dish | -
+Creamy Mushroom Pork Chops | main dish | -
+Zucchini Noodles with Shrimp | main dish | -
+Stuffed Acorn Squash | main dish | -
+Cauliflower Steaks | main dish | -
+Tofu Stir Fry | main dish | -
+Eggplant Curry | main dish | -
+Broccoli Rice Casserole | side dish | -
+Honey Roasted Carrots | side dish | -
+Garlic Green Beans | side dish | -
+Parmesan Roasted Cauliflower | side dish | -
+Oven Baked French Fries | side dish | -
+Potato Wedges | side dish | -
+Cornbread Stuffing | side dish | -
+Sauteed Spinach | side dish | -
+Coconut Rice | side dish | -
+Candied Yams | side dish | american
+Creamy Polenta | side dish | italian
+Stuffed Jalapenos | appetizer | -
+Queso Dip | appetizer | mexican
+French Onion Dip | appetizer | -
+Baked Brie | appetizer | -
+Caprese Skewers | appetizer | italian
+Cocktail Meatballs | appetizer | -
+Tahini Dressing | sauce | -
+Honey Mustard Sauce | sauce | -
+Peanut Sauce | sauce | -
+Everything Bagel Seasoning | sauce | -
+Lemon Curd | sauce | -
+Enchilada Sauce | sauce | mexican
+Strawberry Banana Smoothie | drink | -
+Pina Colada | drink | caribbean
+Old Fashioned | drink | -
+Chai Latte | drink | indian
+Sangria | drink | spanish
+Pumpkin Spice Latte | drink | -
+No Bake Energy Bites | snack | -
+Homemade Crackers | snack | -
+Beef Jerky | snack | -
+Caramel Popcorn | snack | -

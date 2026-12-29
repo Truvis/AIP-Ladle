@@ -19,14 +19,17 @@ from starlette.staticfiles import StaticFiles
 # These modules add their addresses to web.routes when they are imported.
 from . import (  # noqa: F401  (importing them adds their addresses)
     VERSION,
+    accounts,
     batch,
     companion,
     db,
     duplicates,
+    facts,
     importing,
     kitchen,
     manage,
     recipes,
+    sharing,
     tools,
     web,
 )
@@ -90,6 +93,7 @@ async def lifespan(app):
     threading.Thread(target=_upkeep, args=(stop,), daemon=True).start()
     batch.start(stop)
     tools.start(stop)
+    facts.start(stop)
     yield
     stop.set()
 

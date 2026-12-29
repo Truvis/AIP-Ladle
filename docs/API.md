@@ -51,7 +51,11 @@ Sign this browser out.
 
 For: signed in
 
-Change your own name, preferences or password. A new password signs out your other devices.
+Change your own name, preferences, email address or password. The last two need the current password.
+
+```text
+A new password signs out your other devices. {"sign_out_others": true} does that by itself.
+```
 
 ### GET /api/users
 
@@ -69,13 +73,21 @@ Create an account for someone: {"username", "name", "password", "admin", "househ
 
 For: admins
 
-Change someone's account: "admin", "active", "household_id" or "password". Send only what changes.
+Change someone's account: "name", "username", "email", "admin", "active", "household_id" or "password".
+
+```text
+Send only what changes. {"sign_out": true} signs them out on all their devices.
+```
 
 ### DELETE /api/users/{id:int}
 
 For: admins
 
-Delete an account. Private recipes and lists go with it; recipes others can see move to this admin.
+Delete an account. Private recipes and lists go with it.
+
+```text
+Recipes others can see move to this admin, or to {"to": id of somebody else}.
+```
 
 ### POST /api/households
 
@@ -83,11 +95,23 @@ For: admins
 
 Make a household. People are put in it with user_edit().
 
+### PATCH /api/households/{id:int}
+
+For: admins
+
+Give a household another name.
+
+### DELETE /api/households/{id:int}
+
+For: admins
+
+Delete a household that nobody is in, with its calendar, shopping lists and pantry.
+
 ### GET /api/settings
 
 For: admins
 
-The site's settings. The AI key is never sent, only whether there is one.
+The site's settings. The AI key and mail password are never sent, only whether there is one.
 
 ### PUT /api/settings
 
@@ -190,16 +214,6 @@ For: admins
 Make a backup now and download it.
 
 ## Recipes and pictures
-
-### POST /api/recipes/{id:int}/group
-
-For: signed in
-
-Give some ingredients a heading, after somebody confirmed which ones "the sauce ingredients" are.
-
-```text
-{"section": "Sauce", "lines": [places in the list]}. The text of the ingredients isn't touched.
-```
 
 ### GET /api/recipes/{id:int}
 

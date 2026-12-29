@@ -5,9 +5,10 @@ reader below is tried in turn, and later ones fill gaps left by earlier ones:
   1. JSON-LD recipe data        (most recipe sites publish this for search engines)
   2. Microdata / RDFa           (older sites)
   3. recipe-scrapers            (open-source readers for hundreds of named sites)
-  4. Known recipe layouts       (WP Recipe Maker, Tasty, Mediavine and others)
-  5. Headings and lists         (anything with "Ingredients" and "Method" on the page)
+  4. Known recipe layouts       (WP Recipe Maker, Tasty, Mediavine and others; see page.py)
+  5. Headings and lists         (anything with "Ingredients" and "Method" on the page; see page.py)
   6. AI                         (only if switched on)
+The page itself also gives the notes, the groups ("For the sauce"), and amounts that a site left out of its data.
 
 A recipe is passed around as a plain dict. Readers fill in what they find:
 
@@ -24,12 +25,13 @@ A recipe is passed around as a plain dict. Readers fill in what they find:
 """
 
 import copy
+import itertools
 import html as htmllib
 import json
 import logging
 import math
 import re
-from collections import deque
+from collections import Counter, deque
 from datetime import date
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse
 
@@ -37,6 +39,21 @@ from bs4 import BeautifulSoup
 
 from .download import ImportProblem
 from .ingredients import QTY, is_heading, normalise_fractions
+from .nutrition import numbers
+from .page import (
+    MAKES,
+    TIMES,
+    page_facts,
+    INGREDIENTS_HEADING,
+    METHOD_HEADING,
+    find_notes,
+    looks_right,
+    method_score,
+    read_layouts,
+    read_lists,
+    strip_chrome,
+)
+from .text import BULLETS, clean, minutes, rows_of, servings, split_steps, strip_number, words_of
 
 try:
     import recipe_scrapers
@@ -76,99 +93,6 @@ def tidy_url(url):
     kept = [(name, value) for name, value in words if not TRACKING.match(name)]
     query = urlencode(kept) if len(kept) < len(words) else parts.query  # don't rewrite a link needlessly
     return parts._replace(query=query, fragment="").geturl()
-
-
-# --- small helpers -------------------------------------------------------------------------------
-
-BULLETS = re.compile(r"^[▢☐□•·*\-\s]+")
-
-
-def clean(value):
-    """Any value as plain text on one line, without markup.
-
-    Sites put all sorts of things where text belongs: lists, objects such as {"@type": "Person", "name": "Sam"},
-    HTML, and entities that were escaped twice ("&amp;amp;").
-    """
-    if value is None or isinstance(value, bool):
-        return ""
-    if isinstance(value, list):
-        return clean(value[0]) if value else ""
-    if isinstance(value, dict):
-        return clean(value.get("text") or value.get("name") or value.get("@value"))
-    text = htmllib.unescape(htmllib.unescape(str(value)))
-    if re.search(r"<[a-zA-Z/!]", text):  # not for "cook for < 5 minutes"
-        text = BeautifulSoup(text, "lxml").get_text(" ")
-    text = re.sub(r"[\u200b\ufeff\x00]", "", text)  # invisible characters
-    text = re.sub(r"\s+", " ", text).strip()
-    return re.sub(r"\s+([,.;:)])", r"\1", text)  # "salt , pepper", left behind by removed tags
-
-
-ISO_DURATION = re.compile(
-    r"^-?P(?:\d+Y)?(?:\d+M)?(?:(\d+(?:\.\d+)?)D)?"
-    r"(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$",
-    re.I,
-)
-WRITTEN_DURATION = re.compile(r"(\d+(?:\.\d+)?)\s*(d(?:ays?)?|h(?:ours?|rs?|r)?|m(?:in(?:ute)?s?)?)\b")
-
-
-def minutes(value):
-    """A length of time as whole minutes, or None. Reads "PT1H30M", "1 hr 30 min", "90 minutes" and 90."""
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return int(value) or None
-    text = clean(value)
-    iso = ISO_DURATION.match(text)
-    if iso:
-        days, hours, mins, seconds = (float(part or 0) for part in iso.groups())
-        return int(days * 1440 + hours * 60 + mins + seconds / 60) or None
-    total = 0.0
-    for number, unit in WRITTEN_DURATION.findall(normalise_fractions(text.lower())):
-        total += float(number) * {"d": 1440, "h": 60, "m": 1}[unit[0]]
-    return int(total) or None
-
-
-def servings(value):
-    """How much a recipe makes, as (number, text).
-
-    The text is empty when it adds nothing: "4 servings" gives (4, ""), "24 cookies" gives (24, "24 cookies").
-    Sites often give both, such as ["4", "4 servings"]; the one that mentions servings is preferred.
-    """
-    texts = [clean(item) for item in (value if isinstance(value, list) else [value])]
-    texts = [text for text in texts if text]
-    texts.sort(key=lambda text: not re.search(r"serv|people|portion", text, re.I))
-    for text in texts:
-        number = re.search(r"\d+(?:\.\d+)?", text)
-        if number and 0 < float(number.group()) < 1000:
-            words = next((other for other in texts if re.search(r"[a-z]", other, re.I)), "")
-            says_nothing_new = re.search(r"^\D*\d+\s*(servings?|people|portions?)?$", words, re.I)
-            return float(number.group()), "" if says_nothing_new else words[:80]
-    return None, texts[0][:80] if texts else ""
-
-
-def strip_number(text):
-    """Take "1." or "Step 2:" off the start of a step. Leaves "1.5 hours later" alone."""
-    return re.sub(r"^\s*(?:step\s*)?\d{1,2}\s*[.):](?:\s+(?=\S)|(?=[^\s\d]))", "", text, flags=re.I).strip()
-
-
-def split_steps(text):
-    """Split a method that came as one block: at line breaks, else at "1." and "2.", else every few sentences."""
-    text = text.strip()
-    parts = [part for part in text.splitlines() if part.strip()]
-    if len(parts) < 2:
-        numbered = r"(?:(?<=\s)|^)(?:step\s*)?\d{1,2}[.):]\s+(?=[A-Z])"
-        parts = [part for part in re.split(numbered, text, flags=re.I) if part.strip()]
-    if len(parts) < 2 and len(text) > 350:
-        parts = []
-        for sentence in re.split(r"(?<=[.!])\s+(?=[A-Z])", text):
-            if parts and len(parts[-1]) < 160:  # keep short sentences together
-                parts[-1] += " " + sentence
-            else:
-                parts.append(sentence)
-    return [strip_number(part) for part in parts]
-
-
-def _rows(texts, section=""):
-    """Texts as ingredient or step rows, without the empty ones."""
-    return [{"section": section, "text": text} for text in texts if text]
 
 
 # --- 1. JSON-LD ----------------------------------------------------------------------------------
@@ -213,35 +137,72 @@ def is_recipe(item):
     return any(str(kind).rsplit("/", 1)[-1].lower() == "recipe" for kind in kinds)
 
 
+def _with_title(rows, step):
+    """Put a step's title in front of its text: "Make the sauce: whisk the oil and lime juice".
+
+    Many sites only repeat the text, or its beginning, as the title, or say "Step 1". Those are left out.
+    """
+    title = clean(step.get("name")).rstrip(" .:…")
+    if (
+        not rows
+        or not title
+        or len(title) > 90
+        or re.search(r"(?:^|\b(?:step|stap|schritt|[ée]tape|paso|passo|steg|trin)\s*|^\W*)\d*$", title, re.I)
+    ):
+        return rows
+    title = strip_number(title)
+    plain = lambda text: re.sub(r"\W+", " ", text).strip().lower()
+    text = rows[0]["text"]
+    if not title or plain(title) in plain(text) or plain(text) in plain(title):
+        return rows
+    return [{**rows[0], "text": f"{title}: {text}"}, *rows[1:]]
+
+
 def _schema_steps(value, section=""):
     """The method, which comes as text, HTML, a list, or nested HowToSection and HowToStep objects."""
     if isinstance(value, str):
         text = htmllib.unescape(value)
         if not re.search(r"<(li|p|br)\b", text, re.I):
-            return _rows([clean(part) for part in split_steps(text)], section)
+            return rows_of([clean(part) for part in split_steps(text)], section)
         found = BeautifulSoup(text, "lxml").find_all(["li", "p"])
         texts = [clean(tag.get_text(" ")) for tag in found]
         texts = texts or [clean(part) for part in re.split(r"<br\s*/?>", text, flags=re.I)]
-        return _rows([strip_number(text) for text in texts], section)
+        return rows_of([strip_number(text) for text in texts], section)
 
     if isinstance(value, dict):
         kind, inner = str(value.get("@type")), value.get("itemListElement")
+        if inner is None and isinstance(
+            value.get("item"), (dict, list, str)
+        ):  # a ListItem around the real step
+            return _schema_steps(value["item"], section)
+        if inner is None and isinstance(
+            value.get("steps") or value.get("step"), (list, dict)
+        ):  # an older name
+            inner = value.get("steps") or value["step"]
         if inner is None:
-            text = clean(value.get("text") or value.get("description") or value.get("name"))
-            return _rows([strip_number(text)], section)
+            said = str(value.get("text") or value.get("description") or value.get("name") or "")
+            rows = _schema_steps(said, section) if re.search(r"<(li|p)\b|&lt;(li|p)\b", said, re.I) else []
+            rows = rows or rows_of([strip_number(clean(said))], section)
+            return _with_title(rows, value)
         if "HowToStep" in kind:  # one step, made up of several directions
-            return _rows(
-                [" ".join(clean(part) for part in (inner if isinstance(inner, list) else [inner]))], section
-            )
+            texts = " ".join(clean(part) for part in (inner if isinstance(inner, list) else [inner]))
+            return _with_title(rows_of([texts], section), value)
         return _schema_steps(inner, clean(value.get("name")) if "HowToSection" in kind else section)
 
     if isinstance(value, list):
         if len(value) == 1 and isinstance(value[0], str):  # the whole method as the only entry of a list
             return _schema_steps(value[0], section)
+        places = [item.get("position") if isinstance(item, dict) else None for item in value]
+        if (
+            len(value) > 1
+            and all(str(place or "").isdigit() for place in places)
+            and len(set(places)) == len(value)
+        ):
+            value = sorted(value, key=lambda item: int(item["position"]))  # "position" says the order
         out = []
         for item in value:
             out += (
-                _rows([strip_number(clean(item))], section)
+                rows_of([strip_number(clean(item))], section)
                 if isinstance(item, str)
                 else _schema_steps(item, section)
             )
@@ -284,14 +245,6 @@ def _day(value):
         return ""
 
 
-def _words(value):
-    """Labels, whether they come as a list or as "easy, dinner; quick"."""
-    out = []
-    for item in value if isinstance(value, list) else [value]:
-        out += [word.strip() for word in re.split(r"[,;|]", clean(item)) if word.strip()]
-    return out
-
-
 def _diets(value):
     """ "https://schema.org/GlutenFreeDiet" as "Gluten Free"."""
     names = (str(item).rsplit("/", 1)[-1] for item in (value if isinstance(value, list) else [value]) if item)
@@ -304,6 +257,9 @@ def from_schema(data, base):
     lines = data.get("recipeIngredient") or data.get("ingredients") or []
     if not isinstance(lines, list):
         lines = re.split(r"\n|<br\s*/?>", str(lines))
+    if len(lines) == 1 and isinstance(lines[0], str):  # all of them in one text
+        parts = re.split(r"\n|<br\s*/?>|(?:^|\s)[-•·▢]\s+(?=\w|[½¼¾⅓⅔])", lines[0])
+        lines = parts if len(parts) > 3 else lines
     nutrition = data.get("nutrition")
     if isinstance(nutrition, list):
         nutrition = nutrition[0] if nutrition else None
@@ -318,13 +274,13 @@ def from_schema(data, base):
         "prep_min": minutes(data.get("prepTime")),
         "cook_min": minutes(data.get("cookTime")),
         "total_min": minutes(data.get("totalTime")),
-        "ingredients": _rows([clean(line) for line in lines]),
+        "ingredients": rows_of([clean(line) for line in lines]),
         "steps": _schema_steps(data.get("recipeInstructions") or []),
         "images": _images(data["image"], base) if data.get("image") else [],
         "nutrition": {
             name: clean(v) for name, v in nutrition.items() if not name.startswith("@") and clean(v)
         },
-        "keywords": [word for label in labels for word in _words(label)]
+        "keywords": [word for label in labels for word in words_of(label)]
         + _diets(data.get("suitableForDiet")),
         "author": _people(data.get("author")),
         "published": _day(data.get("datePublished")),
@@ -354,9 +310,9 @@ def _details(data):
         "rating": _rating(rating),
         "rating_count": _count(rating.get("ratingCount") or rating.get("reviewCount")),
         "updated": _day(data.get("dateModified")),
-        "category": _words(data.get("recipeCategory")),
-        "cuisine": _words(data.get("recipeCuisine")),
-        "keywords": _words(data.get("keywords")),
+        "category": words_of(data.get("recipeCategory")),
+        "cuisine": words_of(data.get("recipeCuisine")),
+        "keywords": words_of(data.get("keywords")),
         "diet": _diets(data.get("suitableForDiet")),
         "method": clean(data.get("cookingMethod")),
         "equipment": [clean(tool) for tool in (tools if isinstance(tools, list) else [tools])],
@@ -456,7 +412,13 @@ def read_microdata(soup, base):
                 }
                 continue
             value = _microdata_value(tag, name)
-            if value and name in REPEATED:
+            if name in (
+                "prepTime",
+                "cookTime",
+                "totalTime",
+            ):  # an empty one counts: later ones are of other recipes
+                data.setdefault(name, value)
+            elif value and name in REPEATED:
                 data.setdefault(name, []).extend(value if isinstance(value, list) else [value])
             elif value:
                 data.setdefault(name, value)
@@ -464,6 +426,26 @@ def read_microdata(soup, base):
 
 
 # --- 3. recipe-scrapers --------------------------------------------------------------------------
+
+
+def has_own_reader(url):
+    """Which lists recipe-scrapers reads in a way of its own for this site, because what the site publishes isn't enough.
+
+    None when it doesn't know the site.
+    """
+    try:
+        reader = recipe_scrapers.SCRAPERS[recipe_scrapers.get_host_name(url)]
+    except Exception:  # not installed, or a site it doesn't know
+        return None
+    own = {name for kind in reader.__mro__[:-2] if kind.__name__ != "AbstractScraper" for name in vars(kind)}
+    return [
+        name
+        for name, words in (
+            ("ingredients", {"ingredients", "ingredient_groups"}),
+            ("steps", {"instructions"}),
+        )
+        if own & words
+    ]
 
 
 def read_scrapers(html, base):
@@ -487,7 +469,7 @@ def read_scrapers(html, base):
     ingredients = []
     for group in get("ingredient_groups", []):
         section = clean(getattr(group, "purpose", ""))
-        ingredients += _rows([clean(line) for line in getattr(group, "ingredients", [])], section)
+        ingredients += rows_of([clean(line) for line in getattr(group, "ingredients", [])], section)
     number, yield_text = servings(get("yields", None))
     labels = [get(name, []) for name in ("keywords", "category", "cuisine")]
     return {
@@ -498,180 +480,16 @@ def read_scrapers(html, base):
         "prep_min": minutes(get("prep_time", None)),
         "cook_min": minutes(get("cook_time", None)),
         "total_min": minutes(get("total_time", None)),
-        "ingredients": ingredients or _rows([clean(line) for line in get("ingredients", [])]),
-        "steps": _rows([clean(step) for step in get("instructions_list", [])]),
+        "ingredients": ingredients or rows_of([clean(line) for line in get("ingredients", [])]),
+        "steps": rows_of([clean(step) for step in get("instructions_list", [])]),
         "images": _images(get("image", []), base),
         "nutrition": {name: clean(value) for name, value in get("nutrients", {}).items()},
-        "keywords": [word for label in labels for word in _words(label)],
+        "keywords": [word for label in labels for word in words_of(label)],
         "author": _people(get("author", "")),
     }
 
 
-# --- 4. known layouts ----------------------------------------------------------------------------
-#
-# Most blogs use one of a few recipe-card plugins, which always use the same class names.
-# Each entry: the card, an ingredient, a step, and the heading of a group.
-
-LAYOUTS = [
-    (  # WP Recipe Maker
-        ".wprm-recipe-container, .wprm-recipe",
-        ".wprm-recipe-ingredient",
-        ".wprm-recipe-instruction-text",
-        ".wprm-recipe-group-name",
-    ),
-    (
-        ".tasty-recipes",
-        ".tasty-recipes-ingredients li",
-        ".tasty-recipes-instructions li",
-        "h4",
-    ),  # Tasty Recipes
-    (".mv-create-card", ".mv-create-ingredients li", ".mv-create-instructions li", "h4"),  # Mediavine Create
-    (".easyrecipe", ".ERSIngredients li", ".ERSInstructions li", ".ERSSectionHead"),  # EasyRecipe
-    (  # Zip Recipes and ZipList
-        ".zlrecipe-container-border, .zrdn-recipe",
-        ".zrdn-ingredients li, #zlrecipe-ingredients-list li",
-        ".zrdn-instructions li, #zlrecipe-instructions-list li",
-        "h4",
-    ),
-    (  # Jetpack
-        ".jetpack-recipe",
-        ".jetpack-recipe-ingredients li",
-        ".jetpack-recipe-directions li, .jetpack-recipe-directions p",
-        "h4",
-    ),
-    (  # Cooked
-        ".cooked-recipe-info, .cooked-post",
-        ".cooked-single-ingredient",
-        ".cooked-single-direction",
-        ".cooked-heading",
-    ),
-    (".h-recipe", ".p-ingredient", ".e-instructions li, .e-instructions p", "h4"),  # microformats
-    (".hrecipe", ".ingredient", ".instruction, .instructions li", "h4"),  # older microformats
-]
-CARD_TITLES = ".wprm-recipe-name, .tasty-recipes-title, .mv-create-title, .ERSName, .p-name, .fn, h2"
-
-
-def _card_rows(card, wanted, headings):
-    """The rows of a recipe card, each with the group heading above it. Walks the card in reading order."""
-    wanted_ids = {id(tag) for tag in card.select(wanted)}
-    heading_ids = {id(tag) for tag in card.select(headings)}
-    rows, section = [], ""
-    for tag in card.find_all(True):
-        if id(tag) in heading_ids:
-            section = clean(tag.get_text(" ")).rstrip(":")
-            if section.lower() in ("ingredients", "instructions", "directions", "method"):
-                section = ""  # the card's own headings aren't groups
-        elif id(tag) in wanted_ids:
-            rows += _rows([clean(tag.get_text(" "))], section)
-    return rows
-
-
-def read_layouts(soup, base):
-    """Reader 4. Returns None unless a known card with ingredients is on the page."""
-    for box, ingredient, step, heading in LAYOUTS:
-        card = soup.select_one(box)
-        ingredients = _card_rows(card, ingredient, heading) if card else []
-        if not ingredients:
-            continue
-        title, picture = card.select_one(CARD_TITLES), card.find("img")
-        source = picture and (
-            picture.get("data-src") or picture.get("src")
-        )  # data-src: loaded when scrolled to
-        return {
-            "title": clean(title.get_text(" ")) if title else "",
-            "images": _images(source, base) if source else [],
-            "ingredients": [{**row, "text": BULLETS.sub("", row["text"])} for row in ingredients],
-            "steps": [{**row, "text": strip_number(row["text"])} for row in _card_rows(card, step, heading)],
-        }
-    return None
-
-
-# --- 5. headings and lists -----------------------------------------------------------------------
-
-INGREDIENTS_HEADING = re.compile(
-    r"^\W*(the\s+)?(ingredients?|what you.?ll need|you.?ll need|shopping list)\b.{0,30}$", re.I
-)
-METHOD_HEADING = re.compile(
-    r"^\W*(the\s+)?(instructions?|directions?|method|preparation|steps|how to make( it)?|procedure|to make)"
-    r"\b.{0,40}$",
-    re.I,
-)
-# What usually comes after the method
-END_HEADING = re.compile(
-    r"^\W*(notes?|nutrition|comments?|reviews?|related|more recipes|you may also|video|equipment|storage|faqs?"
-    r"|did you make|leave a|about|tips|share)\b",
-    re.I,
-)
-HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
-NOT_CONTENT = (
-    "script style noscript svg iframe form nav footer aside template button".split()
-)  # parts of a page that never hold the recipe
-
-
-def strip_chrome(soup):
-    """Remove menus, scripts, forms and the like. Changes the page it is given, so do this last."""
-    for tag in soup(NOT_CONTENT):
-        tag.decompose()
-    return soup
-
-
-def page_text(soup):
-    """The words of the main part of a page, one block on each line."""
-    root = soup.find("article") or soup.find("main") or soup.body or soup
-    if len(root.get_text(strip=True)) < 300:  # some themes leave <article> nearly empty
-        root = soup.body or soup
-    lines = (re.sub(r"\s+", " ", line).strip() for line in root.get_text("\n").splitlines())
-    return "\n".join(line for line in lines if line)
-
-
-def read_headings(soup, base):
-    """Reader 5. Walks down the page and collects the lists after "Ingredients" and "Method"."""
-    ingredients, steps, seen = [], [], set()
-    collecting, section = None, ""
-    for tag in (soup.body or soup).find_all([*HEADINGS, "strong", "b", "p", "li", "dt", "div", "span"]):
-        if tag.name in ("div", "span"):  # only as a makeshift heading, not as a box around other things
-            if tag.find(["p", "li", "h2", "h3", "h4", "div"]) or len(tag.get_text(strip=True)) > 60:
-                continue
-        text = clean(tag.get_text(" "))
-        if not text:
-            continue
-        real_heading = tag.name in HEADINGS
-        if real_heading or (tag.name != "li" and len(text) < 45):
-            if INGREDIENTS_HEADING.match(text):
-                if len(ingredients) < 2:  # a "jump to ingredients" link higher up may have come first
-                    collecting, section, ingredients = "ingredients", "", []
-                continue
-            if METHOD_HEADING.match(text) and ingredients:
-                if not steps:
-                    collecting, section = "steps", ""
-                continue
-        if real_heading and collecting and END_HEADING.match(text):
-            if collecting == "steps" and steps:
-                break
-            collecting = None
-            continue
-        if not collecting:
-            continue
-        bold_heading = tag.name in ("strong", "b") and text.endswith(":") and tag.parent.name != "li"
-        if real_heading or (bold_heading and len(text) < 45):
-            section = text.rstrip(":")
-            continue
-        is_step_paragraph = tag.name == "p" and collecting == "steps" and not tag.find_parent("li")
-        if (tag.name != "li" and not is_step_paragraph) or text in seen or tag.find("li"):
-            continue
-        seen.add(text)
-        if collecting == "steps":
-            steps += _rows([strip_number(text)], section)
-        else:
-            ingredients += _rows([BULLETS.sub("", text)], section)
-    if len(ingredients) >= 2:
-        return {"ingredients": ingredients, "steps": steps}
-    # No lists at all: perhaps one paragraph with line breaks. Read the page as plain text instead.
-    found = read_text(page_text(soup))
-    if len(found["ingredients"]) < 2:
-        return None
-    found["title"] = ""  # the first line of a page is rarely the title
-    return found
+# --- what a page says about itself ----------------------------------------------------------------
 
 
 def meta(soup, base):
@@ -699,38 +517,23 @@ def meta(soup, base):
     }
 
 
-def page_facts(soup):
-    """Times, servings, course and cuisine as they are written on a page: "Total Time: 45 minutes", "Serves 4".
+def page_text(soup):
+    """The words of the main part of a page, one block on each line."""
+    root = soup.find("article") or soup.find("main") or soup.body or soup
+    if len(root.get_text(strip=True)) < 300:  # some themes leave <article> nearly empty
+        root = soup.body or soup
+    lines = (re.sub(r"\s+", " ", line).strip() for line in root.get_text("\n").splitlines())
+    return "\n".join(line for line in lines if line)
 
-    Only for pages without published data. A label is often in a box of its own, with its value in the next one.
-    """
-    card = next((found for box, *_ in LAYOUTS if (found := soup.select_one(box))), None)
-    out: dict = {"keywords": []}
-    for root in (card, soup.find("article") or soup.find("main") or soup.body):
-        lines = [clean(line) for line in root.get_text("\n").splitlines()] if root else []
-        lines = [line for line in lines if line]
-        for place, line in enumerate(lines):
-            if len(line) > 60:
-                continue
-            joined = line
-            if re.fullmatch(r"[A-Za-z ]{4,20}:?", line):  # a bare label: its value comes next
-                value = lines[place + 1 : place + 3]
-                number_and_unit = (
-                    len(value) == 2 and re.fullmatch(r"\d+", value[0]) and re.match(r"[a-z]", value[1])
-                )
-                joined = " ".join([line, *(value if number_and_unit else value[:1])])
-            for name, pattern in TIMES:
-                found = pattern.match(joined[:60])
-                if found and name not in out and minutes(found[1]):
-                    out[name] = minutes(found[1])
-            found = MAKES.match(joined[:60])
-            if found and "servings" not in out and servings(found[1])[0]:
-                out["servings"], out["yield_text"] = servings(found[1])
-            found = LABELLED.match(joined[:60])
-            if found:
-                out["keywords"] += _words(found[1])
-    out["keywords"] = list(dict.fromkeys(out["keywords"]))
-    return out
+
+def _from_text(soup):
+    """The recipe of a page that has no lists at all, read as plain text. Only if it is clearly one."""
+    found = read_text(page_text(soup))
+    amounts = sum(_looks_like_ingredient(row["text"]) for row in found["ingredients"])
+    if amounts < 3 or amounts < 0.6 * len(found["ingredients"]):
+        return None
+    found["title"] = ""  # the first line of a page is rarely the title
+    return found
 
 
 # --- pictures on the page ------------------------------------------------------------------------
@@ -817,13 +620,6 @@ def distinct_images(addresses):
 
 # --- plain text ----------------------------------------------------------------------------------
 
-TIMES = [
-    ("prep_min", re.compile(r"^prep(?:aration)?(?:\s*time)?\s*[:\-]?\s*(\d.*)$", re.I)),
-    ("cook_min", re.compile(r"^cook(?:ing)?(?:\s*time)?\s*[:\-]?\s*(\d.*)$", re.I)),
-    ("total_min", re.compile(r"^(?:total(?:\s*time)?|ready in)\s*[:\-]?\s*(\d.*)$", re.I)),
-]
-LABELLED = re.compile(r"^(?:course|cuisine|category|diet)\s*:?\s+(.+)$", re.I)
-MAKES = re.compile(r"^(?:serves|servings|yields?|makes|serving size)\s*[:\-]?\s*(.*\d.*)$", re.I)
 NOTES_HEADING = re.compile(r"^\W*(notes?|tips?)\b\s*:?$", re.I)
 NUMBERED = re.compile(r"^(?:step\s*)?\d{1,2}\s*[.):]\s", re.I)
 
@@ -870,7 +666,7 @@ class _TextReader:
         self._end_step()
         steps = self.steps
         if len(steps) == 1:
-            steps = _rows(split_steps(steps[0]["text"]))
+            steps = rows_of(split_steps(steps[0]["text"]))
         return {
             "title": self.title,
             "description": " ".join(self.intro)[:600],
@@ -881,7 +677,7 @@ class _TextReader:
         }
 
     def _end_step(self):
-        self.steps += _rows([strip_number(" ".join(self.step))], self.section)
+        self.steps += rows_of([strip_number(" ".join(self.step))], self.section)
         self.step = []
 
     def _start(self, part):
@@ -945,7 +741,7 @@ class _TextReader:
             self._start("steps")
             self.step.append(line)
             return
-        self.ingredients += _rows([BULLETS.sub("", line)], self.section)
+        self.ingredients += rows_of([BULLETS.sub("", line)], self.section)
 
     def _step_line(self, line):
         """One line of the method, which either starts a new step or continues the last one."""
@@ -1011,10 +807,162 @@ def _attempt(reader, *args):
         return None
 
 
+def words_in(rows):
+    """How often each word is in some rows, for comparing two versions of a list."""
+    return Counter(re.findall(r"\w+", " ".join(row["text"] for row in rows).lower()))
+
+
+ONLY_A_NUMBER = re.compile(
+    r"^\W*(?:step|stap|schritt|[ée]tape|paso|passo|steg|trin)?\s*\d*\W*$", re.I
+)  # "Step 2"
+
+
+def _improve(result, name, found, trusted, own=False):
+    """Take a list from the page instead of the published one, if it says the same and more.
+
+    trusted: whether it comes from a recipe card that is known to hold just the recipe. Otherwise it is only taken for
+    amounts that the published list lacks, or for a published list that is hardly there.
+    own: whether a reader made for this very site found it. That exists because what the site publishes is no good, so it
+    also counts when it says something else: a few sites publish their introduction as the method.
+    """
+    rows, published = (found or {}).get(name), result.get(name)
+    if not rows or not published:
+        return
+    if (
+        name == "ingredients"
+        and _converted(published)
+        and len(rows) == len(published)
+        and looks_right(rows) > 0.6
+    ):
+        result[name] = rows  # "18.20 gm olive oil" where the page says "1 tbsp olive oil"
+        return
+    on_page, in_data = words_in(rows), words_in(published)
+    if name == "ingredients" and trusted and len(rows) == len(published):
+        for place, row in enumerate(rows):  # a line can be cut short in the data
+            here, there = words_in([published[place]]), words_in([row])
+            if here.total() > 1 and here <= there and here.total() + 1 < there.total() < here.total() + 40:
+                published[place]["text"] = row["text"]
+        in_data = words_in(published)
+    if sum((on_page & in_data).values()) < 0.8 * in_data.total():
+        # Even such a reader can break when a site changes, and then gives single letters or words stuck together
+        no_worse = name != "ingredients" or looks_right(rows) > looks_right(published) - 0.1
+        if own and on_page.total() > 12 and no_worse and len(on_page) > on_page.total() / 8:
+            result[name] = rows
+        return  # otherwise it is another recipe, or another way of putting it
+    if own and on_page.total() > 1.05 * in_data.total():
+        result[name] = rows
+        return
+    fuller = on_page.total() > 1.15 * in_data.total() + 3
+    # The published list is one block of text, or a few of them, and the page has it line by line
+    better_split = len(rows) >= 1.5 * len(published) + 1 and on_page.total() < 1.3 * in_data.total() + 3
+    if name == "ingredients" and not trusted:
+        amounts = lambda lines: sum(bool(re.search(r"[\d½¼¾⅓⅔⅛]", row["text"])) for row in lines) / len(lines)
+        lacks_amounts = (
+            amounts(published) < 0.35 and 0.6 * len(published) <= len(rows) <= 1.5 * len(published) + 1
+        )
+        in_blocks = len(published) < 3 or in_data.total() > 25 * len(published)
+        fuller = fuller and amounts(rows) > 0.4 and (lacks_amounts or len(published) < 3)
+        better_split = better_split and in_blocks
+    elif not trusted:  # only if what was published can't be the whole method
+        only_titles = in_data.total() < 7 * len(published) and (len(published) > 1 or in_data.total() < 25)
+        much_more = on_page.total() > 3 * in_data.total() and method_score(rows, ()) >= 1 and len(rows) > 2
+        fuller = much_more and only_titles
+        better_split = better_split and len(published) == 1
+    if fuller or better_split:
+        result[name] = rows
+
+
+def _add_facts(result, found):
+    """Take servings, times and nutrition from recipe-scrapers where the published data lacks them."""
+    if not result.get("servings"):
+        result["servings"], result["yield_text"] = found["servings"], found["yield_text"]
+    if not any(result.get(name) for name in ("prep_min", "cook_min", "total_min")):
+        result.update({name: found[name] for name in ("prep_min", "cook_min", "total_min")})
+    if len(numbers(found["nutrition"])) > len(numbers(result.get("nutrition") or {})):
+        result["nutrition"] = found["nutrition"]
+
+
+UNITS_IN_NAME = re.compile(
+    r"[\W\d_]+|\b(?:g|kg|ml|l|oz|lbs?|cups?|tbsp|tsp|grams?|ounces?|pounds?|tablespoons?|teaspoons?)\b"
+)
+
+
+def _converted(rows):
+    """Whether amounts were turned into other units by a machine, such as "18.20 gm" or "15.873 oz"."""
+    return sum(bool(re.match(r"\d+\.\d{2,} ?(?:gm?|ml|oz|lbs?|kg)\b", row["text"])) for row in rows) >= 2
+
+
+def _tidy_amount(text):
+    """ "1/2 gallon(s)", "3 egg(s)" and "0 as required salt", as a person would write them."""
+    text = re.sub(
+        r"^(?:0|Info)\s+(?=[A-Za-z\d⅓⅔¼½¾])", "", text
+    )  # "Info" is the label of a button next to it
+    text = re.sub(r"\(\(([^()]*)\)\)", r"(\1)", text)  # "((optional))", from sites that add a pair themselves
+    one = re.match(r"(?:1|[\d/]*/\d+|[½¼¾⅓⅔⅛])\s*(?![\d/½¼¾⅓⅔⅛])", text)
+    return re.sub(r"(?<=[a-z])\(s\)", "" if one else "s", text)
+
+
+def _once(rows):
+    """Some sites publish a list twice, in US and in metric amounts, or for two sizes. Keeps the first."""
+    half = len(rows) // 2
+    names = [UNITS_IN_NAME.sub(" ", row["text"].lower()).split() for row in rows]
+    twice = half > 2 and len(rows) % 2 == 0 and names[:half] == names[half:]
+    return rows[:half] if twice else rows
+
+
+def _tidy_steps(rows):
+    """Leave out a group that every step is in, such as "Directions", and numbers that stand in front of each step.
+
+    Only for steps: a list of ingredients may well begin with "1 egg" and "2 cups milk".
+    """
+    if len({row["section"] for row in rows}) == 1:
+        rows = [{**row, "section": ""} for row in rows]
+    if len(rows) > 1 and all(re.match(rf"{place}\s*[.):]", row["text"]) for place, row in enumerate(rows, 1)):
+        rows = [{**row, "text": strip_number(row["text"])} for row in rows]
+    rows = _join_titles(rows)
+    if len(rows) > 1 and all(re.match(rf"{place}\s+\S", row["text"]) for place, row in enumerate(rows, 1)):
+        rows = [{**row, "text": row["text"].split(None, 1)[1].lstrip("-–. ")} for row in rows]
+    return _tidy_sections(rows)
+
+
+def _join_titles(rows):
+    """Put "Mix" and "Roast the cauliflower" in front of the step they announce, when a site gives them as steps.
+
+    Only when it does so all the time, because "Serve warm" can be a step.
+    """
+    size = lambda row: len(row["text"].split())
+    is_title = lambda row: size(row) <= 7 and not re.search(r"[.!?:;,)\d]$", row["text"])
+    titles = {
+        place
+        for place, (row, after) in enumerate(itertools.pairwise(rows))
+        if is_title(row)
+        and not is_title(after)
+        and size(after) > size(row)
+        and row["section"] == after["section"]
+    }
+    if len(titles) < 3 or len(titles) < 0.3 * len(rows) or 0 not in titles:
+        return rows
+    out = []
+    for place, row in enumerate(rows):
+        if place - 1 in titles:
+            row = {**row, "text": f"{rows[place - 1]['text']}: {row['text']}"}
+        if place not in titles:
+            out.append(row)
+    return out
+
+
+def _tidy_sections(rows):
+    """Leave out headings that say nothing: "Ingredients" above the ingredients, or a whole sentence."""
+    empty = (
+        lambda name: len(name) > 80 or INGREDIENTS_HEADING.match(name) and not re.search(r" for ", name, re.I)
+    )
+    return [{**row, "section": "" if empty(row["section"]) else row["section"]} for row in rows]
+
+
 def _add_groups(ingredients, card):
     """Published data has no "For the sauce" groups, but the recipe card on the page does. Copy them over."""
-    if card and len(card["ingredients"]) == len(ingredients):
-        for ingredient, row in zip(ingredients, card["ingredients"], strict=True):
+    if card and len(card) == len(ingredients):
+        for ingredient, row in zip(ingredients, card, strict=True):
             ingredient["section"] = ingredient["section"] or row["section"]
 
 
@@ -1049,9 +997,22 @@ def read_html(html, url="", ai=None):
         fill_gaps(_attempt(read_microdata, soup, url), "microdata")
     if not complete(result):
         fill_gaps(_attempt(read_scrapers, html, url or "https://example.com/"), "scrapers")
+    if result.get("steps"):
+        result["steps"] = [row for row in result["steps"] if not ONLY_A_NUMBER.match(row["text"])] or result[
+            "steps"
+        ]
+    known = has_own_reader(url)
+    found = _attempt(read_scrapers, html, url) if known is not None else None
+    if found:
+        for name in known:
+            _improve(result, name, found, trusted=True, own=True)
+        _add_facts(result, found)
     card = _attempt(read_layouts, soup, url)
-    if result.get("ingredients"):
-        _add_groups(result["ingredients"], card)
+    for name in ("ingredients", "steps"):
+        if not (found and name in known and found[name]):
+            _improve(result, name, card, trusted=True)
+        if card and result.get(name) and card[name]:
+            _add_groups(result[name], card[name])
     if not complete(result):
         fill_gaps(card, "layout")
     # Every photo on the page, so the person can choose. The one the site itself names comes first.
@@ -1059,10 +1020,41 @@ def read_html(html, url="", ai=None):
     photos += _attempt(page_images, soup, url) or []  # before the next line, which takes the page apart
     facts = _attempt(page_facts, soup) or {}
     body = strip_chrome(soup)
+    lists = _attempt(read_lists, body, url)
+    for name in ("ingredients", "steps"):
+        if not (card and card[name]) or not re.search(r"\d", str(card[name])):  # a card knows better
+            _improve(result, name, lists, trusted=False)
+        if lists and result.get(name) and lists[name]:
+            _add_groups(result[name], lists[name])
     if not complete(result):
-        fill_gaps(_attempt(read_headings, body, url), "headings")
-    if methods and "jsonld" not in methods and "microdata" not in methods:
+        fill_gaps(lists, "headings")
+    if not result.get("ingredients"):
+        fill_gaps(_attempt(_from_text, body), "headings")
+    if result.get("ingredients"):
+        rows = [{**row, "text": _tidy_amount(row["text"])} for row in result["ingredients"]]
+        result["ingredients"] = _tidy_sections(_once(rows))
+    if result.get("steps"):
+        result["steps"] = _tidy_steps(result["steps"])
+    if not result.get("notes"):
+        known = [row["text"] for name in ("ingredients", "steps") for row in result.get(name) or []]
+        result["notes"] = _attempt(find_notes, body, known) or ""
+    for name in ("prep_min", "cook_min", "total_min"):
+        # "PT30H" or "PT30S" where the page says 30 minutes: the site mixed up the letters in its data
+        said, shown = result.get(name), facts.get(name)
+        parts = (result.get("prep_min") or 0) + (result.get("cook_min") or 0)
+        if name == "total_min" and not said and shown and shown < parts:
+            continue  # a "total" that leaves out one of the parts
+        if shown and (said in (shown * 60, shown * 1440) or (not said or said < 5) and shown > 5):
+            result[name] = shown
+    if (result.get("total_min") or 0) < max(result.get("prep_min") or 0, result.get("cook_min") or 0):
+        result["total_min"] = None  # worked out from the others below
+    published = "jsonld" in methods or "microdata" in methods
+    if methods and not published:
         fill_gaps(facts, "")
+    elif methods and not result.get("servings"):  # some sites forget these in what they publish
+        fill_gaps({name: facts.get(name) for name in ("servings", "yield_text")}, "")
+    if published and not any(result.get(name) for name in ("prep_min", "cook_min", "total_min")):
+        fill_gaps({name: facts.get(name) for name in ("prep_min", "cook_min", "total_min")}, "")
 
     if ai and not complete({**result, "title": result.get("title") or info["title"]}):
         found, ai_warnings = ai(page_text(body))
@@ -1109,6 +1101,23 @@ EMPTY: dict = {
 }
 
 
+def _tidy_title(title, site):
+    """The name of the dish alone: without " | Site name", "(4.8/5)" or "- Recipe" behind it."""
+    title = re.sub(r"\s*[-–|]?\s*\(\d(?:[.,]\d)?\s*/\s*(?:5|10)\)\s*$", "", title)
+    plain = lambda text: re.sub(r"[\W_]+", "", text.lower())
+    if len(plain(site)) > 2:
+        places = [m for m in re.finditer(r"\s+[|–—-]\s+", title) if m.start() > 2]
+        for m in places:  # "Pancakes - Sam Cook | EAT WELL" on the site "Sam Cook | EAT WELL"
+            behind = plain(title[m.end() :])
+            if len(behind) > 2 and (behind in plain(site) or plain(site) in behind):
+                title = title[: m.start()]
+                break
+    shorter = re.sub(
+        r"\s+[|–—-]\s+(?:recipe|recept|rezept|recette|receta|ricetta|receita)$", "", title, flags=re.I
+    )
+    return shorter if len(shorter) > 3 else title
+
+
 def finish(recipe, methods, warnings=()):
     """Complete a recipe with empty values for what is missing, and say what to look out for.
 
@@ -1120,6 +1129,7 @@ def finish(recipe, methods, warnings=()):
         warnings.append("No ingredients were found. Add them before saving.")
     if not recipe.get("steps"):
         warnings.append("No method was found. Add the steps before saving.")
+    recipe["title"] = _tidy_title(recipe.get("title") or "", recipe.get("source_name") or "")
     out = {name: recipe.get(name) or copy.copy(value) for name, value in EMPTY.items()}  # never share a list
     out["description"] = out["description"][:600]
     out["total_min"] = out["total_min"] or (out["prep_min"] or 0) + (out["cook_min"] or 0) or None

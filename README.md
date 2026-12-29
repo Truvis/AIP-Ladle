@@ -26,6 +26,8 @@ To change a setting, copy `.env.example` to `.env`, edit it, and run the command
 | `ALLOW_PRIVATE_URLS` | false | Lets the importer open links on your own network |
 | `SITE_NAME` | | Sets the name here instead of in the app |
 | `AI_PROVIDER`, `AI_URL`, `AI_MODEL`, `AI_KEY` | | Set up AI here instead of in the app |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | | Set up the mail server here instead of in the app. `SMTP_SECURITY` is `starttls`, `ssl` or `none` |
+| `SITE_URL` | | The address people open, for links in mail, such as https://recipes.example.com |
 | `DATA_DIR` | /data | Only for running without Docker |
 
 Anything set here can't be changed in the app.
@@ -34,6 +36,8 @@ Anything set here can't be changed in the app.
 
 - **Recipe links you paste.** The server, or its browser container, opens that page and copies its picture. The browser also loads what the page itself asks for, like any browser.
 - **AI, if an admin turns it on.** With local Ollama it stays on your network. With OpenAI, Claude or another service, the recipe's text or photo is sent there.
+
+- **Your mail server, if an admin sets one up.** Only when somebody mails something, is invited, or asks for a new password.
 
 There is nothing else: no analytics, update checks or outside fonts. The browser is also told to refuse anything from another address.
 
@@ -63,7 +67,13 @@ Chromium runs without its own sandbox here, because Docker doesn't allow that on
 
 ### How a page is read
 
-A link is read in this order, and each step fills gaps left by the one before: published recipe data, older page markup, site-specific readers (`recipe-scrapers`), known recipe-card layouts, headings and lists, then AI if it is on.
+A link is read in this order, and each step fills gaps left by the one before: published recipe data, older page markup, site-specific readers (`recipe-scrapers`), known recipe-card layouts, headings and lists (in about 25 languages), then AI if it is on.
+
+What sites publish as data often leaves things out, so the page itself is always read as well: for the **notes**, the groups ("For the sauce"), and for amounts, times and servings that the data lacks.
+
+**A page that only points to the recipe** ("Get the recipe at ...", a pin on Pinterest) is followed to the page that has it. A round-up of many recipes shows them as a list to choose from. When it isn't clear which link is meant, AI decides if it is on.
+
+You can measure this yourself on more than a thousand saved pages of real sites: see `tests/real_sites.py`.
 
 The source link, site, author and dates are kept with the recipe, together with what the site says about it: its rating, category, cuisine, labels, equipment and video. They are shown at the bottom of the page, below the ingredients and method.
 
@@ -72,8 +82,27 @@ Before saving, Ladle looks whether the recipe is already here, by its link and b
 ## Tags, unclear steps and nutrition
 
 - **Every ingredient gets a tag**, and so does the way of cooking (baked, grilled, simmered and so on), which is read from the steps. An ingredient the dictionary doesn't know is learned and tagged too, and listed under **Settings, Standard names, To check**. Staples such as salt and oil are tagged and can be searched for, but aren't shown among the main tags.
-- **Steps such as "mix the sauce ingredients"** show below them which ingredients are probably meant, and the part of the notes they point to. Press "Is this right?" to correct and keep it.
-- **Nutrition** comes from the site when it has any. Otherwise it is estimated from the ingredients with general values for each food, and marked as an estimate. It is a guide, not something to rely on for a medical diet. Recipes can be filtered and sorted by protein, fiber, calories and the rest.
+- **A recipe page shows the recipe**, without guesses or remarks. Below a step are the amounts of what it uses, and the part of the notes it points to, but only where the recipe itself makes that certain: "mix the sauce ingredients" shows them if the list has a heading "Sauce". AI can put such headings on, see Tools.
+- **Nutrition** comes from the site when it has any. Otherwise it is worked out from the ingredients with the built-in table (`app/nutrition_seed.txt`: what 100 g of each food contains and what a cup or one of it weighs). It is a guide, not something to rely on for a medical diet. Recipes can be filtered and sorted by protein, fiber, calories and the rest.
+- **Changing nutrition.** Press **Change** under the label to use the site's numbers, those from the ingredients, or your own, and to see what each ingredient adds. An admin can also change what a food contains, there or under **Settings, Standard names**, and every recipe with it is updated. If AI is on, it looks up foods that the table doesn't have. Answers that can't be true, such as more than 100 g of fat in 100 g, are thrown away.
+
+## Downloading and mailing
+
+**Download** in the menu of a recipe gives a PDF, Word file, web page, text, Markdown, or data for another recipe app. Select several recipes, open a collection, or go to **Settings, Download as a book** for one file with a cover and a list of contents.
+
+**Email** sends recipes in the message itself, with a PDF or Word file if you like. Everybody gets a message of their own, and replies go to the address under your own settings. Shopping lists can be mailed too. One person can send up to 200 messages a day.
+
+An admin sets up the mail server under **Settings, Site and AI, Email**, and tries it with **Send a test**. Any server that speaks SMTP works. Gmail, Outlook and iCloud need an app password, which you make in your account there. Fill in the address of the site too, so that links in mail lead to the right place.
+
+## People
+
+Under **Settings, People**, for admins:
+
+- **Invite** somebody by email, or copy a link and pass it on yourself. They choose their own name and password. An invitation works once, for a week.
+- **Add a person** yourself, with a password they can change.
+- Change someone's name, user name, email address, household or rights, sign them out everywhere, or switch the account off.
+- **Link for a new password**, when mail isn't set up. When it is, people can use **Forgot your password?** themselves.
+- Delete an account, and choose who gets the recipes that others can see. Private ones are deleted with it.
 
 ## Tools
 
@@ -82,7 +111,7 @@ Under **Settings, Tools**, for admins:
 | Tool | What it does |
 |---|---|
 | Read everything again | Applies newer tags, names, nutrition and hints to everything you have. This also happens by itself after an update that needs it |
-| Fill gaps from the web | Gets what is missing, such as a photo or nutrition, from each recipe's own page |
+| Fill gaps from the web | Gets what is missing, such as notes, a photo or nutrition, from each recipe's own page. Run it once after updating to 1.4: older versions didn't read notes |
 | Let AI go over everything | Goes through all recipes, fills gaps and writes unclear steps out in full. Changes with a warning, such as a new number, always wait for your approval |
 | Check for damage | Looks for damage in the database and for missing pictures |
 
@@ -113,7 +142,7 @@ docker compose --profile ai up -d
 docker compose exec ollama ollama pull gemma3:4b
 ```
 
-Then choose **Settings, Site and AI, Local (Ollama)** and press Check connection. For OpenAI, Claude, LM Studio or another compatible service, choose it there and add the key. A key saved in the app is stored unencrypted in the data folder and left out of backups. You can set it in `.env` instead.
+Then choose **Settings, Site and AI, Local (Ollama)** and press Check connection. For OpenAI, Claude, LM Studio or another compatible service, choose it there and add the key. A key saved in the app is stored unencrypted in the data folder and left out of backups, and so is the password of the mail server. You can set it in `.env` instead.
 
 ## HTTPS
 

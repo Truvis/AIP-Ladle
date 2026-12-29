@@ -3,6 +3,7 @@ import { api, state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
 import { plural } from '../format.js'
 import { go, reload } from '../router.js'
+import { download, emailRecipes } from '../share.js'
 import { chooseRecipes } from '../actions.js'
 import { confirmAction, dialog, field, guard, menu, menuItem, segmented, toast } from '../widgets.js'
 import { drawSelectionBar, recipeCard, selectButton } from './browse.js'
@@ -130,13 +131,26 @@ export async function collectionPage(root, params, id) {
     go('/collections')
   })
   const actions = () => [
-    menuItem(
-      'edit',
-      'Change',
-      guard(async () => (await editCollection(collection)) && reload()),
-    ),
-    state.selected.size > 0 && menuItem('x', 'Remove selected recipes', removeSelected),
-    menuItem('trash', 'Delete', removeCollection, true),
+    recipes.length > 0 &&
+      menuItem('download', 'Download as a book', () =>
+        download('Download this collection', { collection: collection.id, title: collection.name }),
+      ),
+    recipes.length > 0 &&
+      recipes.length <= 50 &&
+      (state.site.mail || state.user.admin) &&
+      menuItem(
+        'mail',
+        'Email',
+        guard(() => emailRecipes(recipes.map((recipe) => recipe.id))),
+      ),
+    collection.mine &&
+      menuItem(
+        'edit',
+        'Change',
+        guard(async () => (await editCollection(collection)) && reload()),
+      ),
+    collection.mine && state.selected.size > 0 && menuItem('x', 'Remove selected recipes', removeSelected),
+    collection.mine && menuItem('trash', 'Delete', removeCollection, true),
   ]
   const empty = h(
     'div.empty',
@@ -154,7 +168,7 @@ export async function collectionPage(root, params, id) {
         'div.row',
         recipes.length > 0 && addButton(),
         state.user && recipes.length > 0 && selectButton(reload),
-        collection.mine && menu(actions),
+        state.user && menu(actions),
       ),
     ),
     recipes.length

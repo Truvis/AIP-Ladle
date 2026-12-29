@@ -10,14 +10,13 @@ import { progressOf } from '../progress.js'
 import { go, reload } from '../router.js'
 import { allowSound, startTimer } from '../timers.js'
 import { nutritionLabel } from '../label.js'
+import { editNutrition } from '../nutrition.js'
+import { download, emailRecipes } from '../share.js'
 import { improve, showVersions } from '../improve.js'
 import { convertTemperatures, shortName, showAmount, showIngredient, splitTimes } from '../units.js'
 import {
-  checkbox,
   confirmAction,
   copyText,
-  dialog,
-  field,
   guard,
   menu,
   menuItem,
@@ -55,10 +54,9 @@ export const stepText = (text) =>
 /**
  * What a step is about, under its text: the amounts of the ingredients it uses, and the notes it points at. The server has
  * worked out which those are (see app/steps.py), also for "mix the sauce ingredients" and "add the remaining spices".
- * @param {(recipe: object) => void} [onconfirm] Called with the changed recipe after somebody said which ones are meant.
  */
-export function stepAmounts(step, recipe, factor, system, onconfirm) {
-  const { uses, guess, unclear, notes } = step.about
+export function stepAmounts(step, recipe, factor, system) {
+  const { uses, notes } = step.about
   const said = step.text.toLowerCase()
   const item = (ingredient) => {
     const { amount } = showIngredient(ingredient, factor, system)
@@ -76,66 +74,14 @@ export function stepAmounts(step, recipe, factor, system, onconfirm) {
     return parts.filter(([quantity, name]) => quantity || !said.includes(name))
   }
   const parts = uses.flatMap((place) => item(recipe.ingredients[place]))
-  const confirm =
-    unclear &&
-    recipe.can_edit &&
-    onconfirm &&
-    guard(async () => {
-      const changed = await confirmGroup(recipe, unclear, uses)
-      if (changed) onconfirm(changed)
-    })
   return [
     parts.length > 0 &&
       h(
         'p.uses',
-        guess && h('span.probably', unclear ? `Probably the ${unclear}: ` : 'Probably: '),
         parts.map(([amount, name], index) => [index > 0 && ', ', amount && h('b', amount), amount && ' ', name]),
       ),
-    unclear && !parts.length && h('p.uses', `The recipe doesn’t say which ingredients are for the ${unclear}.`),
-    confirm &&
-      h('button.link.no-print', { type: 'button', onclick: confirm }, parts.length ? 'Is this right?' : 'Choose them'),
     notes && h('p.uses.from-notes', h('b', 'From the notes: '), notes.length > 700 ? `${notes.slice(0, 700)}…` : notes),
-    notes === null &&
-      h(
-        'p.uses',
-        'The notes weren’t on the page this came from. ',
-        recipe.source_url &&
-          h('a', { href: recipe.source_url, rel: 'noopener noreferrer', target: '_blank' }, 'Look there'),
-      ),
   ]
-}
-
-/** Asks which ingredients belong to "the sauce", and gives them that heading. Resolves to the changed recipe. */
-function confirmGroup(recipe, name, guessed) {
-  const chosen = new Set(guessed)
-  const title = h('input', { value: name.charAt(0).toUpperCase() + name.slice(1) })
-  const row = (ingredient, place) =>
-    checkbox(ingredient.original, chosen.has(place), (on) => (on ? chosen.add(place) : chosen.delete(place)))
-  const asked = dialog(
-    `What goes into the ${name}?`,
-    () => [
-      h('p.soft', 'These get a heading of their own in the list, and the step shows their amounts.'),
-      field('Heading', title),
-      h('div', recipe.ingredients.map(row)),
-    ],
-    (close) =>
-      h(
-        'button.btn.main',
-        {
-          type: 'button',
-          onclick: guard(async () => {
-            const body = { section: title.value, lines: [...chosen] }
-            const changed = await api(`/api/recipes/${recipe.id}/group`, 'POST', body)
-            toast('Saved')
-            close(changed)
-          }),
-        },
-        'Save',
-      ),
-  )
-  // The guess is often far down a long list
-  document.querySelector('dialog[open] .body input:checked')?.closest('label').scrollIntoView({ block: 'center' })
-  return asked
 }
 
 /** Where a recipe came from, as a link when there is one. */
@@ -168,6 +114,9 @@ function about(recipe) {
   const votes = site.rating_count ? ` out of 5, from ${plural(site.rating_count, 'rating')}` : ' out of 5'
   const video =
     site.video && h('a', { href: site.video, rel: 'noopener noreferrer', target: '_blank' }, 'Watch on their site')
+  const foundOn =
+    site.found_on &&
+    h('a', { href: site.found_on, rel: 'noopener noreferrer', target: '_blank' }, new URL(site.found_on).hostname)
   const facts = [
     ['Source', sourceLink(recipe)],
     ['Author', recipe.author],
@@ -183,6 +132,7 @@ function about(recipe) {
     ['Difficulty', site.difficulty],
     ['Brought over from', site.from_app],
     ['First kept', date(/^\d{4}-\d\d-\d\d$/.test(site.added) && site.added)],
+    ['Found on', foundOn],
     ['Video', video],
     ['Photo by', site.photo_credit],
     ['Added', `${date(dayOf(recipe.created_at))}${recipe.owner ? `, by ${recipe.owner}` : ''}`],
@@ -272,7 +222,7 @@ export default async function recipePage(root, params, id, token) {
       h(
         'div',
         h('p', stepText(convertTemperatures(step.text, system))),
-        stepAmounts(step, recipe, wanted / written, system, member && reload),
+        stepAmounts(step, recipe, wanted / written, system),
       ),
     )
     function show() {
@@ -383,6 +333,20 @@ export default async function recipePage(root, params, id, token) {
       ],
       menu(() => [
         member && menuItem('check', 'I made this', madeIt),
+        menuItem('download', 'Download', () =>
+          download(
+            'Download this recipe',
+            { ids: [recipe.id] },
+            { one: true, token, servings: wanted !== written && wanted },
+          ),
+        ),
+        member &&
+          (state.site.mail || state.user.admin) &&
+          menuItem(
+            'mail',
+            'Email',
+            guard(() => emailRecipes([recipe.id], { title: recipe.title, servings: wanted })),
+          ),
         menuItem('print', 'Print', () => setTimeout(print, 50)), // after the menu has closed
         menuItem('copy', 'Copy as text', () => copyText(asText())),
         recipe.can_edit && menuItem('link', 'Share a link', () => shareRecipe(recipe)),
@@ -489,33 +453,39 @@ export default async function recipePage(root, params, id, token) {
       ),
     ),
   )
+
+  // How tall the list is, so that the style sheet can keep it in view next to the steps
+  const list = root.querySelector('.ingredients')
+  new ResizeObserver(() => list.style.setProperty('--tall', `${list.offsetHeight}px`)).observe(list)
 }
 
 /** Whether a tag comes from the ingredients, rather than saying what kind of dish it is. */
 const isFood = (tag) => tag.kind === 'ingredient' || tag.kind === 'staple'
 
-/** The label from the back of a package, with a line on where its numbers come from. */
+/** The label from the back of a package. The numbers are the site's, somebody's own, or added up from the ingredients. */
 function nutrition(recipe) {
   const known = recipe.facts
-  if (!known) return null
-  const missing = known.left_out.length > 0 && known.left_out.join(', ')
-  if (!known.source) {
-    const why = recipe.servings
-      ? `Too many ingredients have no usable amount: ${missing}.`
-      : 'Say how many servings the recipe makes, and it can be estimated from the ingredients.'
-    return recipe.can_edit && h('section.stack.no-print', h('h2', 'Nutrition'), h('p.soft', `Not known. ${why}`))
-  }
+  if (!known || (!known.source && !recipe.can_edit)) return null
+  const change = guard(async () => (await editNutrition(recipe)) && reload())
+  const site = recipe.source_name || 'The site'
+  const theirCalories = known.source === 'estimate' && parseFloat(recipe.nutrition?.calories) === known.facts.calories
   const origin = {
-    site: `As given by ${recipe.source_name || 'the site it came from'}.`,
-    person: 'Entered by hand.',
-    ai: 'Estimated by AI.',
-    estimate: `Estimated from the ingredients with average values${missing ? `, without ${missing}` : ''}. Brands and cooking change the real numbers.`,
+    site,
+    ai: 'AI',
+    estimate: theirCalories
+      ? `${site} for the calories, the rest worked out from the ingredients`
+      : 'Worked out from the ingredients',
   }[known.source]
   return h(
     'section.stack',
     h('h2', 'Nutrition'),
-    nutritionLabel(known, recipe),
-    h('p.help', origin, known.source !== 'site' && ' Don’t rely on it for a medical diet.'),
+    known.source && nutritionLabel(known, recipe),
+    origin && h('p.help', `Source: ${origin}`),
+    recipe.can_edit &&
+      h(
+        'div.no-print',
+        h('button.btn', { type: 'button', onclick: change }, icon('edit'), known.source ? 'Change' : 'Add nutrition'),
+      ),
   )
 }
 

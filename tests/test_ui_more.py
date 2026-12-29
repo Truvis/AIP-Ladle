@@ -203,31 +203,17 @@ def salmon(add):  # noqa: F811
     return add("Taco salmon", SALMON, steps, servings=4, notes="Thin the sauce with lime juice.")
 
 
-def test_a_vague_step_is_explained_and_confirmed(visit, salmon):  # noqa: F811
+def test_steps_show_only_what_is_certain(visit, salmon):  # noqa: F811
+    """The recipe says "mix the sauce ingredients", but not which. So the page doesn't claim or ask anything."""
     page = visit("ana")
     page.goto(f"/recipe/{salmon}")
     step = page.locator(".steps li").first
-    expect(step).to_contain_text(
-        "Probably the sauce: 2 tbsp olive oil, ½ cup mayonnaise, 1 cup cilantro, ½ jalapeño, 1 clove garlic, 1 lime, 1 pinch salt"
-    )
     expect(step).to_contain_text("From the notes: Thin the sauce with lime juice.")
+    for words in ("Probably", "Is this right", "doesn’t say", "Choose them", "weren’t on the page"):
+        expect(page.locator("#main")).not_to_contain_text(words)
     expect(page.locator(".steps li").nth(1)).to_contain_text("2 cups red cabbage, ¼ cup red onion")
     press(page, "More servings")
     expect(page.locator(".ingredients")).to_contain_text("(2½ cups for 5)")
-    guest = visit()  # who can't change it, isn't asked
-    guest.goto(f"/recipe/{salmon}")
-    expect(guest.locator(".steps li").first).to_contain_text("Probably the sauce")
-    expect(guest.get_by_role("button", name="Is this right?")).to_have_count(0)
-    press(page, "Is this right?")
-    dialog = page.locator("dialog")
-    expect(dialog.get_by_label("1/2 cup mayo")).to_be_checked()
-    expect(dialog.get_by_label("2 tablespoons brown sugar")).not_to_be_checked()
-    dialog.get_by_label("Heading").fill("Lime sauce")
-    dialog.get_by_role("button", name="Save").click()
-    expect(page.locator(".ingredients").get_by_role("heading", name="Lime sauce")).to_be_visible()
-    expect(step).not_to_contain_text("Probably")
-    page.goto(f"/recipe/{salmon}/cook")
-    expect(page.locator(".stage")).to_contain_text("½ cup mayonnaise")
 
 
 def test_the_nutrition_label(visit, salmon, add):  # noqa: F811
@@ -235,8 +221,8 @@ def test_the_nutrition_label(visit, salmon, add):  # noqa: F811
     page.goto(f"/recipe/{salmon}")
     label = page.locator(".facts-label")
     expect(label).to_contain_text("4 servings per recipe")
-    expect(label.locator("tr", has_text="Protein")).to_contain_text("37 g")
-    expect(page.locator("#main")).to_contain_text("Estimated from the ingredients")
+    expect(label.locator("tr", has_text="Protein")).to_contain_text("38 g")
+    expect(page.locator("#main")).to_contain_text("Worked out from the ingredients")
     pick_menu(page, "Edit")
     page.get_by_text("Nutrition for one serving").click()
     page.get_by_label("Calories").fill("512")
@@ -245,10 +231,49 @@ def test_the_nutrition_label(visit, salmon, add):  # noqa: F811
     press(page, "Save changes")
     expect(label.locator(".calories")).to_have_text("Calories510")  # rounded like on a package
     expect(label.locator("tr", has_text="Sodium")).to_contain_text("43%")
-    expect(page.locator("#main")).to_contain_text("Entered by hand")
+    # Back to the ingredients, and a look at what each of them adds
+    press(page, "Change")
+    dialog = page.locator("dialog")
+    dialog.get_by_role("button", name="From the ingredients").click()
+    expect(dialog).to_contain_text("What each ingredient adds")
+    expect(dialog.locator(".line", has_text="salmon")).to_contain_text("680 g")
+    dialog.get_by_role("button", name="Save").click()
+    expect(label.locator(".calories")).not_to_have_text("Calories510")
     other = add("No servings", ["1 lb beef"])
     page.goto(f"/recipe/{other}")
-    expect(page.locator("#main")).to_contain_text("Say how many servings the recipe makes")
+    press(page, "Add nutrition")
+    expect(page.locator("dialog")).to_contain_text("Say how many servings this makes")
+    page.locator("dialog").get_by_role("button", name="My own numbers").click()
+    page.locator("dialog").get_by_label("Calories").fill("300")
+    page.locator("dialog").get_by_role("button", name="Save").click()
+    expect(label.locator(".calories")).to_have_text("Calories300")
+
+
+def test_changing_a_food_for_every_recipe(visit, salmon):  # noqa: F811
+    page = visit("boss")
+    page.goto(f"/recipe/{salmon}")
+    press(page, "Change")
+    press(page, "Change salmon")
+    food = page.locator("dialog").last
+    food.get_by_label("Calories").fill("300")
+    food.get_by_role("button", name="Save").click()
+    toast(page, "All recipes with it were updated")
+    expect(page.locator("dialog").first.locator(".line", has_text="salmon")).to_contain_text("Your values")
+    press(page, "Change salmon")
+    press(page, "Use the built-in values")
+    expect(page.locator("dialog").first.locator(".line", has_text="salmon")).not_to_contain_text(
+        "Your values"
+    )
+
+
+def test_choosing_from_a_page_with_links(visit, web):  # noqa: F811
+    page = visit("ana")
+    page.goto("/import")
+    page.get_by_label("Recipe link").fill(web + "/round-up")
+    page.keyboard.press("Enter")
+    expect(page.get_by_text("Which ones do you want?")).to_be_visible()
+    page.locator("label.line", has_text="Pear pie").locator("input").uncheck()
+    expect(page.get_by_role("button", name="Add 1 recipe")).to_be_visible()
 
 
 def test_filters_for_nutrition(visit, add):  # noqa: F811
@@ -385,7 +410,7 @@ def test_the_pantry(visit, add, people):  # noqa: F811
     dialog.get_by_label("Unit of the serving").select_option("cup")
     dialog.get_by_label("Use by").fill(str(TODAY))
     press(page, "Save")
-    expect(row("Black beans")).to_contain_text("About 15 servings. 15 oz in each. Use it today")
+    expect(row("Black beans")).to_contain_text("About 10 servings. 15 oz in each. Use it today")
     press(page, "Change rice")
     dialog.get_by_label("How much").fill("lots")
     press(page, "Save")

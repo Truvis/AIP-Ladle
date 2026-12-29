@@ -19,6 +19,7 @@ import { api, state } from '../api.js'
 import { append, fill, h, icon } from '../dom.js'
 import { addDays, plural, relativeDay, showMinutes, today } from '../format.js'
 import { go } from '../router.js'
+import { download, emailRecipes } from '../share.js'
 import {
   checkbox,
   chip,
@@ -209,6 +210,17 @@ export function drawSelectionBar(redraw) {
           'Add a tag',
           use(() => tagRecipes(ids())),
         ),
+        menuItem(
+          'download',
+          'Download',
+          guard(() => download('Download as one file', { ids: ids(), title: 'Our recipes' })),
+        ),
+        (state.site.mail || state.user.admin) &&
+          menuItem(
+            'mail',
+            'Email',
+            guard(() => emailRecipes(ids())),
+          ),
         menuItem(
           'lock',
           'Change who can see them',

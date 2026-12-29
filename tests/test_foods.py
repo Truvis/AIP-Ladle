@@ -5,6 +5,7 @@ import json
 import pytest
 
 from app import db, nutrition, upkeep
+from conftest import ROOT
 from app.ingredients import every_food, parse_block
 from app.steps import explain
 from app.vocab import Vocab
@@ -192,7 +193,7 @@ def test_the_editor_is_told_about_every_food(ana):
     }
     got = ana("POST", "/api/parse", body)
     assert [food["food"] for food in got["items"][0]["more"]] == ["black pepper"]
-    assert got["tags"] == ["salt", "black pepper", "flumpet", "slow cooker", "simmered"]
+    assert got["tags"] == ["salt", "black pepper", "flumpet", "soup", "slow cooker", "simmered"]
 
 
 # --- cooking style -------------------------------------------------------------------------------
@@ -238,10 +239,10 @@ VAGUE = "Preheat the oven to 400 degrees. Mix the sauce ingredients in a small d
 
 
 def test_sauce_ingredients_without_a_heading(v):
+    """The recipe doesn't say which ones are meant, so nothing is claimed."""
     step = foods_in(v, SALMON, [VAGUE], "Thin it with water.\nKeeps 3 days.")[0]
     assert step == {
-        "uses": SAUCE,
-        "guess": True,
+        "uses": [],
         "unclear": "sauce",
         "notes": "Thin it with water.\nKeeps 3 days.",
     }
@@ -254,7 +255,7 @@ def test_sauce_ingredients_with_a_heading(v):
         lines,
         [VAGUE, "Make the cilantro sauce.", "Rub the salmon with the taco seasoning and brown sugar."],
     )
-    assert steps[0]["uses"] == SAUCE and not steps[0]["guess"] and not steps[0]["unclear"]
+    assert steps[0]["uses"] == SAUCE and not steps[0]["unclear"]
     assert steps[0]["notes"] is None  # it points at notes that aren't there
     assert steps[1]["uses"] == SAUCE
     assert steps[2]["uses"] == ["salmon", "taco seasoning", "brown sugar"]  # and not "sugar"
@@ -270,11 +271,12 @@ def test_dry_wet_remaining_and_all(v):
         "1 cup milk",
         "1 tsp vanilla",
     ]
-    dry, wet, all_of = foods_in(
-        v, lines, ["Whisk the dry ingredients.", "Beat the wet ingredients.", "Mix everything in a bowl."]
-    )
+    grouped = ["Dry ingredients:", *lines[:4], "Wet ingredients:", *lines[4:]]
+    said = ["Whisk the dry ingredients.", "Beat the wet ingredients.", "Mix everything in a bowl."]
+    dry, wet, all_of = foods_in(v, grouped, said)
     assert dry["uses"] == ["all-purpose flour", "baking powder", "salt", "sugar"]
     assert wet["uses"] == ["eggs", "milk", "vanilla extract"] and len(all_of["uses"]) == 7
+    assert foods_in(v, lines, said)[0]["uses"] == []  # without headings the recipe doesn't say which are dry
     lines = ["1 lb beef", "1 tsp cumin", "1 tsp paprika", "1 onion", "2 cups broth"]
     steps = [
         "Brown the beef with the cumin.",
@@ -319,19 +321,12 @@ def test_numbered_notes(v):
     assert [step["notes"] for step in steps] == ["2. Seven minutes.", "1. Cold water helps."]
 
 
-def test_confirming_what_the_sauce_is(ana, people):
-    rid = new(ana, "Salmon", SALMON, [VAGUE], notes="x")
-    recipe = ana.get(f"/api/recipes/{rid}")
-    about = recipe["steps"][0]["about"]
-    assert about["unclear"] == "sauce" and people["admin"].get("/api/tools")["counts"]["unclear"] >= 1
-    path = f"/api/recipes/{rid}/group"
-    people["ben"]("POST", path, {"section": "Sauce", "lines": about["uses"]}, status=403)
-    ana("POST", path, {"section": "Sauce", "lines": []}, status=400)
-    ana("POST", path, {"section": "Sauce", "lines": [999]}, status=400)
-    changed = ana("POST", path, {"section": "Sauce", "lines": about["uses"]})
-    assert changed["steps"][0]["about"] == {**about, "guess": False, "unclear": ""}
-    assert [line["original"] for line in changed["ingredients"]] == SALMON  # the text itself is untouched
-    assert [line["section"] for line in changed["ingredients"]].count("Sauce") == 7
+def test_a_recipe_shows_only_what_it_says(ana, people):
+    """No guesses, questions or remarks: what isn't certain is simply not there."""
+    rid = new(ana, "Salmon", SALMON, [VAGUE])
+    about = ana.get(f"/api/recipes/{rid}")["steps"][0]["about"]
+    assert about == {"uses": [], "notes": ""}
+    assert people["admin"].get("/api/tools")["counts"]["unclear"] >= 1  # but the tools can have AI look at it
 
 
 # --- nutrition -----------------------------------------------------------------------------------
@@ -422,7 +417,7 @@ def test_nutrition_typed_by_hand_and_exported(ana):
 
 def test_the_table_of_foods_adds_up():
     """Carbohydrate, protein and fat have to make up the calories, except in alcohol and leavening."""
-    table = nutrition._table()
+    table = nutrition._read_table()[0]
     with db.session() as con:
         foods = {row["name"] for row in con.execute("SELECT name FROM foods WHERE needs_review=0")}
     missing = foods - set(table) - {"water", "salt and pepper"}
@@ -451,7 +446,11 @@ def test_the_table_of_foods_adds_up():
             + 4 * facts["protein"]
             + 9 * facts["fat"]
         )
-        alcohol = any(word in name for word in drinks) or facts["calories"] > made + 20 or name == "sweetener"
+        alcohol = (
+            any(word in name for word in drinks)
+            or facts["calories"] > made + 20
+            or name in ("sweetener", "spirulina")
+        )
         assert alcohol or abs(made - facts["calories"]) <= max(30, 0.25 * facts["calories"]), (
             name,
             made,
@@ -572,16 +571,6 @@ def test_nothing_is_lost_in_the_database(ana):
     assert kept["notes"] == "a\n\nb" and kept["title"] == "Ünïcode — dish"
 
 
-def test_the_only_group_nothing_was_said_about(v):
-    """ "Mix the sauce ingredients", in a list with headings of which none says "sauce"."""
-    lines = ["Fish:", "1 lb salmon", "1 tsp cumin", "To drizzle:", "1/2 cup mayonnaise", "1 lime"]
-    steps = foods_in(v, lines, ["Rub the salmon with cumin.", "Mix the sauce ingredients."])
-    assert steps[1]["uses"] == ["mayonnaise", "lime"] and steps[1]["guess"]
-    lines += ["To finish:", "1 avocado"]  # now it could be either, so nothing is claimed
-    steps = foods_in(v, lines, ["Rub the salmon with cumin.", "Mix the sauce ingredients."])
-    assert steps[1]["uses"] == [] and steps[1]["unclear"] == "sauce"
-
-
 def test_notes_counted_without_numbers(v):
     steps = foods_in(v, ["1 egg"], ["Boil it (note 2)."], "Cold water helps.\nSeven minutes.")
     assert steps[0]["notes"] == "Seven minutes."
@@ -608,3 +597,279 @@ def test_no_bake_isnt_baked(v):
     ids = upkeep.automatic_tags(v, [], "No-bake cheesecake", steps, None)
     names = {v.tags[tag]["name"] for tag in ids}
     assert "no-bake" in names and "baked" not in names
+
+
+CAKE = ["Cake:", "2 cups flour", "1 1/2 cups sugar", "2 tsp baking powder", "2 eggs", "1 cup milk"]
+CAKE += [
+    "1/2 cup vegetable oil",
+    "1 tsp vanilla extract",
+    "Frosting:",
+    "1 cup butter",
+    "4 cups powdered sugar",
+]
+CAKE += ["2 tbsp milk", "1 tsp vanilla extract"]
+STIR_FRY = [
+    "1 lb chicken breast",
+    "2 tbsp cornstarch",
+    "1 tbsp vegetable oil",
+    "3 cups broccoli",
+    "1 red bell pepper",
+]
+STIR_FRY += ["1/4 cup soy sauce", "2 tbsp honey", "1 tbsp sesame oil", "2 cloves garlic", "1 tsp ginger"]
+STIR_FRY += ["Sesame seeds, for garnish"]
+SOUP = [
+    "2 tbsp olive oil",
+    "1 onion",
+    "2 carrots",
+    "4 cloves garlic",
+    "1 lb chicken thighs",
+    "6 cups chicken broth",
+]
+SOUP += ["2 bay leaves", "1 tsp dried thyme", "8 oz egg noodles", "Fresh parsley, for garnish"]
+
+
+@pytest.mark.parametrize(
+    "lines,step,uses",
+    [
+        (CAKE, "For the frosting, beat the butter with the sugar, milk and vanilla.", "butter, powdered sugar, milk, vanilla extract"),
+        (STIR_FRY, "Heat oil in a wok.", "vegetable oil"),
+        (STIR_FRY, "Stir-fry the vegetables for 4 minutes.", "broccoli, bell pepper"),
+        (SOUP, "Heat the oil. Add the vegetables.", "olive oil, onion, carrots"),
+        (SOUP, "Add the garlic, stock, herbs and chicken.", "garlic, chicken thighs, chicken broth, bay leaves, thyme"),
+        (SOUP, "Add the pasta and cook 6 minutes.", "egg noodles"),
+        (["8 oz pasta", "2 cups water", "1 cup mozzarella"], "Put everything except the cheese in a pot.", "pasta, water"),
+        (["1 can crushed tomatoes", "2 tbsp tomato paste", "1 tsp basil"], "Add the tomatoes, paste and basil.", "crushed tomatoes, basil"),
+    ],
+)  # fmt: skip
+def test_what_a_step_is_about(v, lines, step, uses):
+    assert foods_in(v, lines, [step])[0]["uses"] == uses.split(", ")
+
+
+# --- reading amounts for an estimate -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "line,calories",
+    [
+        ("2 cups cooked brown rice", 480),
+        ("1 cup brown rice", 688),
+        ("8 oz pasta, cooked and drained", 841),
+        ("2 cups cooked pasta", 442),
+        ("1 lb dried black beans", 1547),
+        ("1 (15 oz) can black beans, drained", 387),
+        ("3 egg yolks", 164),
+        ("1 egg white", 17),
+        ("1 cup skim milk", 83),
+        ("1 cup whole milk", 149),
+        ("1 lb 95% lean ground beef", 594),
+        ("1 lb 80/20 ground beef", 1152),
+        ("1/2 cup light mayonnaise", 262),
+        ("1 cup light coconut milk", 149),
+        ("8 small flour tortillas", 672),
+        ("1 large onion", 59),
+        ("1 small onion", 29),
+        ("zest of 1 orange", 3),
+        ("2 quarts vegetable oil, for frying", 972),
+        ("1 baguette", 665),
+        ("1 package cream cheese", 791),
+        ("1 sheet puff pastry", 1348),
+        ("1 head cauliflower", 150),
+        ("chicken seasoning, 1 tsp", 8),
+        ("Flour - 2 cups (240 g)", 874),
+        ("4 duck breasts", 1360),
+    ],
+)
+def test_calories_of_a_line(v, line, calories):
+    items = [upkeep.with_aisle(v, item) for item in parse_block([line], v)]
+    facts, share, left_out = nutrition.estimate(items, 1)
+    assert share == 1 and not left_out and facts["calories"] == pytest.approx(calories, abs=3)
+
+
+def test_salt_that_isnt_there(v):
+    sodium = lambda line: nutrition.estimate([upkeep.with_aisle(v, i) for i in parse_block([line], v)], 1)[0][
+        "sodium"
+    ]
+    assert sodium("4 cups low-sodium chicken broth") < 0.2 * sodium("4 cups chicken broth")
+    assert sodium("1 can black beans, drained and rinsed") == pytest.approx(
+        0.6 * sodium("1 can black beans"), abs=2
+    )
+    assert sodium("1/4 cup reduced-sodium soy sauce") < 0.7 * sodium("1/4 cup soy sauce")
+    assert sodium("1 cup unsalted butter") < 0.1 * sodium("1 cup butter")
+    assert sodium("2 tbsp salt, for the pasta water") < 0.1 * sodium("2 tbsp salt")
+
+
+def test_toppings_without_an_amount_dont_stop_an_estimate(v):
+    """They used to: a recipe with a list of optional toppings had no nutrition at all."""
+    lines = [
+        "1 lb chicken breast",
+        "8 small flour tortillas",
+        "Toppings:",
+        "sour cream",
+        "salsa",
+        "avocado, optional",
+    ]
+    items = [upkeep.with_aisle(v, item) for item in parse_block(lines, v)]
+    facts, share, left_out = nutrition.estimate(items, 4)
+    assert share == 1 and facts["calories"] == 304 and left_out == ["sour cream", "salsa", "avocado"]
+
+
+REAL = json.loads((ROOT / "tests" / "fixtures" / "published.json").read_text("utf-8"))
+
+
+@pytest.mark.parametrize("title,servings,lines,published", REAL, ids=[one[0] for one in REAL])
+def test_against_published_nutrition(v, title, servings, lines, published):
+    """Recipes of real sites, half of them calculated by the USDA. An estimate has to be in the neighborhood."""
+    items = [upkeep.with_aisle(v, food) for item in parse_block(lines, v) for food in every_food([item])]
+    facts, share, _ = nutrition.estimate(items, servings)
+    assert share >= 0.9
+    assert facts["calories"] == pytest.approx(published["calories"], rel=0.21), facts
+    if "protein" in published:
+        assert facts["protein"] == pytest.approx(published["protein"], rel=0.2, abs=1.5), facts
+
+
+# --- lines from real pages that went wrong once ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "line, qty, qty_max, unit, food",
+    [
+        ("2-21/2 pounds beef stew meat (cut into cubes)", 2, 2.5, "lb", "stew meat"),
+        ("11/2 cups flour", 1.5, None, "cup", "all-purpose flour"),
+        ("22 ozs pumpkin", 22, None, "oz", "pumpkin"),
+        ("100 gm Lurpak salted butter", 100, None, "g", "butter"),
+        ("6 TB butter", 6, None, "tbsp", "butter"),
+        ("2 tablespoos chili powder", 2, None, "tbsp", "chili powder"),
+        ("2 x 400 g / 14 oz can of chickpeas", 2, None, "can", "chickpeas"),
+        ("1 x 14 fl oz tin coconut milk", 1, None, "can", "coconut milk"),
+        ("One 15-ounce can cannellini beans", 1, None, "can", "cannellini beans"),
+        ("1, 14 oz can of sweetened condensed milk", 1, None, "can", "sweetened condensed milk"),
+        ("1 3 lb pork shoulder (boneless)", 1, None, "", "pork shoulder"),
+        ("2 x 7g sachets dried yeast", 2, None, "package", "yeast"),
+        ("3 cups* sweet rice flour", 3, None, "cup", "rice flour"),
+        ("1/2-3/4 cup sugar", 0.5, 0.75, "cup", "sugar"),
+        ("1 large red, yellow, or orange bell pepper", 1, None, "", "bell pepper"),
+        ("½ cup shredded red and green cabbage", 0.5, None, "cup", "cabbage"),
+        ("8 tablespoons Butter at room temp", 8, None, "tbsp", "butter"),
+        ("Scant 2 cups chicken broth", 2, None, "cup", "chicken broth"),
+        ("2 tbsp no salt added tomato paste", 2, None, "tbsp", "tomato paste"),
+        ("1 breaded chicken fillet", 1, None, "", "chicken breast"),
+        ("1/4 cup pineapple juice", 0.25, None, "cup", "pineapple juice"),
+        ("2 packages ground Portuguese linguica", 2, None, "package", "chorizo"),
+    ],
+)
+def test_lines_as_sites_write_them(v, line, qty, qty_max, unit, food):
+    item = parse_block([line], v)[0]
+    assert (item["qty"], item["qty_max"], item["unit"], item["food"]) == (qty, qty_max, unit, food)
+
+
+def test_headings_without_a_colon(v):
+    lines = [
+        "2 eggs",
+        "For the custard",
+        "1 cup milk",
+        "Topping",
+        "1 cup cream",
+        "For garnish: mint",
+        "Glaze",
+    ]
+    rows = [(item["section"], item["original"]) for item in parse_block(lines, v)]
+    assert rows == [
+        ("", "2 eggs"),
+        ("For the custard", "1 cup milk"),
+        ("Topping", "1 cup cream"),
+        ("Topping", "For garnish: mint"),
+        ("Topping", "Glaze"),  # nothing follows, so it can be the food
+    ]
+    # A heading among imported lines holds until the import names another group
+    imported = [{"section": "", "text": text} for text in ("For the sauce:", "1 cup milk", "2 eggs")]
+    assert {item["section"] for item in parse_block(imported, v)} == {"For the sauce"}
+
+
+def test_too_general_to_learn(v):
+    for name in ("sauce", "seasoning", "room", "red", "greens", "to serve"):
+        assert v.new_tag(name) is None, name
+    assert v.new_tag("umeboshi") == "umeboshi"
+
+
+def test_weights_nobody_can_know(v):
+    weigh = lambda line: next(nutrition.lines(nutrition.with_aisles(v, parse_block([line], v))))["grams"]
+    assert weigh("600 tomatoes") is None and weigh("17.3 puff pastry") is None
+    assert weigh("6 leaves napa cabbage") == 90 and weigh("12 pineapple rings") == 672
+    assert weigh("2 onions") == 220
+
+
+def test_numbers_for_the_whole_pan():
+    of = lambda calories: {"calories": calories, "fat": calories / 20}
+    fix = nutrition._for_one_serving
+    assert fix(of(3720), 650, 6) == {"calories": 620, "fat": 31} == fix(of(3720), None, 6)
+    assert fix(of(1700), 961, 2) == of(1700)  # a large plate
+    assert fix(of(87424), None, 25) is None
+    assert nutrition._with_calories({"calories": 500, "fat": 20}, 250, True) == {"calories": 250, "fat": 10}
+    assert nutrition._with_calories({"calories": 184, "fat": 9}, 1, True)["calories"] == 184
+    assert nutrition.numbers({"Energy": "2322kj (554Kcal)", "Total Fat": "23 g"}) == {
+        "calories": 554,
+        "fat": 23,
+    }
+
+
+def _uses(v, lines, *steps):
+    items = parse_block(lines, v)
+    explained = explain([{"section": "", "text": text} for text in steps], items)
+    return [[items[place]["food"] for place in step["uses"]] for step in explained]
+
+
+def test_steps_in_the_words_of_the_recipe(v):
+    lines = [
+        "2 tbsp butter",
+        "1 tbsp treacle",
+        "juice of 1 lemon",
+        "2 tsp baking powder",
+        "1 cup heavy cream",
+    ]
+    assert _uses(v, lines, "Melt the butter and treacle", "Add the lemon juice") == [
+        ["butter", "molasses"],
+        ["lemon"],
+    ]
+    # Words that look like an ingredient
+    assert _uses(v, lines, "Line two baking sheets", "Cream the butter until pale") == [[], ["butter"]]
+    assert _uses(v, lines, "Stir the butter until all ingredients are just combined") == [["butter"]]
+    assert _uses(v, lines, "Combine all ingredients")[0] == [
+        "butter",
+        "molasses",
+        "lemon",
+        "baking powder",
+        "heavy cream",
+    ]
+
+
+def test_vanilla_of_the_right_part(v):
+    lines = [
+        "Cookies:",
+        "2 eggs",
+        "1 cup milk",
+        "1 tsp vanilla",
+        "Icing:",
+        "2 cups powdered sugar",
+        "½ tsp vanilla",
+    ]
+    items = parse_block(lines, v)
+    steps = [
+        {"section": "", "text": text}
+        for text in ("Beat the eggs, milk and vanilla.", "Mix the powdered sugar with the vanilla.")
+    ]
+    assert [step["uses"] for step in explain(steps, items)] == [[0, 1, 2], [3, 4]]
+
+
+def test_the_rest_of_one_part(v):
+    lines = ["Meat:", "2 lb chuck roast", "1 onion", "1 tbsp cumin", "Rice:", "1 cup rice", "1 tbsp butter"]
+    items = parse_block(lines, v)
+    steps = [
+        {"section": "", "text": text}
+        for text in ("Brown the meat.", "Add the remaining ingredients to the onion.")
+    ]
+    assert [step["uses"] for step in explain(steps, items)] == [[0], [1, 2]]
+
+
+def test_a_sprinkle_is_an_amount(v):
+    item = parse_block(["Cumin, a sprinkle"], v)[0]
+    assert item["food"] == "cumin" and item["more"] == []

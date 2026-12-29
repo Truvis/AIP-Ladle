@@ -4,19 +4,9 @@ import { api, forgetPerson, loadSession, setTheme, state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
 import { capital, plural } from '../format.js'
 import { reload } from '../router.js'
-import {
-  checkbox,
-  confirmAction,
-  copyText,
-  dialog,
-  field,
-  guard,
-  segmented,
-  select,
-  suggestBox,
-  toast,
-  toggle,
-} from '../widgets.js'
+import { copyText, dialog, field, guard, segmented, select, suggestBox, toast, toggle } from '../widgets.js'
+import { editFoodFacts } from '../nutrition.js'
+import { download } from '../share.js'
 import { bookmarkHelp, extensionHelp } from './import.js'
 
 /** Draws the title and tabs that all five pages share. */
@@ -91,6 +81,22 @@ export default async function yourSettingsPage(root) {
     toast('Password changed. Other devices were signed out.')
   })
 
+  const email = h('input', { type: 'email', autocomplete: 'email', value: user.email })
+  const emailPassword = h('input', { type: 'password', autocomplete: 'current-password' })
+  const passwordField = h('div', { hidden: true }, field('Your password', emailPassword, 'To be sure it is you.'))
+  email.addEventListener('input', () => (passwordField.hidden = email.value.trim() === user.email))
+  const saveEmail = guard(async (event) => {
+    event.preventDefault()
+    await api('/api/me', 'PATCH', { email: email.value, password: emailPassword.value })
+    await loadSession()
+    toast('Saved')
+    reload()
+  })
+  const signOutOthers = guard(async () => {
+    await api('/api/me', 'PATCH', { sign_out_others: true })
+    toast('Your other devices were signed out')
+  })
+
   const signOut = guard(async () => {
     await api('/api/logout', 'POST')
     forgetPerson()
@@ -142,7 +148,28 @@ export default async function yourSettingsPage(root) {
       'Account',
       `Signed in as ${user.username}.`,
       h('form.row.end', { onsubmit: saveName }, h('div.grow', field('Your name', name)), h('button.btn', 'Save')),
-      h('div', h('button.btn', { type: 'button', onclick: signOut }, 'Sign out')),
+      h(
+        'form.stack',
+        { onsubmit: saveEmail },
+        h(
+          'div.row.end',
+          h(
+            'div.grow',
+            field(
+              'Email',
+              email,
+              'For signing in, a new password when you forget yours, and replies to what you send.',
+            ),
+          ),
+          h('button.btn', 'Save'),
+        ),
+        passwordField,
+      ),
+      h(
+        'div.row',
+        h('button.btn', { type: 'button', onclick: signOut }, 'Sign out'),
+        h('button.btn', { type: 'button', onclick: signOutOthers }, 'Sign out my other devices'),
+      ),
     ),
     section(
       'Preferences',
@@ -174,8 +201,20 @@ export default async function yourSettingsPage(root) {
     ),
     section(
       'Your recipes as a file',
-      'All the recipes you added, in the standard format other recipe apps can read. Pictures are not included.',
-      h('div', h('a.btn', { href: '/api/export', download: '' }, icon('download'), 'Download my recipes')),
+      'Everything as one book in PDF or Word, or only the recipes you added, for another recipe app.',
+      h(
+        'div.row',
+        h(
+          'button.btn',
+          {
+            type: 'button',
+            onclick: () => download('Download all recipes', { all: true, title: state.site.site_name }),
+          },
+          icon('download'),
+          'Download as a book',
+        ),
+        h('a.btn', { href: '/api/export', download: '' }, icon('download'), 'Recipes I added'),
+      ),
     ),
     section(
       'Change password',
@@ -298,6 +337,54 @@ export async function siteSettingsPage(root) {
   }
   const providers = [['off', 'Off'], ...Object.entries(PROVIDERS).map(([value, { label }]) => [value, label])]
 
+  /* mail */
+
+  const text = (name, attributes = {}) =>
+    h('input', { value: settings[name], disabled: locked.includes(name), autocapitalize: 'none', ...attributes })
+  const mailHost = text('smtp_host', { placeholder: 'smtp.example.com' })
+  const mailPort = text('smtp_port', { inputmode: 'numeric' })
+  const mailUser = text('smtp_user', { autocomplete: 'off' })
+  const mailFrom = text('mail_from', { placeholder: 'recipes@example.com' })
+  const siteUrl = text('site_url', { placeholder: location.origin })
+  const mailPassword = h('input', {
+    type: 'password',
+    autocomplete: 'new-password',
+    placeholder: settings.smtp_password_set ? 'Saved. Type to replace it.' : '',
+    disabled: locked.includes('smtp_password'),
+  })
+  const mailSecurity = select(
+    [
+      ['starttls', 'STARTTLS (usually port 587)'],
+      ['ssl', 'SSL/TLS (usually port 465)'],
+      ['none', 'None (only inside your own network)'],
+    ],
+    settings.smtp_security,
+    (value) => {
+      // The usual port goes along, unless somebody chose another one
+      if (['587', '465', '25'].includes(mailPort.value)) mailPort.value = { starttls: 587, ssl: 465, none: 25 }[value]
+    },
+    { disabled: locked.includes('smtp_security') },
+  )
+  const mailValues = () => ({
+    smtp_host: mailHost.value.trim(),
+    smtp_port: mailPort.value.trim(),
+    smtp_security: mailSecurity.value,
+    smtp_user: mailUser.value.trim(),
+    mail_from: mailFrom.value.trim(),
+    ...(mailPassword.value && { smtp_password: mailPassword.value }),
+  })
+  const mailTo = h('input', { type: 'email', value: state.user.email, placeholder: 'you@example.com' })
+  const testMail = guard(async (event) => {
+    const button = event.currentTarget
+    button.disabled = true
+    try {
+      const { to } = await api('/api/settings/mail-test', 'POST', { ...mailValues(), to: mailTo.value })
+      toast(`Sent. Look in the mailbox of ${to}.`)
+    } finally {
+      button.disabled = false
+    }
+  })
+
   layout(
     root,
     '/settings/site',
@@ -323,6 +410,43 @@ export async function siteSettingsPage(root) {
       ),
     ),
     section(
+      'Email',
+      'For mailing recipes and shopping lists, invitations, and new passwords. Use the mail server of your provider, or your own.',
+      h('span', { id: 'mail' }),
+      locked.some((name) => /^(smtp|mail|site_url)/.test(name)) &&
+        h('p.note', 'Some of these are set in the server’s environment and can only be changed there.'),
+      h('div.fields', field('Mail server', mailHost), field('Port', mailPort)),
+      field('Security', mailSecurity),
+      h(
+        'div.fields',
+        field('User name', mailUser, 'Often your whole email address. Empty if the server needs none.'),
+        field(
+          'Password',
+          mailPassword,
+          'Gmail, Outlook and iCloud need an app password, which you make in your account there.',
+        ),
+      ),
+      field('Mail comes from', mailFrom),
+      field(
+        'Address of this site',
+        siteUrl,
+        'For the links in mail. Without it, people can’t ask for a new password themselves.',
+      ),
+      h(
+        'div.row.end',
+        h('div.grow', field('Send a test to', mailTo)),
+        h('button.btn', { type: 'button', onclick: testMail }, 'Send a test'),
+      ),
+      h(
+        'div',
+        h(
+          'button.btn.main',
+          { type: 'button', onclick: () => save({ ...mailValues(), site_url: siteUrl.value.trim() }) },
+          'Save email settings',
+        ),
+      ),
+    ),
+    section(
       'AI help with imports',
       'Optional. Most recipe sites import without it.',
       locked.some((name) => name.startsWith('ai')) &&
@@ -335,158 +459,18 @@ export async function siteSettingsPage(root) {
           'Use AI when a page has no readable recipe',
           'If this is off, AI only runs when someone presses the AI button.',
         ),
+      provider !== 'off' &&
+        setting(
+          'ai_nutrition',
+          'Let AI look up foods that the nutrition table doesn’t have',
+          'It fills in what 100 g of the food contains, once for each food. You can change it under Standard names.',
+        ),
     ),
     section(
       'Backup',
       'Every recipe, picture and account is backed up each night to the data folder. You can also take one now.',
       h('div', h('a.btn', { href: '/api/backup', download: '' }, icon('download'), 'Download a backup')),
       h('p.help', `Version ${state.site.version}`),
-    ),
-  )
-}
-
-/* ------------------------------------------------------------------ people */
-
-/** /settings/people */
-export async function peoplePage(root) {
-  const { users, households } = await api('/api/users')
-  const homes = households.map((home) => [home.id, home.name])
-
-  const addPerson = guard(async () => {
-    const username = h('input', { autocapitalize: 'none', autocomplete: 'off' })
-    const name = h('input', { autocomplete: 'off' })
-    const password = h('input', { type: 'text', autocomplete: 'off' })
-    const home = select(homes, homes[0][0])
-    let admin = false
-    const done = await dialog(
-      'Add a person',
-      () => [
-        field('User name', username, 'What they type to sign in.'),
-        field('Name', name),
-        field('Password', password, 'At least 8 characters. They can change it later.'),
-        homes.length > 1 && field('Household', home),
-        checkbox('Admin', false, (on) => (admin = on)),
-      ],
-      (close) => {
-        const save = guard(async () => {
-          const values = {
-            username: username.value,
-            name: name.value,
-            password: password.value,
-            admin,
-            household_id: Number(home.value),
-          }
-          await api('/api/users', 'POST', values)
-          close(true)
-        })
-        return h('button.btn.main', { type: 'button', onclick: save }, 'Add person')
-      },
-    )
-    if (done) reload()
-  })
-
-  /** Saves one change. The page is redrawn even if it fails, so a refused switch goes back to where it was. */
-  const change = guard(async (user, values) => {
-    try {
-      await api(`/api/users/${user.id}`, 'PATCH', values)
-    } finally {
-      reload()
-    }
-  })
-  const setPassword = guard(async (user) => {
-    const password = h('input', { autocomplete: 'off' })
-    const done = await dialog(
-      `New password for ${user.name}`,
-      () => field('Password', password, 'At least 8 characters. They will be signed out everywhere.'),
-      (close) => {
-        const save = guard(
-          async () => (await api(`/api/users/${user.id}`, 'PATCH', { password: password.value }), close(true)),
-        )
-        return h('button.btn.main', { type: 'button', onclick: save }, 'Set password')
-      },
-    )
-    if (done) toast('Password set')
-  })
-  const deletePerson = guard(async (user) => {
-    const text = 'Their private recipes are deleted. Recipes others can see move to you.'
-    if (!(await confirmAction(`Delete ${user.name}'s account?`, text, 'Delete account'))) return
-    await api(`/api/users/${user.id}`, 'DELETE')
-    reload()
-  })
-  const addHousehold = guard(async () => {
-    const name = h('input')
-    const done = await dialog(
-      'New household',
-      () => field('Name', name),
-      (close) =>
-        h(
-          'button.btn.main',
-          {
-            type: 'button',
-            onclick: guard(async () => (await api('/api/households', 'POST', { name: name.value }), close(true))),
-          },
-          'Create household',
-        ),
-    )
-    if (done) reload()
-  })
-
-  const box = (label, on, onchange) =>
-    h('input', {
-      type: 'checkbox',
-      checked: Boolean(on),
-      'aria-label': label,
-      onchange: (event) => onchange(event.target.checked),
-    })
-  const row = (user) =>
-    h(
-      'tr',
-      h('td', h('b', user.name), h('div.help', user.username)),
-      h('td', String(user.recipes)),
-      h(
-        'td',
-        select(homes, user.household_id, (value) => change(user, { household_id: Number(value) }), {
-          'aria-label': `Household for ${user.name}`,
-        }),
-      ),
-      h(
-        'td',
-        box(`${user.name} is an admin`, user.admin, (on) => change(user, { admin: on })),
-      ),
-      h(
-        'td',
-        box(`${user.name} can sign in`, user.active, (on) => change(user, { active: on })),
-      ),
-      h(
-        'td.row.nowrap',
-        h('button.link', { type: 'button', onclick: () => setPassword(user) }, 'Set password'),
-        user.id !== state.user.id &&
-          h('button.link.bad', { type: 'button', onclick: () => deletePerson(user) }, 'Delete'),
-      ),
-    )
-
-  layout(
-    root,
-    '/settings/people',
-    h(
-      'section.stack',
-      h(
-        'div.row.between',
-        h('h2', 'People'),
-        h('button.btn.main', { type: 'button', onclick: addPerson }, icon('plus'), 'Add a person'),
-      ),
-      table(['Name', 'Recipes', 'Household', 'Admin', 'Can sign in', ''], users.map(row)),
-    ),
-    section(
-      'Households',
-      'People in the same household share the calendar, shopping lists and pantry.',
-      h(
-        'div',
-        households.map((home) =>
-          h('div.line', h('b.grow', home.name), h('span.soft', plural(home.people, 'person', 'people'))),
-        ),
-      ),
-      h('div', h('button.btn', { type: 'button', onclick: addHousehold }, 'New household')),
     ),
   )
 }
@@ -574,6 +558,7 @@ export async function namesPage(root) {
         })
         return [
           food.id && h('button.btn.danger', { type: 'button', onclick: remove }, 'Remove'),
+          food.id && h('button.btn', { type: 'button', onclick: guard(() => editFoodFacts(food)) }, 'Nutrition'),
           h('button.btn.main', { type: 'button', onclick: save }, 'Save'),
         ]
       },

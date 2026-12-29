@@ -82,7 +82,7 @@ def full(ctx, recipe):
     for step, about in zip(
         recipe["steps"], explain(recipe["steps"], recipe["ingredients"], recipe["notes"]), strict=True
     ):
-        step["about"] = about
+        step["about"] = {"uses": about["uses"], "notes": about["notes"] or ""}
     recipe["tags"] = ctx.all(
         "SELECT t.name, t.kind, rt.source FROM recipe_tags rt JOIN tags t ON t.id=rt.tag_id "
         "WHERE rt.recipe_id=? AND rt.source<>'hidden' ORDER BY t.kind='staple', t.kind='ingredient', t.name",
@@ -147,27 +147,6 @@ def _history(ctx, rid):
             date.today().isoformat(),
         ),
     }
-
-
-@route("/api/recipes/{id:int}/group", "POST", "user")
-def group_lines(ctx):
-    """Give some ingredients a heading, after somebody confirmed which ones "the sauce ingredients" are.
-
-    {"section": "Sauce", "lines": [places in the list]}. The text of the ingredients isn't touched.
-    """
-    recipe = get_editable(ctx, ctx.path["id"])
-    section = ctx.text("section", 100, "Give the group a name.")
-    places = {place for place in ctx.items("lines") if isinstance(place, int)}
-    known = {row["pos"] for row in ctx.all("SELECT pos FROM ingredients WHERE recipe_id=?", recipe["id"])}
-    if not places or not places <= known:
-        raise Fail("Choose the ingredients that belong to it.")
-    remember(ctx, recipe["id"], f"Grouped the ingredients of the {section.lower()}")
-    for place in places:
-        ctx.con.execute(
-            "UPDATE ingredients SET section=? WHERE recipe_id=? AND pos=?", (section, recipe["id"], place)
-        )
-    upkeep.reread(ctx.con, recipe["id"])
-    return full(ctx, get_visible(ctx, recipe["id"]))
 
 
 @route("/api/recipes/{id:int}")
@@ -508,7 +487,9 @@ def _details(value):
         if kind is list and isinstance(found, list):
             out[name] = [str(item)[:80] for item in found if isinstance(item, (str, int, float))][:40]
         elif kind is str and isinstance(found, str):
-            out[name] = safe_url(found[:1000]) if name in ("video", "based_on") else found.strip()[:200]
+            out[name] = (
+                safe_url(found[:1000]) if name in ("video", "based_on", "found_on") else found.strip()[:200]
+            )
         elif kind is int:
             out[name] = as_number(found, 10**9)
     return {name: found for name, found in out.items() if found}
@@ -519,7 +500,17 @@ DETAILS = {
     **dict.fromkeys(("category", "cuisine", "keywords", "diet", "equipment", "read_by"), list),
     **dict.fromkeys(
         (
-            *("updated", "method", "cost", "language", "publisher", "video", "photo_credit", "based_on"),
+            *(
+                "updated",
+                "method",
+                "cost",
+                "language",
+                "publisher",
+                "video",
+                "photo_credit",
+                "based_on",
+                "found_on",
+            ),
             *("from_app", "difficulty", "added"),
         ),
         str,
@@ -689,6 +680,9 @@ def write(ctx, data, rid=None):
             (rid, ctx.uid, *values.values()),
         )
     else:
+        old = json.loads(con.execute("SELECT nutrition FROM recipes WHERE id=?", (rid,)).fetchone()[0])
+        if old and "by" not in old and "by" in json.loads(values["nutrition"]):  # keep what the site said
+            values["nutrition_site"] = json.dumps(old)
         changes = ", ".join(f"{column}=?" for column in values)
         con.execute(
             f"UPDATE recipes SET {changes}, updated_at=CURRENT_TIMESTAMP WHERE id=?", (*values.values(), rid)

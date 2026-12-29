@@ -52,6 +52,8 @@ export default async function toolsPage(root, params) {
     fill(
       counts,
       line(found.recipes, `recipes. The database is ${(size / 1_048_576).toFixed(1)} MB, without pictures.`),
+      found.no_notes > 0 &&
+        line(found.no_notes, 'came from the web and have no notes here. Older versions didn’t read those'),
       found.unclear > 0 &&
         line(found.unclear, 'have steps that leave the cook guessing, such as “mix the sauce ingredients”'),
       found.no_nutrition > 0 &&
@@ -206,7 +208,7 @@ export default async function toolsPage(root, params) {
       null,
       h(
         'p',
-        'Opens the page each recipe came from once more, and fills in what is missing here: a picture, times, servings, nutrition, notes and headings for the ingredients. Nothing that is there is replaced.',
+        'Opens the page each recipe came from once more, and fills in what is missing here: a picture, times, servings, nutrition, notes and headings for the ingredients. What you changed yourself stays as it is.',
       ),
       h('div', jobButton('refetch', 'Fill in from the original pages')),
       browser,

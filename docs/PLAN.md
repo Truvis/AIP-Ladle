@@ -29,13 +29,18 @@ The most useful source was Mealie's own user survey (October 2024), where people
 | Several timers, screen stays on | Yes (screen needs HTTPS) |
 | Calendar feed, change tags in bulk, private recipes, share links, print | Yes |
 | Read without an account | On by default |
+| Mail a recipe, print it, keep it as a file | Mail from the site; PDF, Word, web page, Markdown and text, for one recipe or a whole collection |
+| Invite people, reset a forgotten password | By mail, or with a link to pass on |
+| Correct the nutrition | Per recipe, and in the table of foods it is worked out from |
 
 ## Design decisions
 
 - **SQLite, and as few containers as possible.** The browser for sites that refuse is a second one, because it is large and shows pages from anywhere. It is kept away from the data, and Ladle works without it.
 - **Sites that insist on a person get one.** No server can always get in: some sites check where a request comes from, or show a puzzle. So the last step is the person's own browser, with an extension that works through the list.
 - **Two levels of names.** A shopping list needs "chicken thighs"; a tag needs "chicken". Each food has its own name and points to one tag. Chicken broth never tags a recipe as chicken. Staples such as oil and salt have tags of their own that are searched but not shown first.
-- **Unclear steps are explained, not rewritten.** Ladle shows which ingredients it thinks are meant and says so. The author's text only changes when a person agrees.
+- **A recipe page shows the recipe.** No remarks, questions or guesses. Next to a step are only the ingredients it certainly uses. "Mix the sauce ingredients" gets them when the recipe says which those are, and nothing when it doesn't. What is still unclear is counted under Settings, Tools, where the original page can be read again or AI can fill it in.
+- **Notes belong to the recipe.** Many sites leave them out of the data they publish for search engines, so Ladle reads them from the page itself.
+- **A page about a recipe leads to the recipe.** When a page only links to one, Ladle follows the link. When it links to several, the person picks.
 - **"Coriander" is read from context.** Leaves, a bunch, or "fresh" means cilantro. Ground, seeds, or no hint means the spice.
 - **AI is a helper, never required.** Its answers go through the same dictionary, and any ingredient that isn't in the original text is pointed out.
 - **Links to private network addresses are refused**, so the importer can't be used to reach other machines on your network.

@@ -3,10 +3,12 @@
 Two recipes are taken to be the same when
 
     link      they come from the same page, even if one link has "www.", "/print" or tracking words in it
-    similar   their names say the same and most of their ingredients match
+    similar   their names say the same, and most of their ingredients match, amounts included
 
 The second kind is a guess, so it never stops anybody: the interface shows it, and asks.
 """
+
+from collections import Counter
 
 from .recipes import full, visible
 from .vocab import Vocab, tokens
@@ -38,39 +40,62 @@ def _numbers(title):
     return {word for word in tokens(title) if word.isdigit()}
 
 
+def _same_amounts(one, other):
+    """Whether two recipes use about as much of what they have in common, maybe for another number of servings.
+
+    Every banana bread has flour, sugar, butter, eggs and bananas. How much of each tells one from another.
+
+    one, other: {food: (amount, unit)}
+    """
+    compared, both_without, ratios = 0, 0, Counter()
+    for food in one.keys() & other.keys():
+        (qty, unit), (other_qty, other_unit) = one[food], other[food]
+        if bool(qty) != bool(other_qty):
+            continue  # "lime wedges" next to "2 limes" says nothing either way
+        compared += 1
+        if not qty:
+            both_without += 1
+        elif unit == other_unit:
+            ratios[round(qty / other_qty, 1)] += 1
+    return both_without + max(ratios.values(), default=0) >= 0.65 * compared
+
+
 def is_similar(one, other):
     """Whether two recipes look like the same one.
 
-    Each is (words of the title, names of the ingredients, numbers in the title).
+    Each is (words of the title, {ingredient: (amount, unit)}, numbers in the title).
     """
     if one[2] and other[2] and one[2] != other[2]:
         return False
-    title, foods = _overlap(one[0], other[0]), _overlap(one[1], other[1])
+    title, foods = _overlap(one[0], other[0]), _overlap(one[1].keys(), other[1].keys())
     if not one[1] or not other[1]:  # one of them has no ingredients, so the title is all there is
         return title == 1
-    return (
+    alike = (
         (title == 1 and foods >= 0.5)
         or (title >= 0.6 and foods >= 0.7)
         or (title >= 0.3 and foods >= 0.9 and len(one[1]) >= 5)
     )
+    return alike and _same_amounts(one[1], other[1])
+
+
+def _foods(rows):
+    """{ingredient: (amount, unit)} from (name, amount, unit), without what is in nearly everything."""
+    out: dict[str, tuple] = {}
+    for name, qty, unit in rows:
+        if name not in ("", "salt", "water", "black pepper"):
+            out.setdefault(name, (qty, unit))
+    return out
 
 
 def _library(ctx, condition="1"):
     """Every recipe this person can see as {id: what is_similar() compares}."""
-    foods: dict[int, set[str]] = {}
+    foods: dict[int, list[tuple]] = {}
     where = f"{visible(ctx)} AND {condition}"
-    query = f"SELECT i.recipe_id, i.name FROM ingredients i JOIN recipes r ON r.id=i.recipe_id WHERE {where}"
-    for rid, name in ctx.con.execute(query):
-        foods.setdefault(rid, set()).add(name)
+    query = f"SELECT i.recipe_id, i.name, i.qty, i.unit FROM ingredients i JOIN recipes r ON r.id=i.recipe_id WHERE {where}"
+    for rid, *line in ctx.con.execute(f"{query} ORDER BY i.id"):
+        foods.setdefault(rid, []).append(tuple(line))
     rows = ctx.con.execute(f"SELECT r.id, r.title FROM recipes r WHERE {where}")
-    return {
-        rid: (
-            _title_words(title),
-            foods.get(rid, set()) - {"", "salt", "water", "black pepper"},
-            _numbers(title),
-        )
-        for rid, title in rows
-    }
+    return {rid: (_title_words(title), _foods(foods.get(rid, ())), _numbers(title)) for rid, title in rows}
 
 
 def find(ctx, title, ingredients, source_url="", vocab=None):
@@ -83,8 +108,9 @@ def find(ctx, title, ingredients, source_url="", vocab=None):
         same = ctx.one(f"SELECT r.id, r.title FROM recipes r WHERE r.source_key=? AND {visible(ctx)}", link)
         if same:
             return {**same, "why": "link"}
-    names = {item["name"] for item in parse_block(ingredients, vocab or Vocab(ctx.con))}
-    new = (_title_words(title), names - {"", "salt", "water", "black pepper"}, _numbers(title))
+    items = parse_block(ingredients, vocab or Vocab(ctx.con))
+    foods = _foods((item["name"], item["qty"], item["unit"]) for item in items)
+    new = (_title_words(title), foods, _numbers(title))
     for rid, other in _library(ctx).items():
         if new[0] & other[0] and is_similar(new, other):
             return {**ctx.one("SELECT id, title FROM recipes WHERE id=?", rid), "why": "similar"}

@@ -13,7 +13,7 @@ from pathlib import Path
 from starlette.background import BackgroundTask
 from starlette.responses import FileResponse
 
-from . import VERSION, ai, auth, config, db, images
+from . import VERSION, ai, auth, config, db, images, mail
 from .recipes import VISIBILITIES, remove, visible
 from .upkeep import rebuild
 from .ingredients import UNIT_WORDS, UNITS, parse
@@ -35,12 +35,15 @@ def boot(ctx):
         "needs_setup": not ctx.one("SELECT 1 FROM users"),
         "user": None,
         "ai": bool(user) and ai.enabled(settings),
+        "mail": mail.enabled(settings),
+        "can_reset": mail.enabled(settings) and bool(settings["site_url"]),
     }
     if user:
         out["user"] = {
             "id": user["id"],
             "username": user["username"],
             "name": user["display_name"],
+            "email": user["email"],
             "admin": bool(user["is_admin"]),
             "prefs": json.loads(user["prefs"] or "{}"),
         }
@@ -61,18 +64,38 @@ def _password(value):
     return auth.hash_password(value)
 
 
-def _new_user(ctx, admin=0, household=None):
-    """Create an account from username, name and password. Returns its id. The first household is the default."""
+def _username(ctx, user_id=0):
+    """The user name that was sent, if it can be used. user_id: whose it is already."""
     username = ctx.text("username", 40, "Choose a user name.")
     if not re.fullmatch(r"[\w.@+-]{2,40}", username):
         raise Fail("User names can use letters, numbers and . _ - @ +, with no spaces.")
-    if ctx.one("SELECT 1 FROM users WHERE username=?", username):
+    if ctx.one("SELECT 1 FROM users WHERE username=? AND id<>?", username, user_id):
         raise Fail("That user name is taken.")
+    if ctx.one("SELECT 1 FROM users WHERE email=? COLLATE NOCASE AND id<>?", username, user_id):
+        raise Fail("That is somebody's email address, so it can't be a user name.")
+    return username
+
+
+def _email(ctx, user_id=0):
+    """The email address that was sent, or "". Two people can't have the same one, because it can be used to sign in."""
+    email = mail.address(ctx.text("email", 200)) if ctx.text("email", 200) else ""
+    taken = email and ctx.one(
+        "SELECT 1 FROM users WHERE (email=? COLLATE NOCASE OR username=?) AND id<>?", email, email, user_id
+    )
+    if taken:
+        raise Fail("Somebody else on this site has that email address.")
+    return email
+
+
+def _new_user(ctx, admin=0, household=None):
+    """Create an account from username, name and password. Returns its id. The first household is the default."""
+    username = _username(ctx)
+    email = _email(ctx)
     household = household or ctx.one("SELECT MIN(id) AS id FROM households")["id"]
     password = _password(ctx.data.get("password"))
     return ctx.con.execute(
-        "INSERT INTO users(username, display_name, password, is_admin, household_id) VALUES(?,?,?,?,?)",
-        (username, ctx.text("name", 60) or username, password, admin, household),
+        "INSERT INTO users(username, display_name, password, is_admin, household_id, email) VALUES(?,?,?,?,?,?)",
+        (username, ctx.text("name", 60) or username, password, admin, household, email),
     ).lastrowid
 
 
@@ -127,11 +150,22 @@ PREFERENCES = {
 
 @route("/api/me", "PATCH", "user")
 def me(ctx):
-    """Change your own name, preferences or password. A new password signs out your other devices."""
-    if ctx.data.get("new_password"):
+    """Change your own name, preferences, email address or password. The last two need the current password.
+
+    A new password signs out your other devices. {"sign_out_others": true} does that by itself.
+    """
+    email = _email(ctx, ctx.uid) if "email" in ctx.data else ctx.user["email"]
+    if (
+        ctx.data.get("new_password") or email != ctx.user["email"]
+    ):  # with either, somebody could take over the account
         current = ctx.data.get("password")
         if not auth.check_password(current if isinstance(current, str) else "", ctx.user["password"]):
             raise Fail("Your current password isn't right.")
+        ctx.con.execute("UPDATE users SET email=? WHERE id=?", (email, ctx.uid))
+    if ctx.data.get("sign_out_others") is True:
+        ctx.con.execute("DELETE FROM sessions WHERE user_id=?", (ctx.uid,))
+        _sign_in(ctx, ctx.uid)
+    if ctx.data.get("new_password"):
         password = _password(ctx.data["new_password"])
         ctx.con.execute("UPDATE users SET password=? WHERE id=?", (password, ctx.uid))
         ctx.con.execute("DELETE FROM sessions WHERE user_id=?", (ctx.uid,))
@@ -155,8 +189,13 @@ def users(ctx):
     """Everyone with an account, and the households."""
     return {
         "users": ctx.all(
-            "SELECT u.id, u.username, u.display_name AS name, u.is_admin AS admin, u.active, u.household_id, "
-            "(SELECT COUNT(*) FROM recipes r WHERE r.owner_id=u.id) AS recipes FROM users u ORDER BY u.id"
+            "SELECT u.id, u.username, u.display_name AS name, u.email, u.is_admin AS admin, u.active, u.household_id, "
+            "u.last_seen, u.created_at, (SELECT COUNT(*) FROM recipes r WHERE r.owner_id=u.id) AS recipes, "
+            "(SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.id AND s.expires_at>unixepoch()) AS devices "
+            "FROM users u ORDER BY u.id"
+        ),
+        "invites": ctx.all(
+            "SELECT id, email, created_at, expires_at FROM links WHERE kind='invite' AND expires_at>unixepoch() ORDER BY id DESC"
         ),
         "households": ctx.all(
             "SELECT h.id, h.name, (SELECT COUNT(*) FROM users u WHERE u.household_id=h.id) AS people "
@@ -182,7 +221,10 @@ def user_add(ctx):
 
 @route("/api/users/{id:int}", "PATCH", "admin")
 def user_edit(ctx):
-    """Change someone's account: "admin", "active", "household_id" or "password". Send only what changes."""
+    """Change someone's account: "name", "username", "email", "admin", "active", "household_id" or "password".
+
+    Send only what changes. {"sign_out": true} signs them out on all their devices.
+    """
     user = ctx.one("SELECT * FROM users WHERE id=?", ctx.path["id"])
     if not user:
         raise Fail("That person no longer has an account.", 404)
@@ -197,25 +239,39 @@ def user_edit(ctx):
             raise Fail("This is the only admin. Make someone else an admin first.")
     household = _household(ctx, data["household_id"]) if data.get("household_id") else user["household_id"]
     ctx.con.execute(
-        "UPDATE users SET is_admin=?, active=?, household_id=? WHERE id=?",
-        (admin, active, household, user["id"]),
+        "UPDATE users SET is_admin=?, active=?, household_id=?, display_name=?, username=?, email=? WHERE id=?",
+        (
+            admin,
+            active,
+            household,
+            ctx.text("name", 60) or user["display_name"],
+            _username(ctx, user["id"]) if "username" in data else user["username"],
+            _email(ctx, user["id"]) if "email" in data else user["email"],
+            user["id"],
+        ),
     )
     if data.get("password"):
         ctx.con.execute("UPDATE users SET password=? WHERE id=?", (_password(data["password"]), user["id"]))
-    if data.get("password") or not active:
+    if data.get("password") or not active or data.get("sign_out") is True:
         ctx.con.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
 
 
 @route("/api/users/{id:int}", "DELETE", "admin")
 def user_delete(ctx):
-    """Delete an account. Private recipes and lists go with it; recipes others can see move to this admin."""
+    """Delete an account. Private recipes and lists go with it.
+
+    Recipes others can see move to this admin, or to {"to": id of somebody else}.
+    """
     user_id = ctx.path["id"]
     if user_id == ctx.uid:
         raise Fail("You can't delete your own account while signed in to it.")
+    heir = as_id(ctx.data.get("to")) or ctx.uid
+    if heir == user_id or not ctx.one("SELECT 1 FROM users WHERE id=?", heir):
+        raise Fail("Choose who gets the recipes.")
     for recipe in ctx.all("SELECT id FROM recipes WHERE owner_id=? AND visibility='private'", user_id):
         remove(ctx, recipe["id"])
-    ctx.con.execute("UPDATE recipes SET owner_id=? WHERE owner_id=?", (ctx.uid, user_id))
-    ctx.con.execute("UPDATE images SET owner_id=? WHERE owner_id=?", (ctx.uid, user_id))
+    ctx.con.execute("UPDATE recipes SET owner_id=? WHERE owner_id=?", (heir, user_id))
+    ctx.con.execute("UPDATE images SET owner_id=? WHERE owner_id=?", (heir, user_id))
     ctx.con.execute("DELETE FROM lists WHERE owner_id=? AND private=1", (user_id,))
     ctx.con.execute("DELETE FROM users WHERE id=?", (user_id,))
 
@@ -227,14 +283,33 @@ def household_add(ctx):
     return {"id": ctx.con.execute("INSERT INTO households(name) VALUES(?)", (name,)).lastrowid}
 
 
+@route("/api/households/{id:int}", "PATCH", "admin")
+def household_edit(ctx):
+    """Give a household another name."""
+    name = ctx.text("name", 60, "Give the household a name.")
+    if not ctx.con.execute("UPDATE households SET name=? WHERE id=?", (name, ctx.path["id"])).rowcount:
+        raise Fail("That household no longer exists.", 404)
+
+
+@route("/api/households/{id:int}", "DELETE", "admin")
+def household_delete(ctx):
+    """Delete a household that nobody is in, with its calendar, shopping lists and pantry."""
+    if ctx.one("SELECT 1 FROM users WHERE household_id=?", ctx.path["id"]):
+        raise Fail("Move the people in it to another household first.")
+    if ctx.one("SELECT COUNT(*) AS n FROM households")["n"] < 2:
+        raise Fail("There has to be at least one household.")
+    ctx.con.execute("DELETE FROM households WHERE id=?", (ctx.path["id"],))
+
+
 # --- settings ------------------------------------------------------------------------------------
 
 
 @route("/api/settings", need="admin")
 def settings(ctx):
-    """The site's settings. The AI key is never sent, only whether there is one."""
+    """The site's settings. The AI key and mail password are never sent, only whether there is one."""
     out = dict(ctx.settings)
-    out["ai_key_set"] = bool(out.pop("ai_key"))
+    for name in db.SECRETS:
+        out[f"{name}_set"] = bool(out.pop(name))
     return {"settings": out, "locked": db.locked_settings()}
 
 
@@ -252,6 +327,10 @@ def settings_save(ctx):
             raise Fail("The AI address should start with http:// or https://")
         if name == "ai_url" and value != ctx.settings["ai_url"] and "ai_key" not in data:
             db.set_setting(ctx.con, "ai_key", "")  # never send a saved key to a new address
+        if name == "smtp_host" and value != ctx.settings["smtp_host"] and "smtp_password" not in data:
+            db.set_setting(ctx.con, "smtp_password", "")
+        if name in mail.CHECKS:
+            value = mail.CHECKS[name](value)
         if name == "site_name":
             value = value[:60] or default
         db.set_setting(ctx.con, name, value)
@@ -682,7 +761,7 @@ def tag_delete(ctx):
 def make_backup(destination: Path):
     """Write one zip with the database and every picture. Works while the site is in use.
 
-    Sign-ins and the AI key are left out, so a lost backup can't be used to get in anywhere. Passwords are in
+    Sign-ins, invitations, the AI key and the mail password are left out, so a lost backup can't be used to get in anywhere. Passwords are in
     it, but only as hashes.
     """
     with tempfile.TemporaryDirectory(dir=config.DATA_DIR) as folder:
@@ -692,7 +771,10 @@ def make_backup(destination: Path):
             source.backup(target)  # a consistent copy, even if someone is saving at this moment
             target.execute("PRAGMA journal_mode=DELETE")  # everything in one file
             target.execute("DELETE FROM sessions")
-            target.execute("DELETE FROM settings WHERE key='ai_key'")
+            target.execute("DELETE FROM links")
+            target.execute(
+                f"DELETE FROM settings WHERE key IN ({','.join('?' * len(db.SECRETS))})", db.SECRETS
+            )
             target.commit()
             target.execute("VACUUM")  # otherwise deleted text stays readable in the file
         finally:

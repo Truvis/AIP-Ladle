@@ -11,6 +11,9 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
    ├─ app/recipes.py     who may see what, search, saving, pictures
    ├─ app/importing.py   addresses for importing ─┬─ app/download.py     gets pages, safely
    │                                              ├─ app/importer.py     finds the recipe in a page
+   │                                              ├─ app/page.py         reads what people see: cards, lists, notes
+   │                                              ├─ app/text.py         cleans up text, times and servings
+   │                                              ├─ app/links.py        a page that only points to the recipe
    │                                              ├─ app/dishes.py       course, cuisine and method from the name
    │                                              ├─ app/browser.py      asks the browser container
    │                                              └─ app/ai.py           asks a model, if it is on
@@ -20,6 +23,10 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
    ├─ app/tools.py       jobs over all recipes: read again, fetch again, AI, check
    ├─ app/duplicates.py  finds recipes that are already here
    ├─ app/kitchen.py     calendar, shopping lists, pantry, collections
+   ├─ app/sharing.py     downloading and mailing ─┬─ app/documents.py    PDF, Word, web page, Markdown, text
+   │                                              └─ app/mail.py         talks to the mail server
+   ├─ app/accounts.py    invitations and forgotten passwords
+   ├─ app/facts.py       looking into nutrition, and changing it
    └─ app/manage.py      accounts, settings, standard names, backups
              │
              ├─ app/ingredients.py   "1 1/2 lb chicken thighs" to amount, unit and food; adding up
@@ -46,7 +53,7 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
 ## An import
 
 1. `app/download.py` gets the page, with the headers a real browser sends. When a site refuses, or the page has no recipe until its scripts run, `app/browser.py` asks the browser container. When that is refused too, the link waits with the code "blocked" for the extension. Before connecting it checks that the address is public, and it checks again at the moment of connecting and after every redirect.
-2. `app/importer.py` tries its readers in order: published data (JSON-LD), microdata, recipe-scrapers, known recipe cards, headings and lists. Each one only fills in what is still missing. AI comes last, if it is on.
+2. `app/importer.py` tries its readers in order: published data (JSON-LD), microdata, recipe-scrapers, known recipe cards, headings and lists. Each one only fills in what is still missing. AI comes last, if it is on. The page itself is always read too (`app/page.py`), because the data that sites publish never has the notes, and sometimes lacks groups or amounts. A list from the page replaces a published one only if it says the same and more (`_improve()`). If there is no recipe, `app/links.py` looks for the link that leads to it.
 3. It also collects the photos in the main part of the page. `_copy_pictures()` in `app/importing.py` downloads them, and drops small ones and second copies of the same photo.
 4. `preview()` adds standard tags: ingredients from the dictionary, and course and cuisine from the site's own labels or, without those, from `app/dish_seed.txt`. Diet tags only ever come from the site. It also looks for the same recipe with `find()` in `app/duplicates.py`. The person checks everything in the form, and only then is it saved.
 
@@ -60,7 +67,11 @@ Photos that aren't kept are removed by the upkeep after a day.
 
 `store()` in `app/upkeep.py` is the only place that saves what follows from a recipe's text: which food each line is, automatic tags, the search index, nutrition and unclear steps. Saving, importing, renaming and the tools all go through it. When you improve how something is worked out, raise `VERSION` there, and each site reads its recipes again the next time it starts.
 
-Three rules hold everywhere: what a person set is never replaced by something worked out; an estimate says that it is one; and a change made by AI or by fetching again first keeps the old version (`remember()`).
+Four rules hold everywhere: a recipe page shows only what the recipe says or makes certain, never a guess; what a person set is never replaced by something worked out; an estimate says that it is one; and a change made by AI or by fetching again first keeps the old version (`remember()`).
+
+## Mail and links that let somebody in
+
+Nothing is sent until an admin sets up a mail server. Invitations and links for a new password are random tokens of which only a hash is kept (`links` table). They work once. The address in such mail comes from the setting `site_url`, never from the request, so nobody can have a link sent that leads to another site. Asking for a new password always gets the same answer, whether or not the account exists. The password of the mail server and the AI key (`SECRETS` in `app/db.py`) are never sent to a browser and left out of backups.
 
 ## Standard names
 
@@ -79,7 +90,8 @@ The dictionary starts from `app/vocab_seed.txt` and `app/tag_seed.txt`, and then
 | `widgets.js` | Dialogs, menus, messages, switches, text boxes with suggestions |
 | `actions.js` | Things you do with recipes from several pages: shop, plan, share, tag |
 | `units.js` | Fractions, scaling, US and metric, times in steps |
-| `label.js` | The Nutrition Facts label |
+| `label.js`, `nutrition.js` | The Nutrition Facts label, and changing its numbers |
+| `share.js` | Downloading and mailing |
 | `improve.js` | What AI suggests for a recipe, and its earlier versions |
 | `progress.js`, `timers.js` | What is checked off while cooking, and kitchen timers |
 | `pages/` | One file for each part of the site |
@@ -93,7 +105,8 @@ A page is a function that draws into the element it is given and may return a cl
 | To | Change |
 |---|---|
 | Add a food or spelling | Settings, Standard names. For every new site: `app/vocab_seed.txt` |
-| Support another recipe-card plugin | `LAYOUTS` in `app/importer.py` |
+| Support another recipe-card plugin | `LAYOUTS` in `app/page.py` |
+| Read headings in another language | `_INGREDIENTS`, `_METHOD` and `_NOTES` in `app/page.py` |
 | Read another app's export | `app/apps.py` |
 | Correct a food's nutrition, cup or piece weight | `app/nutrition_seed.txt`, then raise `VERSION` in `app/upkeep.py` |
 | Recognize another dish | `app/dish_seed.txt` |
@@ -112,6 +125,9 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_api.py` | Every feature, through the API |
 | `tests/test_photos.py` | Photos, author, date, and databases from an older version |
 | `tests/test_hundred.py` | A hundred recipes from pages in twenty formats, duplicates, details, and 575 ingredient lines |
+| `tests/test_real_pages.py` | Small copies of what real sites do: notes, groups, amounts only on the page, other languages |
+| `tests/test_accounts.py` | People, invitations, forgotten passwords, and mail with a mail server of its own |
+| `tests/test_documents.py` | Downloads in every format, changing nutrition, following links |
 | `tests/test_corners.py` | Refusals, odd files, and services that misbehave |
 | `tests/test_foods.py` | Tags for every ingredient, cooking styles, unclear steps, nutrition |
 | `tests/test_kitchen.py` | Pantry amounts, collections, calendar ideas, suggestions while typing |
@@ -125,4 +141,4 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_documented.py` | That everything has an explanation and `docs/API.md` is current |
 | `tests/units.test.mjs` | Amounts, temperatures and times in the interface |
 
-`tests/conftest.py` has the shared parts, including a small web server that stands in for recipe sites and AI services. `tests/untested.py` finds code that no test runs.
+`tests/conftest.py` has the shared parts, including a small web server that stands in for recipe sites and AI services. `tests/untested.py` finds code that no test runs. `tests/real_sites.py` tries the import on more than a thousand saved pages of real sites, which you download yourself; run it after changing anything about importing.

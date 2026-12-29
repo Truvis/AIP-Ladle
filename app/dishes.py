@@ -22,6 +22,85 @@ MAIN_INGREDIENTS = set(
     "mussels clams squid".split()
 ) | {"white fish", "tofu", "tempeh", "seitan"}
 
+# Without meat these still make a meal
+HEARTY = set("pasta noodles rice beans lentils chickpeas quinoa farro barley bulgur couscous".split()) | {
+    "black beans",
+    "kidney beans",
+    "white beans",
+    "pinto beans",
+    "eggs",
+    "egg noodles",
+    "paneer",
+}
+SWEET = {
+    "sugar",
+    "brown sugar",
+    "powdered sugar",
+    "sweetened condensed milk",
+    "chocolate",
+    "chocolate syrup",
+    "corn syrup",
+    "marshmallows",
+    "honey",
+    "maple syrup",
+    "frosting",
+    "cake mix",
+    "pudding mix",
+}
+SAVORY = {
+    "onion",
+    "garlic",
+    "green onion",
+    "shallot",
+    "soy sauce",
+    "chicken broth",
+    "vegetable broth",
+    "beef broth",
+    "black pepper",
+    "garlic powder",
+    "mustard",
+    "dijon mustard",
+    "cumin",
+    "chili pepper",
+    "tomato",
+    "white vinegar",
+    "apple cider vinegar",
+}
+
+
+def _from_ingredients(main, staples):
+    """The course when the name says nothing: "Grandma's favorite" with chocolate and sugar is a dessert.
+
+    main:    standard tags of the main ingredients
+    staples: those of flour, sugar, oil and the like
+    """
+    main, everything = set(main), {*main, *staples}
+    if MAIN_INGREDIENTS & main:
+        return "main dish"
+    flour = any(name.endswith("flour") for name in everything)
+    if flour and "yeast" in everything:
+        return "baking"
+    if SWEET & everything and not SAVORY & everything:
+        return "dessert"
+    if HEARTY & main:
+        return "main dish"
+    return "side dish" if main and SAVORY & everything else None
+
+
+# Words that make a side dish on their own, but not next to meat
+VEGETABLES = set(
+    "potato bean broccoli cauliflower carrot sprout corn zucchini squash spinach kale cabbage beet mushroom pea parsnip turnip "
+    "okra vegetable eggplant choy chard artichoke asparagus plantain yam rice couscous quinoa".split()
+)
+SPECIFIC = (
+    "soup",
+    "salad",
+    "sandwich",
+    "breakfast",
+    "dessert",
+    "drink",
+)  # that can also be somebody's dinner
+
 
 @cache
 def _words():
@@ -49,13 +128,18 @@ def _from_title(title, words):
         (text.find(word) for word in (" with ", " for ", " in ") if text.find(word) > 0), default=len(text)
     )
     for part in (text[: start + 1], text):
+        said = part.split()
+        phrases = {
+            " ".join(said[i:j]) for i in range(len(said)) for j in range(i + 1, min(len(said), i + 5) + 1)
+        }
         found = [
-            (part.rfind(f" {word} ") + len(word), len(word), tag)
-            for word, tag in words.items()
-            if f" {word} " in part
+            (part.rfind(f" {word} ") + len(word), len(word), words[word]) for word in phrases if word in words
         ]
         if found:
-            return max(found)[2]
+            _, _, tag = max(found)
+            # "Beef and broccoli" ends in a vegetable, but isn't a side dish
+            meat = MAIN_INGREDIENTS & set(part.split())
+            return "main dish" if tag == "side dish" and meat and part.split()[-1] in VEGETABLES else tag
     return None
 
 
@@ -77,7 +161,10 @@ IN_STEPS = [
     (
         ("broiled", r"\bbroil(?:er|ed|ing)?\b"),
         ("roasted", r"\broast(?:ing)?\b(?! (?:beef|pepper|garlic))"),
-        ("baked", r"\bbake\b|\bbaking (?:sheet|dish|pan|tray)|(?<!dutch )(?<!microwave )\boven\b(?! mitt)"),
+        (
+            "baked",
+            r"\bbake\b|\bbaking (?:sheet|dish|pan|tray)|(?<!dutch )(?<!microwave )(?<!low )(?<!warm )\boven\b(?! mitt)",
+        ),
     ),
     (
         ("stir-fry", r"stir[- ]?fr(?:y|ie)|\bwok\b"),
@@ -117,7 +204,7 @@ def _from_steps(title, steps):
     return out
 
 
-def suggest(title, given, ingredient_tags, total_min, steps=""):
+def suggest(title, given, ingredient_tags, total_min, steps="", staples=()):
     """Tags for a dish, on top of the ones its site gave.
 
     title:           the recipe's name
@@ -125,23 +212,29 @@ def suggest(title, given, ingredient_tags, total_min, steps=""):
     ingredient_tags: the standard tags of its main ingredients, in order
     total_min:       minutes from start to finish, or None
     steps:           the text of the method, for how it is cooked
+    staples:         the tags of its other ingredients, such as sugar and flour
 
     Returns a list of names of tags.
     """
     kinds, out = set(given.values()), []
     for kind, words in _words().items():
-        if kind in ("course", "cuisine") and kind in kinds:
+        if kind == "cuisine" and kind in kinds:
             continue
         tag = _from_title(title, words)
-        if tag and tag not in given:
+        if kind == "course" and kind in kinds:
+            # "Dinner" says little about a chicken soup, so it becomes both. Any other course of the site stands.
+            said = {name for name, its_kind in given.items() if its_kind == "course"}
+            if said - {"main dish", "side dish"} or tag not in SPECIFIC:
+                continue
+        if tag and tag != "none" and tag not in given:
             out.append(tag)
     out += [tag for tag in _from_steps(title, steps) if tag not in given and tag not in out]
     for said, ruled_out in IMPLIED.items():
         if said in out or said in given:
             out = [tag for tag in out if tag != ruled_out]
     has_course = "course" in kinds or any(tag in _words()["course"].values() for tag in out)
-    if not has_course and MAIN_INGREDIENTS & set(ingredient_tags):
-        out.append("main dish")
+    if not has_course and (course := _from_ingredients(ingredient_tags, staples)):
+        out.append(course)
     if total_min and total_min <= QUICK and "quick" not in given:
         out.append("quick")
     return out

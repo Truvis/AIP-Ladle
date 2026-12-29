@@ -402,7 +402,7 @@ def test_several_links_at_once(visit, web, people, add):
 
 
 def test_duplicates(visit, people, add):
-    first, second = add("Crepes", ["2 eggs", "1 cup milk"]), add("Easy Crepes", ["3 eggs", "2 cups milk"])
+    first, second = add("Crepes", ["2 eggs", "1 cup milk"]), add("Easy Crepes", ["4 eggs", "2 cups milk"])
     add("Popovers", ["2 eggs", "1 cup milk"])
     page = visit("ana")
     # Typing one in that is there already
@@ -574,7 +574,7 @@ def test_ai(visit, people, web):
     boss = visit("boss")
     boss.goto("/settings/site")
     press(boss, "OpenAI or compatible")
-    boss.get_by_label("Address").fill(web + "/v1")
+    boss.locator(".field", has_text="Leave empty for the usual one").locator("input").fill(web + "/v1")
     boss.get_by_label("API key").fill("bad")
     press(boss, "Check connection")
     toast(boss, "bad key")
@@ -582,12 +582,14 @@ def test_ai(visit, people, web):
     press(boss, "Check connection")
     toast(boss, "Connected. 2 models")
     press(boss, "Local (Ollama)")
-    boss.get_by_label("Address").fill(web)
+    boss.locator(".field", has_text="Leave empty for the usual one").locator("input").fill(web)
     # Turning a switch on this page must not wipe what is being typed
     boss.get_by_text("Members can create new tags").click()
     toast(boss, "Saved")
     boss.get_by_text("Members can create new tags").click()
-    assert boss.get_by_label("Address").input_value() == web
+    assert (
+        boss.locator(".field", has_text="Leave empty for the usual one").locator("input").input_value() == web
+    )
     press(boss, "Check connection")
     toast(boss, "Connected. 1 model")
     assert boss.get_by_label("Model").input_value() == "gemma3:4b"
@@ -916,7 +918,7 @@ def test_visitor_can_only_read(visit, stew):
     expect(page.get_by_role("heading", name="Method")).to_be_visible()
     expect(page.get_by_text("No ratings yet")).to_be_visible()
     page.get_by_role("button", name="More", exact=True).click()
-    assert page.locator(".menu button, .menu a").all_inner_texts() == ["Print", "Copy as text"]
+    assert page.locator(".menu button, .menu a").all_inner_texts() == ["Download", "Print", "Copy as text"]
     page.keyboard.press("Escape")
     expect(page.locator(".menu")).to_be_hidden()
     for address in ("/calendar", f"/recipe/{stew}/edit", "/new", "/import", "/settings", "/settings/people"):
@@ -1536,10 +1538,10 @@ def test_your_settings(visit, people):
     expect(page.get_by_role("button", name="Create calendar address")).to_be_visible()
     assert requests.get(address).status_code == 404
     with page.expect_download() as download:
-        page.get_by_role("link", name="Download my recipes").click()
+        page.get_by_role("link", name="Recipes I added").click()
     assert download.value.suggested_filename == "my-recipes.json"
     page.get_by_label("Current password").fill("wrong")
-    page.get_by_label("New password").fill("password2")
+    page.get_by_label(re.compile("^New password")).fill("password2")
     press(page, "Change password")
     toast(page, "current password isn't right")
     page.get_by_label("Current password").fill("password1")
@@ -1581,39 +1583,160 @@ def test_site_settings(visit, people):
 def test_people(visit, people):
     page = visit("boss")
     page.goto("/settings/people")
-    press(page, "Add a person")
     dialog = page.locator("dialog")
-    dialog.get_by_label("User name").fill("dee")
-    dialog.get_by_label("Password").fill("short")
+    box = lambda name: dialog.get_by_role("textbox", name=re.compile(f"^{name}"))
+    press(page, "Add a person")
+    box("User name").fill("dee")
+    box("Password").fill("short")
     press(page, "Add person")
     toast(page, "at least 8")
-    dialog.get_by_label("Password").fill("password1")
+    box("Password").fill("password1")
     dialog.get_by_label("Admin").check()
     press(page, "Add person")
-    row = page.locator("tr", has_text="dee")
-    expect(row).to_be_visible()
+    row = page.locator(".person", has_text="dee")
+    expect(row).to_contain_text("Admin")
+    choose = lambda name: (
+        press(page, "Actions for dee"),
+        row.get_by_role("button", name=name, exact=True).click(),
+    )
     press(page, "New household")
-    dialog.get_by_label("Name").fill("Next door")
+    box("Name").fill("Next door")
     press(page, "Create household")
-    expect(page.locator(".line", has_text="Next door")).to_be_visible()
-    row.get_by_label("Household for dee").select_option(label="Next door")
-    expect(page.locator(".line", has_text="Next door")).to_contain_text("1 person")
-    row.get_by_label("dee is an admin").uncheck()
-    row.get_by_label("dee can sign in").uncheck()
-    page.wait_for_timeout(300)
+    expect(page.locator(".line", has_text="Next door")).to_contain_text("0 people")
+    choose("Change")
+    box("Name").fill("Dee Dee")
+    box("Email").fill("dee@home.test")
+    dialog.get_by_label("Household").select_option(label="Next door")
+    dialog.get_by_label("Admin: can change").uncheck()
+    dialog.get_by_label("Can sign in").uncheck()
+    press(page, "Save")
+    expect(page.locator(".line", has_text="Next door").last).to_contain_text("1 person")
+    expect(row).to_contain_text("dee, dee@home.test")
+    expect(row).to_contain_text("Can’t sign in")
     dee = next(user for user in people["boss"].get("/api/users")["users"] if user["username"] == "dee")
-    assert not dee["admin"] and not dee["active"]
-    row.get_by_role("button", name="Set password").click()
-    dialog.get_by_label("Password").fill("password3")
-    dialog.get_by_role("button", name="Set password").click()
+    assert not dee["admin"] and not dee["active"] and dee["name"] == "Dee Dee"
+    row = page.locator(".person", has_text="Dee Dee")
+    press(page, "Actions for Dee Dee")
+    row.get_by_role("button", name="Set a password").click()
+    box("Password").fill("password3")
+    press(page, "Set password")
     toast(page, "Password set")
-    # The only admin can't lock everyone out, and the box goes back
-    page.get_by_label("Boss is an admin").click()
+    press(page, "Actions for Dee Dee")
+    row.get_by_role("button", name="Link for a new password").click()
+    assert "/reset/" in dialog.get_by_label("Link", exact=True).input_value()
+    page.keyboard.press("Escape")
+    # The only admin can't lock everyone out
+    press(page, "Actions for Boss")
+    page.locator(".person", has_text="Boss").get_by_role("button", name="Change", exact=True).click()
+    dialog.get_by_label("Can sign in").uncheck()
+    press(page, "Save")
     toast(page, "This is the only admin")
-    expect(page.get_by_label("Boss is an admin")).to_be_checked()
-    row.get_by_role("button", name="Delete").click()
+    press(page, "Cancel")
+    press(page, "Actions for Dee Dee")
+    row.get_by_role("button", name="Delete account").click()
     dialog.get_by_role("button", name="Delete account").click()
     expect(row).to_have_count(0)
+    press(page, "Actions for Next door")
+    press(page, "Rename")
+    box("Name").fill("Down the road")
+    press(page, "Save")
+    press(page, "Actions for Down the road")
+    press(page, "Delete")
+    dialog.get_by_role("button", name="Delete").click()
+    expect(page.locator(".line", has_text="Down the road")).to_have_count(0)
+
+
+def test_joining_with_an_invitation(visit, people):
+    page = visit("boss")
+    page.goto("/settings/people")
+    press(page, "Invite")
+    page.locator("dialog").get_by_role("button", name="Invite").click()
+    link = page.locator("dialog").get_by_label("Link", exact=True).input_value()
+    page.locator("dialog").get_by_role("button", name="Close").click()
+    expect(page.get_by_text("Link without an address")).to_be_visible()
+    guest = visit()
+    guest.goto(link)
+    expect(guest.get_by_role("heading", name=re.compile("^Join"))).to_be_visible()
+    guest.get_by_label("Your name").fill("Gus")
+    guest.get_by_label("User name").fill("gus")
+    guest.get_by_label("Password").fill("short")
+    press(guest, "Create account")
+    expect(guest.get_by_role("alert")).to_contain_text("at least 8")
+    guest.get_by_label("Password").fill("password1")
+    press(guest, "Create account")
+    expect(guest.locator("#side")).to_contain_text("Gus")
+    gus = next(user for user in people["boss"].get("/api/users")["users"] if user["username"] == "gus")
+    # An admin's link for a new password
+    reset = people["boss"]("POST", f"/api/users/{gus['id']}/reset")["link"].rsplit("/", 1)[1]
+    other = visit()
+    other.goto(f"/reset/{reset}")
+    expect(other.get_by_label("User name")).to_have_value("gus")
+    other.get_by_label("Password").fill("password7")
+    press(other, "Save and sign in")
+    expect(other.locator("#side")).to_contain_text("Gus")
+    other.goto(f"/reset/{reset}")
+    expect(other.locator("#main")).to_contain_text("used already")
+    people["boss"]("DELETE", f"/api/users/{gus['id']}")
+
+
+def test_mail_in_the_interface(visit, people, stew):
+    from test_accounts import Mailbox
+
+    box = Mailbox()
+    page = visit("boss")
+    page.goto(f"/recipe/{stew}")
+    pick_menu(page, "Email")
+    press(page, "Set up email")
+    page.get_by_label("Mail server").fill("127.0.0.1")
+    page.get_by_label("Security").select_option("none")
+    page.get_by_role("textbox", name="Port").fill(str(box.port))
+    page.get_by_label("Mail comes from").fill("recipes@home.test")
+    page.get_by_label("Address of this site").fill("https://food.test")
+    page.get_by_label("Send a test to").fill("me@home.test")
+    press(page, "Send a test")
+    toast(page, "Look in the mailbox")
+    box.next()
+    press(page, "Save email settings")
+    toast(page, "Saved")
+    page.goto(f"/recipe/{stew}")
+    pick_menu(page, "Email")
+    page.get_by_placeholder("sam@example.com").fill("sam@home.test")
+    page.get_by_label("Message").fill("Hi")
+    press(page, "Send")
+    toast(page, "Sent to 1 person")
+    assert box.next()["To"] == "sam@home.test"
+    pick_menu(page, "Email")  # the address is suggested next time
+    page.get_by_placeholder("sam@example.com").press_sequentially("sa")
+    page.locator("dialog .suggest li", has_text="sam@home.test").click()
+    page.keyboard.press("Escape")
+    guest = visit()
+    guest.goto("/login")
+    press(guest, "Forgot your password?")
+    guest.get_by_label("User name or email").fill("nobody-here")
+    press(guest, "Send the link")
+    expect(guest.get_by_role("heading", name="Check your email")).to_be_visible()
+    people["boss"]("PUT", "/api/settings", {"smtp_host": "", "site_url": ""})
+
+
+def test_downloads(visit, stew, people):
+    page = visit("ana")
+    page.goto(f"/recipe/{stew}")
+    pick_menu(page, "Download")
+    page.locator(".choice", has_text="To change it in Word").click()
+    with page.expect_download() as download:
+        page.locator("dialog").get_by_role("button", name="Download").click()
+    assert download.value.suggested_filename.endswith(".docx")
+    page.goto("/settings")
+    press(page, "Download as a book")
+    page.get_by_label("Title on the cover").fill("Our book")
+    with page.expect_download() as download:
+        page.locator("dialog").get_by_role("button", name="Download").click()
+    assert download.value.suggested_filename == "Our book.pdf"
+    page.goto("/")
+    page.locator(".card .tick").first.click()
+    page.locator(".selection").get_by_role("button", name="More").click()
+    page.locator(".selection").get_by_role("button", name="Download").click()
+    expect(page.locator("dialog")).to_contain_text("Download as one file")
 
 
 def test_standard_names(visit, people, add):

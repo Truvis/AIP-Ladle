@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor, wait
 
-from . import ai, browser, download, duplicates, images, importer, upkeep
+from . import ai, browser, download, duplicates, images, importer, links, upkeep
 from .ingredients import every_food, parse_block
 from .recipes import rows_from, safe_url, store_image
 from .vocab import FOOD_KINDS, Vocab, key
@@ -34,8 +34,8 @@ def _ai_reader(ctx, vocab):
 def _dish_tags(vocab, keywords):
     """The labels from a site that match a standard tag for the dish. Ingredient tags come from the
     ingredients instead, because sites often list "chicken" on a page of side dishes."""
-    found = (vocab.tag_for(word)[0] for word in keywords)
-    return list(dict.fromkeys(tag["name"] for tag in found if tag and tag["kind"] not in FOOD_KINDS))
+    found = (tag for word in keywords for tag in vocab.tags_for_label(word))
+    return list(dict.fromkeys(tag["name"] for tag in found if tag["kind"] not in FOOD_KINDS))
 
 
 def _automatic(vocab, recipe, found, chosen):
@@ -166,6 +166,57 @@ def _read_link(url, read):
         raise (problem if e.code == "no_browser" or problem.code == "no_recipe" else e) from e
 
 
+def _read_or_follow(ctx, url, read):
+    """Read the recipe at a link. If the page only points to it, on another page or site, that one is read.
+
+    Raises ImportProblem, or Fail with "links" when the page has several recipes to choose from.
+    """
+    seen = {}
+
+    def keep(page, address):
+        """Read a page, and remember it for its links."""
+        seen["page"], seen["address"] = page, address
+        return read(page, address)
+
+    recipe, problem = None, None
+    try:
+        recipe = _read_link(url, keep)
+        if importer.complete(recipe):
+            return recipe
+    except download.ImportProblem as e:
+        if e.code != "no_recipe" or not seen:
+            raise
+        problem = e
+    page, address = seen["page"], seen["address"]
+    others = links.all_recipes(page, address)
+    target = links.recipe_link(page, address)
+    if not target and others and ai.enabled(ctx.settings) and ctx.settings["ai_auto"]:
+        title = importer.meta(importer.BeautifulSoup(page, "lxml"), address)["title"]
+        try:
+            picked = ai.pick_link(ctx.settings, title, others)
+        except ai.AIError:
+            picked = None  # it was only an extra
+        target = picked["url"] if picked else None
+    if target:
+        try:
+            there = _read_link(target, read)
+        except (download.ImportProblem, Fail):
+            there = None
+        if there and (importer.complete(there) or not recipe):
+            there["details"] = {**there["details"], "found_on": address}
+            there["warnings"].append(
+                f"That page links to the recipe at {there['source_name']}, so it was read there."
+            )
+            return there
+    if recipe:
+        return recipe
+    if len(others) > 1:
+        raise Fail(
+            "This page doesn't have a recipe itself, but it links to some.", 422, code="links", links=others
+        )
+    raise problem
+
+
 def _explain(problem, ai_is_on):
     """Turn a problem from the importer or AI into an answer the import page can act on."""
     if isinstance(problem, ai.AIError):
@@ -205,7 +256,7 @@ def import_recipe(ctx):
         if not page and not text:
             if not url:
                 raise Fail("Paste a link first.")
-            return preview(ctx, vocab, _read_link(url, read))
+            return preview(ctx, vocab, _read_or_follow(ctx, url, read))
         if page:
             return preview(ctx, vocab, read(page, url))
         if len(text) > 60_000:

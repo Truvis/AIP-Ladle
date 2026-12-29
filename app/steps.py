@@ -5,16 +5,17 @@ finds what is meant, so that the interface can show it with the amounts right un
 
     ingredients by name     "Stir in the cilantro and lime juice"
     a group                 "Mix the sauce ingredients": everything under the heading "Sauce"
-    a kind                  "Whisk the dry ingredients": flour, sugar, baking powder
+    a kind                  "Stir in the spices", "Add the vegetables"
     what is left            "Add the remaining ingredients": what no earlier step used
 
-When a step names a group that the ingredients don't have, it looks for the part of the list that is most likely meant.
-That is marked as a guess, and the interface asks somebody to confirm it, which gives those lines a heading.
+Only what the recipe itself makes certain is shown. When a step names a group that the ingredients don't have, nothing is
+shown with it: a recipe page holds the recipe, not our guesses about it. Such steps are counted, so that AI can be asked to
+put headings on the ingredients (see tools.py).
 """
 
 import re
 
-from .vocab import key, tokens
+from .vocab import HEAD_ENDS, TOO_GENERAL, key, strip_descriptors, tokens
 
 # Last words that say too little on their own: "powder" could be any of three ingredients.
 VAGUE = set(
@@ -37,6 +38,16 @@ MADE = re.compile(
     rf"((?:[a-z-]+ ){{0,2}}?(?:{MIXTURE}))\b(?! (?:over|into|on|with|onto|until|and|in|through))",
     re.I,
 )
+# Words that aren't about an ingredient here: a baking sheet isn't baking powder, and "cream the butter" has no cream
+OTHERWISE = re.compile(
+    r"\bbaking (?=(?:sheet|pan|dish|tray|paper|parchment|tin|rack|stone|mat)s?\b)"
+    r"|(?:^|(?<=[.:;,]\s)|(?<=\bto\s)|(?<=\band\s))cream(?:ing)? (?=(?:the|together|butter|your|in)\b)"
+    r"|\buntil (?:all )?(?:of )?(?:the )?(?:other |dry |wet )?ingredients\b|\bice bath\b|\bwater bath\b",
+    re.I,
+)
+JUICE_OF = re.compile(
+    r"^\W*(?:the\s+|fresh(?:ly)?\s+|squeezed\s+|finely\s+|grated\s+|zest\s+and\s+)*juice\b[^,;(]*\bof\b", re.I
+)
 EVERYTHING = re.compile(
     r"\ball (?:of )?(?:the |your )?(?:other )?ingredients\b|\b(?:add|combine|mix|blend|place|put|toss|whisk|stir) (?:everything|the ingredients|all)\b"
     r"|\beverything (?:in|into|to)\b",
@@ -49,20 +60,56 @@ REMAINING = re.compile(
 SPICES = re.compile(
     r"\b(?:the|all the|all|your|and) (?:dry |dried |ground )?(spices|seasonings?|herbs)\b", re.I
 )
+GREENS = re.compile(
+    r"\b(?:the|all the|your|all|sliced|chopped|prepared|cut|remaining) (?:other |chopped |sliced |prepared )?(?:vegetables|veggies)\b",
+    re.I,
+)
+# Grown in a garden, but seldom meant by "the vegetables"
+NOT_GREENS = {
+    "garlic",
+    "ginger",
+    "lemon",
+    "lime",
+    "lemon juice",
+    "lime juice",
+    "orange",
+    "orange juice",
+    "avocado",
+    "lemongrass",
+    "tofu",
+    "cilantro",
+    "parsley",
+    "basil",
+    "thai basil",
+    "mint",
+    "dill",
+    "chives",
+    "thyme",
+    "rosemary",
+    "sage",
+    "oregano",
+}
+FRUIT = {
+    "apple",
+    "pear",
+    "banana",
+    "berries",
+    "cherry",
+    "grape",
+    "peach",
+    "mango",
+    "pineapple",
+    "cranberry",
+    "melon",
+}
+EXCEPT = re.compile(r"\b(?:except|but|apart from|besides|other than)(?: for)?\b([^.;]*)", re.I)
+OIL = re.compile(r"\b(?:heat|warm|swirl)\b[^.]{0,40}\boil\b", re.I)
+FOR_THE = re.compile(r"^\W*(?:meanwhile,? )?(?:to make|for|make) (?:the|your) ([a-z' -]{3,40}?)\s*[,:]", re.I)
 DRY_WET = re.compile(r"\b(dry|wet)(?: and (dry|wet))? ingredients\b", re.I)
 NOTES = re.compile(
     r"\b(?:see|check|read|refer to|in)\s+(?:the\s+|my\s+|recipe\s+)*notes?\b(?:\s*#?(\d))?|\(notes?\s*#?(\d)\)|\*see note",
     re.I,
 )
-# Foods that count as wet although they stand between the baking things
-WET = set(
-    "vanilla extract|almond extract|lemon extract|peppermint extract|orange extract|sweetened condensed milk|evaporated milk"
-    "|food coloring|pumpkin|applesauce|peanut butter|water|coffee|honey|maple syrup|molasses|corn syrup|agave".split(
-        "|"
-    )
-)
-WET_AISLES = ("Dairy & eggs", "Oils, sauces & condiments", "Drinks")
-DRY_AISLES = ("Baking", "Spices & seasonings", "Pasta, rice & grains")
 SERVING = re.compile(r"\b(?:for|to) (?:serving|serve|garnish)|\bgarnish\b|\btoppings?\b", re.I)
 
 
@@ -74,6 +121,105 @@ class _Line:
         self.name = tokens(item.get("food") or item.get("name") or "")
         self.tag, self.aisle = key(item.get("tag") or ""), item.get("aisle") or ""
         self.food, self.original = item.get("food") or "", item.get("original") or ""
+        self.food_key = " ".join(self.name)
+        # What the line itself calls it, for a step that does so too: "treacle", where the food is molasses
+        words = strip_descriptors(tokens(HEAD_ENDS.split((item.get("rest") or "").lower(), maxsplit=1)[0]))
+        self.also = " ".join(words) if 0 < len(words) <= 3 and not set(words) <= TOO_GENERAL | VAGUE else ""
+        if self.food and JUICE_OF.match(self.original):
+            self.also = f"{self.food_key} juice"
+
+
+# Words for a whole family, and the tags or foods that belong to it. Only used when nothing is called that itself.
+FAMILIES = {
+    "cheese": {
+        "cheddar",
+        "mozzarella",
+        "parmesan",
+        "feta",
+        "goat cheese",
+        "blue cheese",
+        "cheese",
+    },
+    "herb": {
+        "cilantro",
+        "parsley",
+        "basil",
+        "mint",
+        "dill",
+        "chives",
+        "thyme",
+        "rosemary",
+        "sage",
+        "oregano",
+        "tarragon",
+        "bay leaves",
+    },
+    "nut": {
+        "almond",
+        "walnut",
+        "pecan",
+        "peanut",
+        "cashew",
+        "pistachio",
+        "hazelnut",
+        "pine nuts",
+        "macadamia nuts",
+    },
+    "pasta": {"pasta", "noodles"},
+    "noodle": {"pasta", "noodles"},
+    "stock": {"chicken broth", "beef broth", "vegetable broth", "broth"},
+    "broth": {"chicken broth", "beef broth", "vegetable broth", "broth"},
+    "meat": {"chicken", "beef", "pork", "turkey", "lamb", "sausage", "veal"},
+    "fish": {"white fish", "cod", "salmon", "tuna"},
+    "bean": {"black beans", "kidney beans", "white beans", "pinto beans", "beans", "chickpeas"},
+    "berry": {"berries", "cranberry"},
+    "chocolate": {"chocolate"},
+    "tortilla": {"tortilla"},
+    "bun": {"bread"},
+    "steak": {"beef"},
+}
+
+FAMILIES = {word: {key(member) for member in members} for word, members in FAMILIES.items()}
+
+
+def _by_family(text, lines, found, here, used):
+    """Places meant by a word such as "the cheese" when the list says mozzarella, or "vanilla" for vanilla extract.
+
+    found:      places that were already found by name
+    here, used: see _by_name()
+    """
+    words, out = set(tokens(text)), set()
+    names = {line.place: set(line.name) for line in lines}
+    serving = {line.place for line in lines if SERVING.search(line.original)}
+    for word, members in FAMILIES.items():
+        if word in words and not any(word in names[place] for place in found):
+            family = {line.place for line in lines if line.tag in members or line.food_key in members}
+            if not family & found:
+                out |= (family - serving) or family
+    already = {tuple(line.name) for line in lines if line.place in found}
+    groups = [line.section for line in lines if line.place in found]
+    for (
+        line
+    ) in lines:  # "vanilla", if no other ingredient has that word. But "vegetables" never means the oil.
+        first, last = line.name if len(line.name) == 2 else ("", "")
+        if first in words and last in VAGUE - {"oil"} and tuple(line.name) not in already:
+            if len({tuple(other.name) for other in lines if first in other.name}) == 1:
+                same = [other for other in lines if other.name == line.name]
+                out |= _which(same, here, used, groups) if len(same) > 1 else {line.place}
+    return out
+
+
+def _in_group(text, lines, here, uses):
+    """For a step about one group: "the sugar" is that group's powdered sugar, not the sugar of the cake."""
+    words, uses = set(tokens(text)), set(uses)
+    for word in words:
+        inside = [line.place for line in lines if line.place in here and line.name and line.name[-1] == word]
+        outside = {
+            line.place for line in lines if line.place not in here and line.name and line.name[-1] == word
+        }
+        if len(inside) == 1 and outside & uses:
+            uses = (uses - outside) | set(inside)
+    return uses
 
 
 def _by_name(text, lines, here, used):
@@ -85,23 +231,30 @@ def _by_name(text, lines, here, used):
 
     here, used: places in the group this step belongs to, and those that earlier steps used, see _which()
     """
-    text = f" {' '.join(tokens(text))} "
+    # A comma keeps "the tomatoes, paste and basil" from being read as tomato paste
+    text = f" {' | '.join(' '.join(tokens(piece)) for piece in re.split(r'[,;:.()]+', text))} "
     by_name: dict[str, list[_Line]] = {}
     for line in lines:
         if line.name:
             by_name.setdefault(" ".join(line.name), []).append(line)
+    last_words = [name.split()[-1] for name in by_name]
+    foods = list(by_name.items())
+    tags = {line.tag for line in lines}
+    for line in lines:  # "tomatoes" goes for every kind of tomato, so it isn't the name of one
+        if line.name and line.also not in ("", *tags) and line not in by_name.get(line.also, ()):
+            by_name.setdefault(line.also, []).append(line)
     found = []
     for name in sorted(by_name, key=lambda name: -name.count(" ")):
         if f" {name} " in text:
             found.append(name)
             text = text.replace(f" {name} ", " | ").replace(f" {name} ", " | ")
-    last_words = [name.split()[-1] for name in by_name]
-    for name, same in by_name.items():
+    for name, same in foods:
         last = name.split()[-1]
         # "Oil" may be any of them, unless there is just one
         clear = last_words.count(last) == 1 and len(last) > 2 and (last not in VAGUE or last == "oil")
         general = any(line.tag and f" {line.tag} " in text for line in same)
-        if name not in found and (general or (clear and f" {last} " in text)):
+        named = any(line.also in found for line in same if line.also)
+        if name not in found and not named and (general or (clear and f" {last} " in text)):
             found.append(name)
     single = {by_name[name][0].place for name in found if len(by_name[name]) == 1}
     groups = [line.section for line in lines if line.place in single]
@@ -170,35 +323,6 @@ def _group(name, lines):
     return {line.place for line in lines if best and line.section == best}
 
 
-def _guess_group(lines, used):
-    """The part of an unnamed list that is probably a separate mixture, or an empty set.
-
-    A list that starts over tells on itself: when olive oil, cilantro and lime come a second time, the second part is for
-    something else. What is only for serving doesn't belong to it.
-
-    used: places that earlier steps used
-    """
-    sections = dict.fromkeys(
-        line.section for line in lines if line.section and not SERVING.search(line.section)
-    )
-    if sections:  # the only group that nothing was said about yet
-        groups = [{line.place for line in lines if line.section == section} for section in sections]
-        untouched = [group for group in groups if not group & used]
-        return untouched[0] if len(untouched) == 1 else set()
-    seen, start = {}, None
-    for line in lines:
-        if line.food in seen and line.food not in ("salt", "black pepper", "water"):
-            start = line.place
-            break
-        seen[line.food or line.original] = line.place
-    if start is None:
-        return set()
-    # The mixture may start a little before the first food that comes again; that can't be told, so it isn't tried.
-    part = [line for line in lines[start:] if not SERVING.search(line.original)]
-    again = sum(1 for line in part if line.food in seen)
-    return {line.place for line in part} if len(part) >= 3 and again >= 2 else set()
-
-
 def _notes_for(found, notes):
     """The part of the notes a step points at: the one with that number, or all of them if they are short."""
     number = next((group for group in found.groups() if group), None)
@@ -223,19 +347,26 @@ def explain(steps, ingredients, notes=""):
 
     Returns for each step:
         uses     places in the list of ingredients, in order
-        guess    whether these are only what is probably meant
-        unclear  the name of a mixture of which the ingredients aren't known for certain ("sauce"), or ""
+        unclear  the name of a mixture of which the ingredients aren't known ("sauce"), or ""
         notes    the notes the step points at, "" when it doesn't, None when the recipe doesn't have them
     """
     lines = [_Line(place, item) for place, item in enumerate(ingredients)]
     everything = {line.place for line in lines}
     used: set[int] = set()
-    guessed: dict[str, str] = {}  # the mixture that _guess_group() was used for
+    before: set[int] = set()  # what the last step that names any ingredients uses
+    serving = {line.place for line in lines if SERVING.search(f"{line.original} {line.section}")}
     out = []
     for step in steps:
-        text = step["text"]
+        text = OTHERWISE.sub(" ", step["text"])
         here = _group(step.get("section") or "", lines) if step.get("section") else set()
-        uses, guess, unclear = _by_name(text, lines, here, used), False, ""
+        opening = FOR_THE.match(text)  # "For the frosting, beat the butter": it is about that group
+        if not here and opening:
+            here = _group(opening.group(1), lines)
+        uses, unclear = _by_name(text, lines, here, used), ""
+        if here:
+            uses = _in_group(text, lines, here, uses)
+        family = _by_family(text, lines, uses, here, used)
+        uses |= (family & here) or family
 
         dry_wet = DRY_WET.search(text)
         named = NAMED.search(text)
@@ -248,35 +379,36 @@ def explain(steps, ingredients, notes=""):
         rest = REMAINING.search(text)
 
         if rest and rest.group(1).lower() == "ingredients":
-            uses |= ((here or everything) - used) or (everything - used)
+            # The rest of the meat's marinade, not also the rice that comes later
+            parts = {lines[place].section for place in uses or before}
+            nearby = {line.place for line in lines if line.section in parts}
+            left = ((here or nearby or everything) - used) or (everything - used)
+            uses |= (left - serving) or left
         elif dry_wet:
             for kind in filter(None, dry_wet.groups()):
-                group = _group(kind, lines)
-                aisles, food = (WET_AISLES, WET) if kind.lower() == "wet" else (DRY_AISLES, set())
-                likely = {
-                    line.place
-                    for line in lines
-                    if (not here or line.place in here)
-                    and (line.aisle in aisles or line.food in food)
-                    and not (kind.lower() == "dry" and line.food in WET)
-                }
-                uses |= group or likely
-                guess = guess or not group
+                uses |= _group(kind, lines)
         elif EVERYTHING.search(text) and not name:
-            uses |= here or everything
+            without = EXCEPT.search(text)
+            uses |= ((here or everything) - serving) or here or everything
+            if without:
+                left_out = _by_name(without.group(1), lines, here, set())
+                uses -= left_out | _by_family(without.group(1), lines, left_out, here, set())
         elif name:
             group = _group(name, lines)
             if group:  # and not the cilantro of another group as well, for "the cilantro sauce"
                 names = {tuple(lines[place].name) for place in group}
                 uses = group | {place for place in uses if tuple(lines[place].name) not in names}
             elif named or re.search(rf"\b(?:{MIXTURE})\b", name):
-                likely = here or _guess_group(lines, used)
-                if (
-                    guessed.setdefault("name", name) != name
-                ):  # the same lines can't be the sauce and the salad
-                    likely = set()
-                if named or likely:
-                    uses, guess, unclear = uses | likely, True, name
+                if here:  # "Make the glaze" in the part of the method called "Glaze"
+                    uses |= here
+                elif named:
+                    unclear = name
+        if GREENS.search(text) and not uses & _greens(lines):
+            greens = _greens(lines)
+            uses |= (greens & here) or (greens - used) or greens
+        if OIL.search(text) and not any(lines[place].food.endswith("oil") for place in uses):
+            oils = [line.place for line in lines if line.food.endswith("oil") and line.food != "sesame oil"]
+            uses |= set([place for place in oils if place in here] or oils[:1])
         if SPICES.search(text) or (rest and rest.group(1).lower() in ("spices", "seasonings")):
             spices = {line.place for line in lines if line.aisle == "Spices & seasonings"} - (
                 used if rest else set()
@@ -287,8 +419,21 @@ def explain(steps, ingredients, notes=""):
         if pointer:
             said = _notes_for(pointer, notes) if notes.strip() else None
         used |= uses
-        out.append({"uses": sorted(uses), "guess": guess and bool(uses), "unclear": unclear, "notes": said})
+        before = uses or before
+        out.append({"uses": sorted(uses), "unclear": unclear, "notes": said})
     return out
+
+
+def _greens(lines):
+    """The places of what is meant by "the vegetables"."""
+    return {
+        line.place
+        for line in lines
+        if line.aisle in ("Produce", "Frozen")
+        and line.food not in NOT_GREENS
+        and line.tag not in FRUIT
+        and not SERVING.search(f"{line.original} {line.section}")
+    }
 
 
 def _is_an_ingredient(name, lines):

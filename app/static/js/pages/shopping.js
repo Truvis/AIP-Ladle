@@ -9,6 +9,7 @@ import { api, saved, state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
 import { capital, dayOf, fromDay, plural, showDay, today } from '../format.js'
 import { go } from '../router.js'
+import { emailList } from '../share.js'
 import { showAmount, showAmounts } from '../units.js'
 import {
   checkbox,
@@ -323,6 +324,12 @@ export async function listPage(root, params, id) {
         list.private ? 'people' : 'lock',
         list.private ? 'Share with household' : 'Make private',
         patchList({ private: !list.private }),
+      ),
+    (state.site.mail || state.user.admin) &&
+      menuItem(
+        'mail',
+        'Email',
+        guard(() => emailList(list)),
       ),
     menuItem('print', 'Print', () => setTimeout(print, 50)),
     menuItem('trash', 'Delete list', remove, true),

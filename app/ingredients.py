@@ -41,7 +41,7 @@ WEIGHT = {"g": 1.0, "kg": 1000.0, "oz": 28.3495, "lb": 453.592, "mg": 0.001}
 # Every way of writing a unit, by its standard name.
 UNIT_WORDS = {
     "tsp": "tsp tsps teaspoon teaspoons t. ts",
-    "tbsp": "tbsp tbsps tbs tbl tablespoon tablespoons tblsp",
+    "tbsp": "tbsp tbsps tbs tb tbl tablespoon tablespoons tblsp",
     "cup": "cup cups c. c",
     "fl oz": "fl-oz floz",
     "pint": "pint pints pt pts",
@@ -51,15 +51,15 @@ UNIT_WORDS = {
     "cl": "cl",
     "dl": "dl deciliter deciliters decilitre",
     "l": "l liter liters litre litres",
-    "g": "g gr gram grams gramme grammes gms",
+    "g": "g gr gram grams gramme grammes gm gms",
     "kg": "kg kgs kilo kilos kilogram kilograms",
-    "oz": "oz ounce ounces",
+    "oz": "oz ozs ounce ounces",
     "lb": "lb lbs pound pounds #",
     "mg": "mg",
     "clove": "clove cloves",
     "can": "can cans tin tins",
     "jar": "jar jars",
-    "package": "package packages pkg pkgs packet packets pack packs",
+    "package": "package packages pkg pkgs packet packets pack packs sachet sachets envelope envelopes",
     "bag": "bag bags",
     "box": "box boxes",
     "bottle": "bottle bottles",
@@ -87,9 +87,26 @@ UNIT_WORDS = {
     "inch": "inch inches",
 }
 UNITS = {word: unit for unit, words in UNIT_WORDS.items() for word in words.split()}
+# "tablespoos", "tableaspoons", "teapsoon"
+TYPING_ERRORS = ((re.compile(r"tab\w{0,4}sp\w*$"), "tbsp"), (re.compile(r"tea(?:sp|ps)\w*$"), "tsp"))
 
 # "Pinch of salt" means one pinch, even without a number.
 IMPLIED_ONE = ("pinch", "dash", "handful", "splash", "knob", "bunch", "drop", "spritz")
+# Units of which the size is a remark: "1 (small) bunch cilantro"
+LOOSE = (
+    "pinch",
+    "dash",
+    "handful",
+    "splash",
+    "knob",
+    "bunch",
+    "sprig",
+    "can",
+    "jar",
+    "package",
+    "bag",
+    "piece",
+)
 WORD_NUMBERS = {
     "a": 1,
     "an": 1,
@@ -125,12 +142,34 @@ PARTS = {
 NUMBER = r"(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?|\.\d+)"
 # A number, or a range: "3-4", "1 to 2"
 QTY = re.compile(rf"^\s*({NUMBER})(?:\s*(?:-|–|—|to|or)\s*({NUMBER}))?")
-PACKAGE = r"(cans?|tins?|jars?|packages?|pkgs?|packets?|packs?|bags?|box(?:es)?|bottles?|cartons?|containers?|tubs?)"
+PACKAGE = (
+    r"(cans?|tins?|jars?|packages?|pkgs?|packets?|packs?|sachets?|envelopes?|bags?|box(?:es)?|bottles?|cartons?"
+    r"|containers?|tubs?)"
+)
 # After the count: "x 400g tins tomatoes", "(14.5 oz) can tomatoes", "14-ounce can tomatoes"
 SIZED_PACKAGE = re.compile(
-    rf"\s*(?:x|×)?\s*\(?\s*({NUMBER})\s*-?\s*(g|kg|ml|l|oz|ounces?|lbs?|pounds?|grams?)\.?\s*\)?\s*{PACKAGE}\b\s*(.*)$",
+    rf"\s*(?:x|×)?\s*\(?\s*({NUMBER})\s*-?\s*(g|kg|ml|l|(?:fl\.? ?)?oz|ounces?|lbs?|pounds?|grams?)\.?"
+    rf"(?:\s*/\s*{NUMBER}\s*(?:g|oz|ounces?|lbs?)\.?)?\s*\)?\s*{PACKAGE}\b\s*(.*)$",
     re.I,
 )
+# "1 3 lb pork shoulder", "2 6-ounce salmon fillets": how much one weighs
+SIZE_NEXT = re.compile(
+    r"\s*(\d+(?:\.\d+)?)\s*-?\s*(oz|ounces?|lbs?|pounds?|kg|g)\b\.?\s+(?=[A-Za-z])(.*)$", re.I
+)
+SIZED_UNIT = re.compile(
+    r"\s*(small|medium|large|big|generous|good|heaping|heaped|rounded|level|scant|tiny|healthy)\s+([A-Za-z]+)\.?\s+(?:of\s+)?(.+)$",
+    re.I,
+)
+# The amount at the end: "chicken seasoning, 1 tsp", "Flour - 2 cups (240 g)", "Eggs: 2", "Basmati rice 200 g"
+AT_THE_END = re.compile(
+    rf"([^\d(]{{2,70}}?)\s*(?:[,:]|\s[-–—])\s*({NUMBER}(?:\s*(?:-|–|to)\s*{NUMBER})?)\s*(.*)$"
+)
+MEASURE_PHRASE = re.compile(
+    rf"(?:(?:x|×)\s*{NUMBER}\s*-?\s*(?:g|kg|ml|l|oz|ounces?|lbs?|pounds?)\.?\s*{PACKAGE}\b|(?:small|medium|large)\b"
+    rf"|(?:{'|'.join(re.escape(word) for word in sorted(set(UNITS) - {'inch', 'inches', '#'}, key=len, reverse=True))})(?![A-Za-z]))\.?\s*",
+    re.I,
+)
+AT_THE_END_BARE = re.compile(rf"([^\d(,]{{2,70}}?)\s+({NUMBER})\s*([A-Za-z]+)\.?$")
 # After "10 1/2 oz": "can condensed soup"
 PACKAGE_NEXT = re.compile(rf"\s*{PACKAGE}\b\s*(.*)$", re.I)
 # After "1 cup": "plus 2 tbsp sugar"
@@ -143,8 +182,12 @@ IN_WORDS = re.compile(
     r"(?:\s+(dozen|couple))?(\s+(?:a|an|of))?\s+(.*)$",
     re.I,
 )
+# "Scant 2 cups broth", "about 3 lemons"
+ABOUT = re.compile(r"^(?:scant|heaping|generous|about|approx(?:imately|\.)?|roughly|around|~)\s*(?=\d)", re.I)
+# "One 15-ounce can", "four (8-ounce) packages"
+SIZE_BEHIND_WORD = re.compile(r"^\s*(one|two|three|four|five|six|eight)\s+(?=\(?\s*\d)", re.I)
 FLUID_OUNCE = re.compile(r"\s*(fl\.?\s*oz\.?|fluid\s+ounces?)\b\.?\s*(.*)$", re.I)
-FIRST_WORD = re.compile(r"\s*([A-Za-z#]+\.?)(?=[\s,/)(]|$)\s*(.*)$")
+FIRST_WORD = re.compile(r"\s*([A-Za-z#]+\.?)\*{0,2}(?=[\s,/)(]|$)\s*(.*)$")
 # Where a second amount begins: "+ 1/2 teaspoon salt", "and 2 tbsp butter"
 ANOTHER_AMOUNT = re.compile(rf"\s*(?:\+|&|,|\bplus\b|\band\b)\s*(?=(?:{NUMBER})\s*\w)", re.I)
 # "about 2 cups", "14.5 oz", "2-3 tablespoons each", inside brackets
@@ -163,6 +206,13 @@ JUICE_OF = re.compile(
 # "For serving: lime wedges, cilantro"
 PURPOSE = re.compile(
     r"^\s*(?:optional\s+)?(?:for\s+(?:the\s+)?)?(?:toppings?|garnish(?:es)?|serving|to serve|serve with|optional)\s*:\s*",
+    re.I,
+)
+# A whole line without an amount: "For the filling", "To brush on the dough before baking", "Optional garnish"
+BARE_HEADING = re.compile(
+    r"(?:for|to make) (?:the|your) [^\d,;.(]{3,50}$|to \w+ (?:over|into|on|onto) (?:the|your) [^\d,;.(]{3,50}$"
+    r"|(?:for )?(?:optional |remaining |other |the )?(?:garnish(?:es)?|toppings?|filling|dressing|marinade|glaze|frosting"
+    r"|icing|crust|batter|dough|assembly|serving|to serve|to finish|to garnish|to assemble|ingredients)$",
     re.I,
 )
 EACH = re.compile(r"^\s*each\b(?:\s+(?:of\s+)?)?:?\s*|,?\s+\beach\b\s*$", re.I)
@@ -187,6 +237,7 @@ def normalise_fractions(text):
         out.append(plain)
     text = "".join(out).replace("\u2044", "/")
     text = re.sub(r"(\d)\s+/\s+(\d)", r"\1/\2", text)
+    text = re.sub(r"(?<![\d/.,])([1-9])(1/[2348]|2/3|3/4|[357]/8)(?![\d/])", r"\1 \2", text)  # "21/2 cups"
     # Not after a slash: "1/2-3/4 cup" really is a range.
     text = re.sub(r"(?<![/\d.,])(\d+)(?:\s+and\s+|\s*-\s*)(\d+/\d+)", r"\1 \2", text)
     return re.sub(r"[\s\u00a0\u2009]+", " ", text).strip()
@@ -220,9 +271,18 @@ def _take_unit(text):
     if not m:
         return "", text.strip()
     word, after = m.groups()
+    sized = SIZED_UNIT.match(text)
+    if sized and UNITS.get(sized.group(2).lower()) in (
+        *VOL,
+        *LOOSE,
+    ):  # "small bunch cilantro", "heaping tbsp sugar"
+        return UNITS[sized.group(2).lower()], f"({sized.group(1).lower()}) {sized.group(3).strip()}"
     if word.rstrip(".") == "T":  # a capital T is a tablespoon, a small t a teaspoon
         return "tbsp", after
-    unit = UNITS.get(word.lower()) or UNITS.get(word.lower().rstrip("."))
+    plain = word.lower().rstrip(".")
+    unit = UNITS.get(word.lower()) or UNITS.get(plain)
+    if not unit and after:
+        unit = next((unit for pattern, unit in TYPING_ERRORS if pattern.match(plain)), None)
     if not unit or (unit == "clove" and not after):  # "2 cloves" with nothing after it is the spice
         return "", text.strip()
     return unit, after
@@ -234,6 +294,10 @@ def _after_number(qty, qty_max, text, number_text):
     if m:  # "2 (14.5 oz) cans tomatoes" is two cans. The size stays in the text.
         size, size_unit, package, food = m.groups()
         return qty, qty_max, UNITS[package.lower()], f"({size} {size_unit}) {food}"
+
+    m = SIZE_NEXT.match(text) if number_text.isdigit() else None
+    if m:
+        return qty, qty_max, "", f"({m.group(1)} {m.group(2)}) {m.group(3)}"
 
     unit, rest = _take_unit(re.sub(r"^\s*-\s*(?=[a-z])", "", text))  # "2-inch piece"
     m = PACKAGE_NEXT.match(rest)
@@ -270,10 +334,30 @@ def _amount_in_words(text):
     return None, "", text
 
 
+def _amount_first(text):
+    """Turn "Flour, 2 cups (240 g)" into "2 cups Flour (240 g)". A line that isn't like that comes back unchanged."""
+    m = AT_THE_END.match(text)
+    if m:
+        food, number, after = m.group(1).strip(), m.group(2), m.group(3)
+        measure = MEASURE_PHRASE.match(after)
+        if not after or (measure and measure.group().strip()):
+            said = measure.group().strip() if measure else ""
+            return re.sub(
+                r"\s+", " ", f"{number} {said} {food} {after[len(measure.group()) :] if measure else ''}"
+            ).strip()
+    m = AT_THE_END_BARE.match(text)
+    if m and UNITS.get(m.group(3).lower()) in (*VOL, *WEIGHT):
+        return f"{m.group(2)} {m.group(3)} {m.group(1).strip()}"
+    return text
+
+
 def parse(line):
     """Split one ingredient line. See the top of this file for what comes back."""
     original = re.sub(r"\s+", " ", str(line)).strip(" \t-•*▢☐□·")
     text = normalise_fractions(original)
+    text = ABOUT.sub("", text)
+    text = SIZE_BEHIND_WORD.sub(lambda m: str(WORD_NUMBERS[m.group(1).lower()]) + " ", text)
+    text = _amount_first(re.sub(r"^(\d+),\s+(?=\d+(?:\.\d+)?\s*-?\s*(?:oz|ounce|g|ml|lb)\b)", r"\1 ", text))
     qty, qty_max, unit, rest = None, None, "", text
     m = QTY.match(text)
     first = to_number(m.group(1)) if m else None
@@ -284,6 +368,8 @@ def parse(line):
         qty, unit, rest = _amount_in_words(text)
     rest = re.sub(rf"^\s*/\s*({NUMBER}\s*[A-Za-z]+)\b", r"(\1)", rest)  # "2 cups/250 g flour"
     rest = re.sub(r"^\s*of\s+", "", rest).strip()
+    if qty is not None:  # "half of a jalapeño" is ½ jalapeño
+        rest = re.sub(r"^(?:an?|the)\s+(?=[A-Za-z])", "", rest)
     if qty_max is not None and qty_max <= qty:  # "4-3 eggs" isn't a range
         qty_max = None
     alt_qty, alt_unit = _other_measure(rest, qty, unit)
@@ -336,13 +422,19 @@ def _outside_brackets(text, pattern):
     return [*pieces, text[start:]]
 
 
-def is_heading(line):
-    """The heading in "For the sauce:" or "# Sauce", which starts a group. None for an ordinary line."""
+def is_heading(line, following=""):
+    """The heading in "For the sauce:" or "# Sauce", which starts a group. None for an ordinary line.
+
+    following: the next line. Some sites write their headings without a colon, "For the sauce" or "Topping", and then
+               it takes an ingredient behind it to be sure.
+    """
     text = line.strip()
     if text.startswith("#") and not re.match(r"#\s*\d", text):  # "# 2 can" is a size
         return text.lstrip("# ").rstrip(": ")
     if text.endswith(":") and len(text) < 70 and not re.match(r"[\d½¼¾⅓⅔]", text):
         return text.rstrip(": ")
+    if following.strip() and BARE_HEADING.match(text):
+        return text
     return None
 
 
@@ -356,15 +448,18 @@ def parse_block(lines, vocab):
     "more" with a dict of the same kind for each further food in the line. food_id and food are None when the food
     isn't in the dictionary; tag is then the name it will get there, or None if it doesn't look like a food.
     """
-    out, section = [], ""
+    rows, given = [], ""
     for line in lines:
         if isinstance(line, dict):
-            section = str(line.get("section", section) or "")
+            given = str(line.get("section", given) or "")
             line = line.get("text") or line.get("original") or ""
-        line = str(line or "")
-        if not line.strip():
-            continue
-        heading = is_heading(line)
+        if str(line or "").strip():
+            rows.append((given, str(line)))
+    out, section, before = [], "", None
+    for place, (given, line) in enumerate(rows):
+        if given != before:  # otherwise a heading among the lines still holds
+            section = before = given
+        heading = is_heading(line, rows[place + 1][1] if place + 1 < len(rows) else "")
         if heading is not None:
             section = heading
             continue
@@ -432,7 +527,12 @@ def _several(item, vocab):
     if for_each:
         text = EACH.sub("", text, count=1)
     text = re.sub(r"\([^)]*\)", " ", text)
-    text = re.sub(r"[,\s]+(?:to taste|as needed|for \w+(?: \w+)?|optional)\s*$", "", text, flags=re.I)
+    text = re.sub(
+        r"[,\s]+(?:to taste|as needed|for \w+(?: \w+)?|optional|an? (?:sprinkle|sprinkling|pinch|dash|drizzle|splash|little|bit))\s*$",
+        "",
+        text,
+        flags=re.I,
+    )
     joined = r"\s*,\s*(?:and\s+|&\s*)?|\s+(?:and|&|\+)\s+"
     foods = vocab.exactly(text)
     if foods is None:
