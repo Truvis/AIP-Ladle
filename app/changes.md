@@ -1,5 +1,16 @@
 # What changed in each version, newest first. The interface shows this under Settings, About.
 
+## 1.8.1, 2026-12-29
+- The ingredients under a step were worked out anew. Each stands there once, in the step where it goes in, and not again when a later step only mentions it. "1 tablespoon of the oil", "half of the cheese" and "the remaining butter" show that much. When a recipe doesn't say how much goes where, no amount is claimed.
+- Headings without a colon, such as "Beef" above "2 lb beef", are no longer taken for an ingredient.
+- Everything that Ladle exports can be added again without loss, one recipe or a whole book: PDF, Word, web page and JSON with photos, text and Markdown without. A .json of one recipe can be checked before it is saved.
+- Picking eggs, clams, fish, sour cream and eleven other names as a filter found only part of the recipes, because there were two tags for the same thing. There is one now.
+- Putting a bag of flour in the pantry no longer replaces the five pounds that are there. What can't be added up stays on the shopping list.
+- The names of foods that only a private recipe has are no longer offered to other people.
+- Search finds recipes by their author and site.
+- Oil in a large batch of muffins counts in the nutrition as eaten, and no longer as oil for frying.
+- Asking for more than fits in one go says so, where it used to leave out the rest without a word.
+
 ## 1.8.0, 2026-12-29
 - Settings, Databases has a choice of nutrition tables, with a note on each: widest coverage, United States, its newest tests, United Kingdom, Australia, Canada or France.
 - 235 more foods, most of them herbs, spices, Asian vegetables, seaweed, cheeses and fish. 181 foods that borrowed the values of something similar, or had a doubtful entry, got a better one.

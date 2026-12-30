@@ -38,7 +38,8 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
              ├─ app/ingredients.py   "1 1/2 lb chicken thighs" to amount, unit and food; adding up
              ├─ app/vocab.py         the dictionary of standard names
              ├─ app/upkeep.py        everything worked out from a recipe: tags, search, nutrition, hints, versions
-             ├─ app/steps.py         which ingredients a step means
+             ├─ app/steps.py         which ingredients a step means, and how much of them
+             ├─ app/carried.py       recipes as data inside the documents Ladle makes, to read them back
              ├─ app/nutrition.py     nutrition of a site, or estimated
              ├─ app/reference.py     the official food tables, and working our own table out from them
              ├─ app/tables.py        choosing which official table comes first
@@ -60,6 +61,17 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
 **Privacy.** Every query that returns recipes includes `visible(ctx)` from `app/recipes.py`. If you write a new query, include it too. Private recipes are hidden from admins as well. `get_visible()`, `get_editable()` and `get_own()` give one recipe to somebody who may read it, change it, or decide about it.
 
 **Households.** The table `members` says who is in which. `users.household_id` is the one somebody is in now, and always one of those; `ctx.hid` is that number, and everything about the calendar, lists and pantry uses it. A recipe for a household is stored as a private one with `household_only=1` and the number of the household. So code that forgets about households shows too little, never too much. The API calls this visibility "household". `tests/test_households.py` tries every address that has a recipe's number in it, as somebody from outside.
+
+## The ingredients under a step
+
+`explain()` in `app/steps.py` works them out each time a recipe is opened, so nothing about it is stored. It goes through the steps in order and keeps track of what has gone in:
+
+1. `_find()` finds the names of ingredients in the words of a step, and leaves out words that stand for something else ("rice cooker", "butter the pan", "until the onions are soft"). `_how_much()` reads the words in front: an amount, a share, "the remaining", or nothing.
+2. `_Reader` decides which line of the list is meant when several fit, and whether it still has to go in. It runs twice: only after the last step is it known what is used in more than one.
+3. "The sauce ingredients", "all the ingredients", "the spices" add lines that the step doesn't name.
+4. `_once()` leaves one row for each food.
+
+When in doubt it shows nothing. If you change it, compare the steps of many real recipes before and after, not only the tests.
 
 ## An import
 
@@ -185,6 +197,7 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_remote_ui.py` | Opening a page of a difficult site inside Ladle, and answering it there |
 | `tests/test_households.py` | Who sees what, switching, managing, searching by household |
 | `tests/test_steps.py` | The ingredients below each step |
+| `tests/test_combinations.py` | Features together: out in every format and back in, tags and foods with one name, filters combined |
 | `tests/test_offline.py` | That nothing is contacted unless somebody asks for it |
 | `tests/test_tools.py` | Jobs over all recipes, AI suggestions, earlier versions |
 | `tests/test_regressions.py` | Bugs that were found, so they can't come back. Random input. Many people at once |

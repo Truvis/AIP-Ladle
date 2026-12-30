@@ -1,12 +1,13 @@
 """Taking recipes out of the site: as a document to download, or by mail."""
 
+import base64
 import json
 from html import escape
 from urllib.parse import quote
 
 from starlette.responses import Response
 
-from . import documents, mail
+from . import carried, documents, mail
 from .kitchen import _get_list
 from .recipes import as_schema, full, get_visible, visible
 from .web import Fail, as_id, as_number, route
@@ -17,18 +18,40 @@ MAILS_A_DAY = 200  # from one person, so that a stolen password can't be used to
 MOST_ATTACHED = 15_000_000  # bytes. Many mail servers refuse more
 
 
+def _as_data(recipe, content, pictures):
+    """A recipe as as_schema() has it, for as many servings as the document is for.
+
+    Who can see it is left out: that is up to whoever adds the file. "ladlePictures" says how many of the photos in the document
+    are of this recipe.
+    """
+    schema = as_schema(recipe)
+    schema.pop("ladleVisibility", None)
+    if content["scaled"]:
+        lines = [f"{amount} {text}".strip() for _, rows in content["ingredients"] for amount, text in rows]
+        schema |= {"recipeIngredient": lines, "ladleServings": content["servings"]}
+        schema |= {"recipeYield": f"{content['servings']:g} servings"}
+    schema["ladlePictures"] = int(bool(pictures and content["image"]))
+    return schema
+
+
 def _document(kind, recipes, title, servings=None, pictures=True):
     """Recipes from full() as (bytes, name of the file, type)."""
     if kind not in documents.FORMATS:
         raise Fail("Choose a format from the list.")
     name = documents.file_name(title or recipes[0]["title"], kind)
+    contents = [
+        documents.recipe_content(recipe, servings if len(recipes) == 1 else None) for recipe in recipes
+    ]
+    # The same recipes as data, for a program that reads the file
+    schemas = [_as_data(recipe, one, pictures) for recipe, one in zip(recipes, contents, strict=True)]
     if kind == "json":
-        data = json.dumps([as_schema(recipe) for recipe in recipes], ensure_ascii=False, indent=2).encode()
+        for schema, one in zip(schemas, contents, strict=True):
+            photo = documents.picture(one["image"], 1600)[0] if pictures and one["image"] else None
+            if photo:
+                schema["ladlePhotos"] = [base64.b64encode(photo).decode()]
+        data = json.dumps(schemas, ensure_ascii=False, indent=2).encode("utf-8", "replace")
     else:
-        contents = [
-            documents.recipe_content(recipe, servings if len(recipes) == 1 else None) for recipe in recipes
-        ]
-        data = documents.make(kind, contents, title, pictures)
+        data = carried.put_in(kind, documents.make(kind, contents, title, pictures), schemas)
     return data, name, documents.FORMATS[kind][1]
 
 

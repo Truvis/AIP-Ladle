@@ -287,7 +287,11 @@ def _read(item):
             opened = None
             if item["kind"] in ("document", "page"):
                 opened = files.open_file(_bytes_of(item), item["url"])
-                if not opened.html and len(cookbook.recipes_of(opened)) > 1:
+                if (
+                    len(opened.carried) > 1
+                    or not (opened.html or opened.carried)
+                    and len(cookbook.recipes_of(opened)) > 1
+                ):
                     return _open_document(item, opened)
             return save(ctx, _recipe_of(ctx, item, opened), item)
     except Fail as e:
@@ -333,6 +337,8 @@ def _recipe_of(ctx, item, opened=None):
             return import_recipe(ctx)
         recipe = store_pictures(ctx, preview(ctx, Vocab(ctx.con), read[0][0]), read[0][1])
         return {**recipe, "more_images": []}
+    if item["kind"] == "archive":  # the file of another app: what was in it has lines of its own
+        raise Fail("That file was opened. Its recipes are on the list.")
     found = json.loads(data)
     recipe = {**found["recipe"], "images": []}
     missing = found["recipe"]["images"]

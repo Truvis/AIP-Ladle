@@ -371,6 +371,35 @@ def ai_test(ctx):
 # --- looking up standard names -------------------------------------------------------------------
 
 
+def _others_words(ctx):
+    """Tags and foods that only exist because of recipes this visitor can't see: (tag ids, food ids).
+
+    A new word in a recipe becomes a name for the whole site. If that recipe is private, the word is too, so it isn't
+    suggested to others. Admins look after the names, and see all of them.
+    """
+    if ctx.admin:
+        return set(), set()
+    seen = f"SELECT r.id FROM recipes r WHERE {visible(ctx)}"
+    foods = ctx.all(
+        f"SELECT id FROM foods WHERE needs_review=1 AND id NOT IN (SELECT food_id FROM ingredients WHERE food_id "
+        f"IS NOT NULL AND recipe_id IN ({seen})) AND id NOT IN (SELECT food_id FROM pantry WHERE household_id=?)",
+        ctx.hid if ctx.user else 0,
+    )
+    hidden = {row["id"] for row in foods}
+    names = ctx.all(
+        "SELECT t.id, t.needs_review, EXISTS(SELECT 1 FROM recipe_tags x WHERE x.tag_id=t.id) AS used, "
+        "(SELECT GROUP_CONCAT(f.id) FROM foods f WHERE f.tag_id=t.id) AS foods FROM tags t "
+        "WHERE (t.kind IN ('other','ingredient','staple') OR t.needs_review=1) "
+        f"AND t.id NOT IN (SELECT tag_id FROM recipe_tags WHERE recipe_id IN ({seen}))"
+    )
+    return {
+        row["id"]
+        for row in names
+        if (row["needs_review"] or row["used"] or row["foods"])
+        and {int(food) for food in (row["foods"] or "").split(",") if food} <= hidden
+    }, hidden
+
+
 @route("/api/tags")
 def tags(ctx):
     """The tags in use, with the number of recipes this visitor can see for each. ?all=1 includes unused ones."""
@@ -379,7 +408,10 @@ def tags(ctx):
         "LEFT JOIN recipe_tags rt ON rt.tag_id=t.id AND rt.source<>'hidden' "
         f"LEFT JOIN recipes r ON r.id=rt.recipe_id AND {visible(ctx)} GROUP BY t.id ORDER BY t.name"
     )
-    return {"tags": [tag for tag in found if tag["count"] or ctx.query.get("all")]}
+    if not ctx.query.get("all"):
+        return {"tags": [tag for tag in found if tag["count"]]}
+    hidden, _ = _others_words(ctx)
+    return {"tags": [tag for tag in found if tag["id"] not in hidden]}
 
 
 @route("/api/suggest")
@@ -403,7 +435,7 @@ def suggest(ctx):
         return {"names": []}
     if wanted in SUGGEST_COLUMNS:
         return {"names": _suggest_from_recipes(ctx, SUGGEST_COLUMNS[wanted], text.strip())}
-    vocab = Vocab(ctx.con)
+    vocab = Vocab(ctx.con).without(*_others_words(ctx))
     if wanted == "line":
         return _suggest_in_line(vocab, text)
     if wanted == "search":
@@ -531,7 +563,7 @@ def tag_check(ctx):
     return {
         "tag": tag["name"] if tag else None,
         "why": reason,
-        "suggestions": [] if tag else vocab.suggest(text),
+        "suggestions": [] if tag else vocab.without(*_others_words(ctx)).suggest(text),
         "can_create": ctx.admin or ctx.settings["members_create_tags"],
     }
 

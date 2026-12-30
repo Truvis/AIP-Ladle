@@ -86,30 +86,60 @@ def _ingredient(item, factor):
     return show_amount(item["qty"] * factor, item["unit"], up_to), text
 
 
-def _plural(name, qty):
-    """A food after a number: "3 oranges", "2 limes". Names that are plural already stay as they are."""
-    if not qty or qty <= 1 or re.search(r"(?:s|sh|ch|corn|fish|garlic|rice)$", name):
+# These stay as they are after any number: "2 corn", "10 garlic"
+UNCOUNTED = (
+    r"(?:s|sh|ch|corn|fish|garlic|rice|ginger|butter|broth|flour|milk|oil|salt|water|cheese|cream|beef|pork|lamb|salmon|shrimp|"
+    r"sauce|vinegar|honey|wine|bacon|spinach|cilantro|parsley|thyme|sage|dill|mint|basil|oregano|lettuce|celery|okra|puree|paste)$"
+)
+# Names that end in "s" and are no plurals
+SINGULAR = r"(?:ss|us|chives|oats|grits|molasses|noodles|brussels|swiss|flakes|greens|sprouts|seeds|nuts|leaves|capers|peas)$"
+
+
+def _counted(name, qty):
+    """A food after a number: "3 oranges", "2 limes", but "1 egg" and "½ carrot". The same as shortName() in units.js."""
+    if qty <= 1:
+        if not name.endswith("s") or re.search(SINGULAR, name):
+            return name
+        if re.search(r"(?:potato|tomato|mango|chili)es$", name):
+            return name[:-2]
+        is_y = re.search(r"[^aeiou]ies$", name) and not re.search(
+            r"(?:cook|brown|smooth|chil|vegg)ies$", name
+        )
+        return f"{name[:-3]}y" if is_y else name[:-1]
+    if re.search(UNCOUNTED, name):
         return name
     if re.search(r"(?:potato|tomato|mango)$", name):
         return f"{name}es"
+    if re.search(r"(?:leaf|loaf)$", name):
+        return f"{name[:-1]}ves"
     return f"{name[:-1]}ies" if re.search(r"[^aeiou]y$", name) else f"{name}s"
 
 
 def _step_amounts(step, items, factor):
-    """What goes into a step, with amounts: "2 tbsp olive oil, 1 lime"."""
-    said, out = step["text"].lower(), []
+    """What goes into a step, with amounts: "2 tbsp olive oil, 1 lime". See steps.explain() for "uses" and "own"."""
+    out = []
     for place in step["about"]["uses"]:
-        item = items[place]
+        item, own = items[place], step["about"]["own"].get(place)
         name = (item["food"] or item["name"] or "").strip()
-        name = name.removeprefix("canned ") if item["unit"] == "can" else name  # not "1 can canned tomatoes"
-        qty, unit = (
-            (item["qty"], item["unit"]) if item["qty"] is not None else (item["alt_qty"], item["alt_unit"])
-        )
-        up_to = item["qty_max"] * factor if item["qty"] is not None and item["qty_max"] else None
-        amount = show_amount(qty * factor, unit, up_to) if qty else ""
-        if amount or name.lower() not in said:
-            out.append(f"{amount} {name if unit else _plural(name, (qty or 0) * factor)}".strip())
-        for other in item["more"]:  # "1 tbsp sugar + ½ tsp salt"
+        if own and "said" in own:  # it isn't known how much, or the list doesn't say
+            out += [] if own["said"] else [name]
+            continue
+        if own:
+            qty, unit, up_to = own["qty"], own["unit"], own["qty_max"]
+        elif item["qty"] is not None:
+            qty, unit, up_to = item["qty"], item["unit"], item["qty_max"]
+        else:
+            qty, unit, up_to = item["alt_qty"], item["alt_unit"], None
+        name = name.removeprefix("canned ") if unit == "can" else name  # not "1 can canned tomatoes"
+        amount = show_amount(qty * factor, unit, up_to and up_to * factor)
+        name = name if unit else _counted(name, qty * factor)
+        for other in item["more"] if not own else ():
+            name += (
+                f" and {other['food'] or other['name']}" if other["part"] == "&" else ""
+            )  # "salt and pepper"
+        take = item.get("take")  # "1 tsp lemon zest", and "2 lemons (zest)"
+        out.append(f"{amount} {name}{f' {take}' if unit else f' ({take})'}" if take else f"{amount} {name}")
+        for other in item["more"] if not own else ():  # "1 tbsp sugar + ½ tsp salt"
             if other["part"] == "+":
                 more, rest = _ingredient({**other, "more": []}, factor)
                 out.append(f"{more} {other['food'] or rest}".strip())
@@ -183,6 +213,8 @@ def recipe_content(recipe, servings=None):
         "source_url": recipe["source_url"],
         "tags": [tag["name"] for tag in recipe["tags"] if tag["kind"] not in ("ingredient", "staple")],
         "image": recipe["images"][0] if recipe["images"] else None,
+        "scaled": factor != 1,
+        "servings": servings if factor != 1 else recipe["servings"],
     }
 
 

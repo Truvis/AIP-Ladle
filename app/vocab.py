@@ -254,9 +254,34 @@ def seed(con):
     con.execute("INSERT INTO settings(key, value) VALUES('vocab_version', ?)", (str(newest()),))
 
 
-VERSION = 6  # of the dictionary. Goes up when foods marked with a newer version are added to vocab_seed.txt.
+VERSION = 7  # of the dictionary. Goes up when foods marked with a newer version are added to vocab_seed.txt.
 FOOD_KINDS = ("ingredient", "staple")  # the kinds of tags that come from the ingredients
 STAPLE, UNTAGGED = "-", "none"  # what a line in vocab_seed.txt can have in place of a tag
+
+
+# Tags of older versions that stood in the way of a food by the same name: "egg" had only goose eggs in it, and "fish" only
+# bonito powder. {version until which they were there: {the tag: the one its foods have now}}
+RETAGGED = {
+    6: {
+        "egg": "eggs",
+        "clam": "clams",
+        "fish": "white fish",
+        "haddock": "white fish",
+        "sour cream": "cream",
+        "chayote": "squash",
+        "garlic chives": "chives",
+        "mulberries": "berries",
+    },
+    5: {
+        "orange peel": "orange",
+        "date": "dates",
+        "ground meat": "meat substitute",
+        "whipped cream": "cream",
+        "rye": "rye berries",
+        "tomato sauce": "tomato",
+        "nori": "seaweed",
+    },
+}
 
 
 def newest():
@@ -299,6 +324,8 @@ def upgrade(con):
             ).fetchone()
             theirs = owner and owner["name"] not in built_in and not owner["needs_review"]
             add_alias(con, label, food_id=food_id, replace=not theirs)
+    if had < 7:
+        _retag(con, had)
     if had < 3:  # until then, staples had no tag
         for food in con.execute("SELECT id, name FROM foods WHERE tag_id IS NULL").fetchall():
             its_tag = built_in.get(food["name"], STAPLE)
@@ -329,6 +356,27 @@ def upgrade(con):
     con.execute(
         "DELETE FROM settings WHERE key='data_version'"
     )  # so every recipe is read again (see db.init)
+
+
+def _retag(con, had):
+    """Take the tags in RETAGGED out of a site that got them, with everything on them moved to the right one."""
+    for until, tags in RETAGGED.items():
+        for old, new in tags.items() if had >= until or until < 6 else ():
+            row = con.execute("SELECT id FROM tags WHERE name=? AND kind='ingredient'", (old,)).fetchone()
+            if not row:
+                continue
+            tag_id = _tag_id(con, new)
+            if tag_id == row["id"]:
+                continue
+            con.execute("UPDATE foods SET tag_id=? WHERE tag_id=?", (tag_id, row["id"]))
+            con.execute("UPDATE OR IGNORE recipe_tags SET tag_id=? WHERE tag_id=?", (tag_id, row["id"]))
+            con.execute("UPDATE aliases SET tag_id=? WHERE scope='tag' AND tag_id=?", (tag_id, row["id"]))
+            con.execute("DELETE FROM tags WHERE id=?", (row["id"],))
+    plantain = con.execute(  # it counted as a banana, although there was a tag for the green and ripe ones
+        "SELECT f.id FROM foods f JOIN tags t ON t.id=f.tag_id WHERE f.name='plantain' AND t.name='banana'"
+    ).fetchone()
+    if plantain:
+        con.execute("UPDATE foods SET tag_id=? WHERE id=?", (_tag_id(con, "plantain"), plantain["id"]))
 
 
 def _tag_of(con, tag, name):
@@ -388,7 +436,7 @@ TOOLS = re.compile(
     r"|(?:pizza|baking) stones?|(?:cedar|grilling) planks?|(?:pancake|egg|pastry|ring) rings?|(?:taco|cone) holders?"
     r"|(?:baking|sheet|loaf|cake|muffin|pie|tart|bundt|springform|roasting|frying|jelly[ -]roll|tube) (?:pans?|tins?|dish(?:es)?)"
     r"|baking sheets?|cookie sheets?|skillets?|saucepans?|ramekins?|bread machines?|food processors?|blenders?|stand mixers?"
-    r"|slow cookers?|pressure cookers?|waffle irons?|ice cream (?:makers?|machines?|scoops?)|wood chips?|charcoal)\W*$"
+    r"|slow cookers?|pressure cookers?|waffle irons?|ice cream (?:makers?|machines?|scoops?)|wood chips?|(?<!activated )charcoal)\W*$"
 )
 # "butter to grease the baking dish" and "twists of the pepper mill" aren't about the tool, so only what is before these
 TOOL_ENDS = re.compile(r",|\(|;|\b(?:for|to|in|into|from|with|or|on|of|by|as|and|tied)\b")
@@ -448,6 +496,13 @@ class Vocab:
             (spelling.count(" ") + 1 for spelling in self.food_keys), default=1
         )  # in words
 
+    def without(self, tag_ids, food_ids):
+        """Forget some tags and foods, for suggesting names to somebody who isn't to see them. Returns itself."""
+        for keys, ids in ((self.tag_keys, tag_ids), (self.tag_names, tag_ids), (self.food_keys, food_ids)):
+            for spelling in [spelling for spelling, one in keys.items() if one in ids]:
+                del keys[spelling]
+        return self
+
     def _best_match(self, words):
         """The food that some words are about, as (whether it is at the end, number of words, food id), or None.
 
@@ -502,6 +557,12 @@ class Vocab:
         text: what comes after the amount, "organic cilantro, chopped"
         unit: the unit in front of it, which helps with "coriander" (see below)
         """
+        text = re.sub(
+            r"^\s*(?:(?:crisp|tart|crisp-tart),\s+)+(?=\w)", "", str(text), flags=re.I
+        )  # "crisp, sweet apples"
+        exact = self.foods.get(self.food_keys.get(key(text)))
+        if exact and exact["name"] != "ground coriander" and " " in key(text):
+            return exact  # "diced tomatoes with green chiles" is a food of its own
         text = NO_SALT.sub(" ", TEMPERATURE.sub(" ", COLORS.sub(" ", str(text).lower())))
         first_part = HEAD_ENDS.split(text, maxsplit=1)[0]
         without_brackets = re.sub(r"\([^)]*\)", " ", text)

@@ -325,16 +325,23 @@ def test_the_question_has_everything_and_nothing_more(boss, model):
 # --- stopping and going on -----------------------------------------------------------------------
 
 
+def wait_for(boss, job, ready):
+    """A job as soon as something is so, or as it is after half a minute."""
+    end = time.time() + 30
+    while not ready(row := boss.get(f"/api/tools/jobs/{job}")) and time.time() < end:
+        time.sleep(0.05)
+    return row
+
+
 def test_stopping_a_job(boss, model):
     model.reply = staticmethod(lambda recipe: time.sleep(0.3) or GOOD)
     for number in range(6):
         add(boss, f"Salmon {number}")
     job = boss("POST", "/api/tools/jobs", {"kind": "ai"})["id"]
     assert "running already" in boss("POST", "/api/tools/jobs", {"kind": "check"}, status=400)["error"]
-    time.sleep(0.8)
+    row = wait_for(boss, job, lambda row: row["done"])  # it is under way
     boss("DELETE", f"/api/tools/jobs/{job}")
-    time.sleep(0.8)
-    row = boss.get(f"/api/tools/jobs/{job}")
+    row = wait_for(boss, job, lambda row: row["state"] != "running")
     assert row["state"] == "stopped" and 0 < row["done"] < 6
     assert run(boss, "check")["state"] == "done"
 

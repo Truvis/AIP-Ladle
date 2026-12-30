@@ -665,6 +665,9 @@ def test_what_is_open_stays_open(visit, add):  # noqa: F811
     expect(page.locator(".fold[open]")).to_have_count(0)
     page.reload()
     expect(page.locator(".fold[open]")).to_have_count(0)
+    page.wait_for_load_state(
+        "networkidle"
+    )  # the ingredients are drawn once more when the substitutes are there
     below = lambda part: page.locator(part).first.bounding_box()["y"]
     assert below(".recipe-more") > below(".steps") and below(".recipe-more") > below(".ingredient")
 
@@ -985,3 +988,34 @@ def test_choosing_a_household_for_many(visit, add, people, cabin):  # noqa: F811
     toast(page, "Saved")
     for rid in (one, two):
         assert people["ana"].get(f"/api/recipes/{rid}")["household"]["name"] == "The cabin"
+
+
+def test_a_part_of_an_ingredient_in_each_step(visit, add):  # noqa: F811
+    """Half the butter now and the rest later: also for more people, in metric, and with something else in its place."""
+    rid = add(
+        "Two Butters",
+        ["1/2 cup butter", "1 egg", "2 tsp salt", "salt", "zest of 1 lemon"],
+        [
+            "Melt half of the butter with the salt.",
+            "Add the remaining butter, egg and lemon zest.",
+            "Season with salt.",
+        ],
+        servings=4,
+    )
+    page = visit("ana")
+    page.goto(f"/recipe/{rid}")
+    step = lambda number: page.locator(".steps > li").nth(number).locator(".uses li")
+    expect(step(0)).to_have_text(["¼ cup butter", "2 tsp salt"])
+    expect(step(1)).to_have_text(["¼ cup butter", "1 egg", "1 lemon (zest)"])
+    expect(step(2)).to_have_count(0)
+    for _ in range(4):
+        press(page, "More servings")
+    expect(step(0)).to_have_text(["½ cup butter", "4 tsp salt"])
+    expect(step(1)).to_have_text(["½ cup butter", "2 eggs", "2 lemons (zest)"])
+    press(page, "Metric")
+    expect(step(1).first).to_contain_text("ml butter")
+    press(page, "As written")
+    press(page, "Substitutes for butter")
+    page.locator(".subs tbody tr").filter(has_text="applesauce").get_by_role("radio").check()
+    expect(step(0).first).to_have_text("¼ cup applesauce + ¼ cup butter instead of butter")
+    expect(step(1).first).to_have_text("¼ cup applesauce + ¼ cup butter instead of butter")

@@ -603,6 +603,11 @@ For: signed in
 
 Put everything that is checked off on a list into the pantry, and take it off the list.
 
+```text
+"kept" stays on the list: no food could be made out in it, or its amount can't be added to what is there, such as "1 bag"
+to "5 lb".
+```
+
 ### GET /api/collections
 
 For: anyone

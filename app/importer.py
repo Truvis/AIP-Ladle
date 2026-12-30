@@ -38,7 +38,7 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlparse
 from bs4 import BeautifulSoup
 
 from .download import ImportProblem
-from .ingredients import QTY, is_heading, normalise_fractions
+from .ingredients import QTY, find_headings, is_heading, normalise_fractions
 from .nutrition import numbers
 from .layout import UNITS
 from .page import (
@@ -1160,6 +1160,8 @@ def finish(recipe, methods, warnings=()):
         warnings.append("No method was found. Add the steps before saving.")
     recipe["title"] = _tidy_title(recipe.get("title") or "", recipe.get("source_name") or "")
     out = {name: recipe.get(name) or copy.copy(value) for name, value in EMPTY.items()}  # never share a list
+    if "app" not in methods:
+        out["ingredients"] = find_headings(out["ingredients"], out["steps"])
     out["description"] = out["description"][:600]
     out["total_min"] = out["total_min"] or (out["prep_min"] or 0) + (out["cook_min"] or 0) or None
     out["methods"] = methods

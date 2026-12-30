@@ -78,7 +78,8 @@ orange: orange (orange zest, orange peel, navel orange), orange juice, +clementi
 grapefruit: grapefruit
 apple: apples (apple, gala apple, honeycrisp apple)
 pear: pears (pear)
-banana: bananas (banana), plantain
+banana: bananas (banana)
+plantain: plantain
 berries: strawberries (strawberry), blueberries (blueberry), raspberries (raspberry), blackberries (blackberry), mixed berries (mixed berry, berry)
 cranberry: cranberries (cranberry), dried cranberries (dried cranberry, craisin), cranberry sauce
 cherry: cherries (cherry)
@@ -212,7 +213,7 @@ water chestnuts: +water chestnuts (water chestnut)
 bamboo shoots: +bamboo shoots (bamboo shoot)
 hearts of palm: +hearts of palm (heart of palm, palm heart)
 chestnuts: +chestnuts (chestnut, roasted chestnut)
-nori: +nori (nori sheet, seaweed, seaweed sheet, sushi nori)
+seaweed: +nori (nori sheet, seaweed, seaweed sheet, sushi nori)
 grape leaves: +grape leaves (grape leaf, vine leaf)
 
 ## Oils, sauces & condiments
@@ -416,7 +417,7 @@ passion fruit: passion fruit juice (passion fruit pulp, passion fruit puree, pas
 guava: guava paste (goiabada), guava juice (guava nectar)
 papaya: green papaya (unripe papaya)
 mixed fruit: mixed fruit (fruit cocktail, can fruit cocktail, tropical fruit, frozen fruit, frozen mixed fruit, fruit salad, assorted fruit, stone fruit, fresh fruit), dried mixed fruit (dried fruit, mixed dried fruit, tropical dried fruit), candied fruit (mixed candied fruit, candied mixed fruit, candied fruit peel, mixed peel, candied peel, candied mixed fruit peel, glace fruit, candied citron, candied citrus peel, chopped mixed peel)
-orange peel: candied orange peel (candied orange zest, candied lemon peel, candied orange, crystallized orange peel)
+orange: candied orange peel (candied orange zest, candied lemon peel, candied orange, crystallized orange peel)
 ginger: candied ginger (crystallized ginger, crystallised ginger, stem ginger, preserved ginger, ginger in syrup), ginger juice, ginger syrup
 sprouts: mung sprouts (soybean sprout, soy bean sprout, kongnamul), radish sprouts (daikon sprout, kaiware)
 seaweed: wakame (dried wakame, wakame seaweed), kombu (dried kombu, kelp, dried kelp), dulse (dulse flake), hijiki (arame), irish moss (carrageen moss, sea moss)
@@ -425,7 +426,7 @@ mirepoix: mirepoix (soffritto mix, frozen seasoning blend, frozen onion and pepp
 plantain: green plantain (green banana, unripe plantain), ripe plantain (sweet plantain, maduro, frozen plantain)
 banana: banana chips (dried banana chip, dried banana), banana leaves
 corn husks: corn husks (dried corn husk)
-date: date paste
+dates: date paste
 
 ## Meat & poultry @5
 chicken: chicken legs (chicken leg quarter, leg quarter, bone in chicken leg, whole chicken leg), chicken gizzards (chicken heart, giblet, chicken giblet, turkey giblet), chicken bones (chicken carcass, chicken back, chicken neck, chicken wing tip, chicken foot, chicken feet), canned chicken (can chicken, chunk chicken breast, can chunk chicken), breaded chicken (chicken nugget, frozen breaded chicken, chicken patty, frozen chicken strip, popcorn chicken, breaded chicken breast), poussin (young chicken, spatchcock chicken), chicken skin
@@ -440,7 +441,7 @@ ostrich: ostrich (ostrich steak)
 beef: round steak (top round steak, bottom round steak, london broil, beef round steak, top round, eye round, eye of round steak, beef round, minute steak, swiss steak), tri-tip (tri tip roast, tri tip steak), hanger steak (onglet, bavette, bavette steak, flap steak, flap meat), t-bone steak (t bone, porterhouse, porterhouse steak, bone in steak), flat iron steak (flat iron, top blade steak, blade steak, feather blade), cube steak (cubed steak, tenderized steak, minute cube steak), prime rib (standing rib roast, rib roast, beef rib roast, prime rib roast), beef cheeks (ox cheek), beef bones (beef soup bone, soup bone, knuckle bone, veal bone, beef knuckle), beef jerky (jerky, biltong, beef stick), dried beef (chipped beef, dried chipped beef), pastrami (sliced pastrami), bresaola (cecina), beef tongue (ox tongue, tongue, veal tongue), tripe (beef tripe, honeycomb tripe), kidneys (beef kidney, lamb kidney, veal kidney), sweetbreads (veal sweetbread), heart (beef heart, lamb heart, ox heart), meatballs (frozen meatball, cooked meatball, italian meatball, turkey meatball), beef suet (suet, shredded suet, beef fat, vegetable suet)
 veal: veal cutlets (veal scallopini, veal scaloppine, veal escalope, veal scallop), veal chops (veal loin chop, veal rib chop), veal shanks (osso buco, veal osso buco), ground veal (veal mince, minced veal), veal stew meat (veal shoulder, veal breast, stewing veal)
 pork: pork cutlets (pork schnitzel, pork scallopini, pork medallion, thin pork chop), country-style ribs (country style pork rib, boneless country rib, country rib), pork shanks (pork knuckle), pork stew meat (pork stewing meat, diced pork, pork cube, cubed pork), pork neck (pork neck bone, neck bone, pork bone, pork collar), pork feet (pig foot, pig feet, trotter, pig trotter, pork hock, pork foot), pork fat (fatback, pork fatback, leaf lard, back fat, pork back fat, lardo, fat back), pork skin (pig skin), chitterlings (chitlin), pork cheeks (pig cheek), pig ears
-ground meat: meat substitute (plant based ground beef, beyond beef, impossible burger, veggie crumble, soy crumble, vegetarian mince, vegan ground beef, meatless crumble, quorn, textured vegetable protein, tvp, soy protein crumble, veggie burger, vegetable burger, veggie patty)
+meat substitute: meat substitute (plant based ground beef, beyond beef, impossible burger, veggie crumble, soy crumble, vegetarian mince, vegan ground beef, meatless crumble, quorn, textured vegetable protein, tvp, soy protein crumble, veggie burger, vegetable burger, veggie patty)
 bacon: canadian bacon (peameal bacon, canadian style bacon), guanciale (pork jowl, jowl bacon, hog jowl), salt pork (streak of lean, salt cured pork), speck, vegan bacon (tempeh bacon, coconut bacon)
 ham: country ham (virginia ham, smithfield ham), serrano ham (jamon serrano, iberico ham, jamon iberico, jamon), black forest ham, ham bone (leftover ham bone, meaty ham bone), tasso ham (tasso), bayonne ham
 sausage: spanish chorizo (cured chorizo, dry cured chorizo, dried chorizo), mexican chorizo (fresh chorizo, soyrizo, soy chorizo), linguica (portuguese sausage), merguez (merguez sausage, lamb sausage), chicken sausage (chicken apple sausage, precooked chicken sausage), bologna (mortadella, baloney), lunch meat (cold cut, deli meat, sliced deli meat, luncheon meat, sandwich meat), spam (canned luncheon meat, can luncheon meat, can spam), soppressata (sopressata, capicola, coppa, capocollo, finocchiona, genoa salami, hard salami), black pudding (blood sausage, morcilla, boudin noir), boudin (boudin blanc, white pudding), knockwurst (knackwurst, weisswurst, bockwurst), cocktail sausages (little smokie, cocktail wiener, cocktail frank, vienna sausage, chipolata, lil smokie), summer sausage (cervelat, landjaeger), liverwurst (braunschweiger, liver sausage), chinese sausage (lap cheong, lap xuong), pate (liver pate, duck pate), toulouse sausage (saucisse de toulouse, garlic sausage, cotechino), vegetarian sausage (vegan sausage, veggie sausage, meatless sausage), veggie dogs (vegetarian hot dog, tofu dog), sausage casings (hog casing)
@@ -480,7 +481,7 @@ powdered milk: buttermilk powder (powdered buttermilk, dry buttermilk powder)
 -: goat milk, sheep milk, malted milk powder (malted milk, ovaltine, horlicks, malt powder), kefir (plain kefir), whey (liquid whey, sweet whey), non-dairy creamer (coffee creamer, powdered creamer, nondairy creamer, powdered non dairy creamer, creamer, coffee mate, french vanilla creamer), hazelnut milk, hemp milk (flax milk, pea milk, macadamia milk), coconut milk beverage (coconut beverage, refrigerated coconut milk, unsweetened coconut milk beverage)
 butter: herb butter (garlic butter, compound butter)
 cream: clotted cream (devonshire cream), mexican crema (crema, crema mexicana, crema agria), vegan sour cream (dairy free sour cream, tofu sour cream), custard (vanilla custard, creme anglaise, pastry cream, english custard), cooking cream (soy cream, oat cream, vegan cream, soya cream)
-whipped cream: coconut whipped cream (coconut whipped topping)
+cream: coconut whipped cream (coconut whipped topping)
 yogurt: vanilla yogurt (vanilla greek yogurt, low fat vanilla yogurt, nonfat vanilla yogurt), fruit yogurt (strawberry yogurt, lemon yogurt, blueberry yogurt, flavored yogurt), coconut yogurt (dairy free yogurt, vegan yogurt, coconut milk yogurt, soy yogurt, almond yogurt), labneh (labne, lebneh, yogurt cheese, strained yogurt), frozen yogurt (vanilla frozen yogurt)
 cream cheese: vegan cream cheese (dairy free cream cheese, tofu cream cheese), flavored cream cheese (chive cream cheese, vegetable cream cheese, whipped cream cheese, chive and onion cream cheese, herb cream cheese, garlic herb cheese, alouette cheese)
 parmesan: grana padano (grana padano cheese), asiago (asiago cheese), pecorino toscano (pecorino sardo, aged pecorino)
@@ -506,7 +507,7 @@ quinoa: cooked quinoa, quinoa flakes
 couscous: pearl couscous (israeli couscous, giant couscous, ptitim, moghrabieh), whole wheat couscous (wholewheat couscous)
 barley: barley flour (tsampa)
 wheat berries: wheat berries (whole wheat berry, wheat grain, spelt berry, spelt, cracked wheat)
-rye: rye berries (rye flake, rolled rye, chopped rye)
+rye berries: rye berries (rye flake, rolled rye, chopped rye)
 buckwheat: buckwheat (buckwheat groat, kasha, raw buckwheat)
 amaranth: amaranth (amaranth grain, amaranth seed, puffed amaranth)
 teff: teff (teff grain)
@@ -523,7 +524,7 @@ white beans: gigante beans (giant bean, corona bean, gigantes, large white bean)
 lentils: cooked lentils (canned lentil, can lentil, steamed lentil, tinned lentil), yellow lentils (yellow split lentil), mung beans (whole mung bean, green gram, green mung bean, whole moong), whole urad (black gram, whole black gram, black urad)
 black beans: black bean soup
 tomato: stewed tomatoes (can stewed tomato, italian stewed tomato, italian style stewed tomato, mexican stewed tomato), sun-dried tomatoes in oil (oil packed sun dried tomato, sun dried tomato packed in oil, sundried tomato in oil), sun-dried tomato pesto (sun dried tomato paste, red pesto, pesto rosso), tomato powder, tomato bouillon (caldo de tomate, chicken and tomato bouillon)
-tomato sauce: passata (tomato passata, tomato puree, can tomato puree, strained tomato, sieved tomato)
+tomato: passata (tomato passata, tomato puree, can tomato puree, strained tomato, sieved tomato)
 -: clamato (clamato juice, clam and tomato juice, bloody mary mix), bolognese sauce (meat sauce, ragu bolognese, ragu, spaghetti sauce with meat), bechamel sauce (bechamel, white sauce, cream sauce), hollandaise sauce (hollandaise, bearnaise sauce, bearnaise), demi-glace (veal demi glace, brown sauce, espagnole sauce), cream of broccoli soup (cream of potato soup, cream of asparagus soup, cream of shrimp soup, cream of onion soup, condensed cream of potato soup, golden mushroom soup), french onion soup (condensed french onion soup, condensed onion soup, onion soup, can french onion soup), vegetable soup (minestrone soup, vegetable beef soup, condensed vegetable soup), beef soup (condensed beef broth, beef consommé, beef consomme soup, consomme), chicken noodle soup (chicken noodle soup mix, chicken soup mix, noodle soup mix, chicken and rice soup), turkey broth (turkey stock, turkey carcass broth), veal stock (veal broth, lamb stock, game stock, venison stock), pork stock (pork broth, tonkotsu broth, ham broth, ham stock), mushroom broth (mushroom stock), coleslaw (prepared coleslaw, cole slaw), potato salad, egg salad, antipasto (giardiniera, pickled vegetable, mixed pickled vegetable, antipasto mix, pickled mixed vegetable), marinated artichoke hearts (jar marinated artichoke heart, marinated artichoke, jar artichoke heart, marinated baby artichoke), canned artichoke hearts (can artichoke heart, artichoke heart in water, quartered artichoke heart, artichoke bottom, frozen artichoke heart), pickle juice (dill pickle juice, pickle brine, sweet pickle juice, pickled jalapeno juice, olive brine, olive juice, caper brine), pimentos (pimiento, diced pimento, jar pimento, pimiento pepper, diced pimiento, pimento pepper, jar diced pimento, pimentoe, sliced pimento, sliced pimiento, pimiento strip), pepperoncini (pepperoncini pepper, pepperoncini juice, golden greek pepperoncini, pickled pepperoncini), pickled beets (can beet, canned beet, beet juice), cherry peppers (hot cherry pepper, pickled cherry pepper, peppadew, peppadew pepper), canned chili (chili with bean, can chili, chili without bean, can chili with bean, chili con carne, chili no bean), corned beef hash, baby food (baby food prune, baby food carrot), mincemeat (jar mincemeat), whole berry cranberry sauce (whole cranberry sauce, jellied cranberry sauce, can whole berry cranberry sauce, can jellied cranberry sauce, cranberry relish), apple butter (pumpkin butter, pear butter), fruit puree (raspberry puree, strawberry puree, raspberry coulis, fruit coulis, raspberry sauce, strawberry sauce), chutney (tomato chutney, fruit chutney, apple chutney, date chutney, tamarind chutney), cilantro chutney (green chutney, mint chutney, coriander chutney), bacon jam, olive tapenade (tapenade, olive paste, black olive tapenade, black olive paste, olive salad), caponata (ratatouille, ajvar, eggplant dip, roasted red pepper spread), guacamole (prepared guacamole, avocado dip), mole sauce (mole paste, mole, mole poblano), french onion dip (onion dip, sour cream dip, ranch dip, spinach dip, sour cream and onion dip), tuna salad, soup mix (vegetable soup mix, dry vegetable soup mix, knorr vegetable soup mix, leek soup mix, dry vegetable soup), chili kit
 marinara sauce: arrabbiata sauce (arrabiata sauce, vodka sauce, puttanesca sauce, fra diavolo sauce)
 fish stock: dashi (dashi stock, dashi broth), seafood stock (shrimp stock, lobster stock, shellfish stock, crab stock, court bouillon, shrimp broth, fish fumet, fumet)
@@ -727,7 +728,7 @@ lentils: lentils (puy, green or brown lentil, dried lentil, dry lentil)
 tomato: sun-dried tomatoes (sun tomato, dried tomato, dry packed sun dried tomato, sun dried tomato half)
 edamame: edamame (edamame bean, frozen shelled edamame, green soybean, shelled frozen edamame, soya bean fresh, mukimame, fresh soybean)
 -: chipotle in adobo (chipotle chili, chipotle chilli, chipotle pepper adobo sauce, canned chipotle chile adobo, can chipotle chile in adobo, chipotle chile in adobo sauce, chipotle chile adobo, adobo sauce from chipotle, chipotle paste, chipotle puree)
-nori: nori (nori seaweed, toasted nori, roasted seaweed, toasted nori sheet, laver, dried seaweed, roasted nori)
+seaweed: nori (nori seaweed, toasted nori, roasted seaweed, toasted nori sheet, laver, dried seaweed, roasted nori)
 -: tomato paste (tomato concentrate, double concentrated tomato paste, tomato puree concentrate, can tomato paste, sun dried tomato puree, italian tomato paste, tube tomato paste)
 tomato: whole peeled tomatoes (can whole peeled tomato, peeled plum tomato, can san marzano tomato, whole canned tomato, can whole plum tomato, peeled whole tomato, whole plum tomato, italian plum tomato)
 -: chicken broth (salt chicken broth, canned chicken broth, canned salt chicken broth, swanson chicken broth, fat free chicken broth, reduced sodium chicken broth, unsalted chicken stock, homemade chicken stock, defatted chicken broth, chicken broth low sodium, chicken consomme, chicken stock hot, light chicken stock, swanson chicken stock, can chicken broth, less sodium chicken broth, organic chicken broth, no salt added chicken stock, chicken soup, chicken stock or broth, brown chicken stock, chicken cooking liquid)
@@ -1093,7 +1094,7 @@ berries: mixed berries (assorted berry, summer berry, fresh berry, fresh mixed b
 peach: peaches (yellow peach, white peach, frozen peach, peach half, sliced peach, ripe peach)
 plum: plums (red plum, black plum, damson, damson plum, pluot, mirabelle, italian plum, prune plum, italian prune plum)
 melon: melon (ripe melon, melon ball)
-banana: plantain (platano)
+plantain: plantain (platano)
 tofu: tofu (soft tofu, medium tofu, firm silken tofu, extra firm silken tofu, pressed tofu, water packed tofu, baked tofu)
 pineapple: pineapple (pineapple ring, pineapple slice, pineapple spear, fresh pineapple chunk, pineapple wedge)
 persimmon: persimmons (persimmon pulp, fuyu persimmon, hachiya persimmon, sharon fruit)
@@ -1236,8 +1237,8 @@ bracken fern: bracken fern (warabi, gosari, fernbrake)
 royal fern: royal fern (zenmai)
 butterbur: butterbur (fuki, fuki stalks)
 udo: udo (mountain asparagus)
-chayote: chayote shoots (chayote leaves, squash vines)
-garlic chives: yellow chives (chinese yellow chives)
+squash: chayote shoots (chayote leaves, squash vines)
+chives: yellow chives (chinese yellow chives)
 rakkyo: rakkyo (japanese scallions, chinese onions)
 ackee: ackee (canned ackee, ackee fruit)
 acerola: acerola (acerola cherries, barbados cherries, acerola powder)
@@ -1268,7 +1269,7 @@ quandong: quandong (dried quandong)
 persimmon: dried persimmons (hoshigaki)
 berries: goji berries (goji)
 longan: dried longan (longan aril, dried longans)
-mulberries: dried mulberries (white mulberries dried)
+berries: dried mulberries (white mulberries dried)
 berries: dried blueberries (dried wild blueberries)
 berries: dried strawberries
 berries: freeze-dried raspberries (dried raspberries, freeze dried raspberries)
@@ -1339,7 +1340,7 @@ celery: lovage seeds
 -: hawaij (hawayej)
 -: baharat (persian spice mix)
 -: gomasio (gomashio, sesame salt)
-fish: bonito powder
+white fish: bonito powder
 fish stock: dashi powder (dashi stock powder, instant dashi granules, dashi stock granules, hondashi, instant dashi, dashi granules)
 -: mushroom bouillon (mushroom bouillon powder)
 -: sand ginger (kencur, kaempferia galanga)
@@ -1444,15 +1445,15 @@ sprats: sprats (brisling sardines)
 herring: kippers (kipper snacks, smoked herring, kippered herring, kipper)
 gurnard: gurnard (sea robin)
 whelks: whelks (winkles, sea snails, bulots, periwinkles)
-clam: razor clams (razor clam)
-clam: geoduck (surf clams, hokkigai)
+clams: razor clams (razor clam)
+clams: geoduck (surf clams, hokkigai)
 sakura shrimp: sakura shrimp (dried sakura shrimp, sakura ebi, sakuraebi)
 sea cucumber: sea cucumber (namako)
 jellyfish: jellyfish (shredded jellyfish)
 eel: unagi (grilled eel, kabayaki eel, roasted eel, smoked eel)
 fish cakes: fish cakes (naruto, chikuwa, eomuk, odeng, kamaboko, narutomaki, fish cake, korean fish cakes)
 oysters: smoked oysters (canned smoked oysters, tinned smoked oysters)
-haddock: smoked haddock (arbroath smokies, finnan haddie, smoked cod)
+white fish: smoked haddock (arbroath smokies, finnan haddie, smoked cod)
 
 ## Dairy & eggs @6
 mozzarella: burrata (burrata cheese)
@@ -1462,14 +1463,14 @@ cheese: butterkase (bel paese)
 cheese: reblochon (vacherin mont d'or, tomme de savoie, reblochon cheese, saint-nectaire)
 cheese: epoisses (langres, munster cheese french, époisses)
 cheese: boursin (garlic and herb cheese, garlic herb cheese spread, alouette, garlic and herb cream cheese, boursin cheese)
-sour cream: schmand (crema fraiche german)
+cream: schmand (crema fraiche german)
 -: sheep milk (ewe's milk)
 -: whey powder (sweet whey powder, dried whey)
 -: lactose free milk (lactaid, lactose-free whole milk)
 -: ayran (doogh, laban drink, lassi)
-egg: goose eggs (goose egg)
-egg: century eggs (preserved duck eggs, pidan, thousand-year egg, preserved eggs)
-egg: salted duck eggs (salted duck egg yolks, salted egg, salted egg yolks, salted egg yolk, salted duck egg)
+eggs: goose eggs (goose egg)
+eggs: century eggs (preserved duck eggs, pidan, thousand-year egg, preserved eggs)
+eggs: salted duck eggs (salted duck egg yolks, salted egg, salted egg yolks, salted egg yolk, salted duck egg)
 
 ## Bakery @6
 arepas: arepas

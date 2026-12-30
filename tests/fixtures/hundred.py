@@ -75,7 +75,7 @@ Meatloaf|main dish|american|75|2 lb ground beef; 1 cup breadcrumbs; 2 eggs; 1 on
 Cobb Salad|salad|american|25|2 cups cooked chicken; 6 slices bacon; 2 hard-boiled eggs; 1 avocado; 1/2 cup blue cheese; 1 head romaine|chicken bacon eggs avocado blue cheese lettuce
 Strawberry Shortcake|dessert|-|45|2 lb strawberries; 2 cups flour; 1 cup heavy whipping cream|berries cream
 Instant Pot Beef Stew|soup|-|60|2 lb stew meat; 1 lb red potatoes; 3 carrots; 2 tbsp tomato paste; 1 cup frozen peas|beef potato carrot peas
-Miso Soup|soup|japanese|15|4 cups dashi; 3 tbsp white miso paste; 8 oz silken tofu; 2 scallions; 1 sheet nori|miso tofu green onion nori
+Miso Soup|soup|japanese|15|4 cups dashi; 3 tbsp white miso paste; 8 oz silken tofu; 2 scallions; 1 sheet nori|miso tofu green onion seaweed
 Chicken Parmesan|main dish|italian|45|2 chicken breasts; 1 cup panko; 1/2 cup Parmesan; 1 cup marinara; 4 oz fresh mozzarella|chicken parmesan mozzarella
 Stuffed Bell Peppers|main dish|-|60|6 bell peppers; 1 lb ground turkey; 1 cup cooked rice; 1 can diced tomatoes|bell pepper turkey rice tomato
 Pesto Pasta|main dish|italian|20|1 lb penne; 2 cups basil; 1/3 cup pine nuts; 1/2 cup Parmesan; 2 cloves garlic|pasta basil pine nuts parmesan garlic

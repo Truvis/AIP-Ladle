@@ -87,8 +87,11 @@ UNIT_WORDS = {
     "inch": "inch inches",
 }
 UNITS = {word: unit for unit, words in UNIT_WORDS.items() for word in words.split()}
-# "tablespoos", "tableaspoons", "teapsoon"
-TYPING_ERRORS = ((re.compile(r"tab\w{0,4}sp\w*$"), "tbsp"), (re.compile(r"tea(?:sp|ps)\w*$"), "tsp"))
+# "tablespoos", "tableaspoons", "teapsoon", "teasoons"
+TYPING_ERRORS = (
+    (re.compile(r"tab\w{0,4}sp\w*$|tab\w{1,4}oons?$"), "tbsp"),
+    (re.compile(r"tea(?:sp|ps)\w*$|tea\w{0,2}oons?$"), "tsp"),
+)
 
 # "Pinch of salt" means one pinch, even without a number.
 IMPLIED_ONE = ("pinch", "dash", "handful", "splash", "knob", "bunch", "drop", "spritz")
@@ -143,7 +146,7 @@ NUMBER = r"(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:[.,]\d+)?|\.\d+)"
 # A number, or a range: "3-4", "1 to 2"
 QTY = re.compile(rf"^\s*({NUMBER})(?:\s*(?:-|–|—|to|or)\s*({NUMBER}))?")
 PACKAGE = (
-    r"(cans?|tins?|jars?|packages?|pkgs?|packets?|packs?|sachets?|envelopes?|bags?|box(?:es)?|bottles?|cartons?"
+    r"(cans?|tins?|jars?|packages?|pkgs?|packets?|packs?|sachets?|envelopes?|bags?|box(?:es)?|bottles?(?!\s+gourds?)|cartons?"
     r"|containers?|tubs?)"
 )
 # After the count: "x 400g tins tomatoes", "(14.5 oz) can tomatoes", "14-ounce can tomatoes"
@@ -280,6 +283,8 @@ def _take_unit(text):
     if word.rstrip(".") == "T":  # a capital T is a tablespoon, a small t a teaspoon
         return "tbsp", after
     plain = word.lower().rstrip(".")
+    if plain == "bottle" and re.match(r"gourds?\b", after or "", re.I):  # a vegetable
+        return "", text.strip()
     unit = UNITS.get(word.lower()) or UNITS.get(plain)
     if not unit and after:
         unit = next((unit for pattern, unit in TYPING_ERRORS if pattern.match(plain)), None)
@@ -467,6 +472,124 @@ def parse_block(lines, vocab):
         if item["original"]:  # otherwise it was just a dash or bullet
             out.append({**item, "section": section})
     return out
+
+
+# What stands on a line of its own above the ingredients that come from there or are for that
+PLAIN_HEADING = re.compile(
+    r"^(?:pantry|dairy|produce|meat|refrigerator|fridge|freezer|spices|sauce|salad|dough|filling|topping|glaze|frosting|icing|dressing|"
+    r"marinade|meatballs?|crust|batter|base|slaw|salsa|rub|gravy|soup|(?:the )?(?:remaining|other) ingredients|[\w ]{2,25} version)$",
+    re.I,
+)
+# These often have no amount, so a line with only that is an ingredient
+WITHOUT_AMOUNT = re.compile(
+    r"\b(?:salt|pepper|oil|spray|water|butter|parsley|cilantro|basil|chives|mint|dill|sugar|flour|cheese|parmesan|sprinkles|"
+    r"(?:sour|heavy|whipped|whipping|ice|fresh|light) cream|wedges|lemons?$|limes?$|ice|sesame|paprika|seasoning|vinegar|broth|stock|optional|garnish|serving|taste|needed|leaves|seeds)\b",
+    re.I,
+)
+
+
+def _same_word(heading, line):
+    """Whether a line has the word of a heading in it, also when only one of them is plural."""
+    word = heading.lower().rstrip("s")
+    return bool(re.search(rf"\b{re.escape(word)}", line.lower()))
+
+
+def heading_places(rows, step_names):
+    """Which lines of a list are headings, although nothing marks them as such: "Chicken" above "2 lb chicken thighs".
+
+    Some sites print them without a colon. Such a line is taken for a heading only if
+
+        it is a common one ("Sauce", "Pantry") or a part of the method is called the same ("Beans" and "Beans method"), or
+        the list begins with one, there are more, and each has at least two lines with an amount below it
+
+    rows:       [{"section", "text"}]. Lines that are under a heading already are left alone.
+    step_names: what the parts of the method are called
+
+    Returns their places as a set.
+    """
+    texts = [row["text"].strip() for row in rows]
+    free = [not row.get("section") for row in rows]  # not under a heading yet
+    if sum(free) < 4:
+        return set()
+    parts = {
+        re.sub(r"\W+|\b(?:method|directions|instructions|for|to|make|the)\b", " ", name.lower()).strip()
+        for name in step_names
+    }
+    amount = [bool(re.search(r"[\d½¼¾⅓⅔⅛]", text)) for text in texts]
+    possible = [
+        place
+        for place, text in enumerate(texts[:-1])
+        if free[place]
+        and not amount[place]
+        and amount[place + 1]
+        and len(text.split()) <= 5
+        and text[:1].isupper()
+        and not re.search(r"[,;()]", text)
+        and (not WITHOUT_AMOUNT.search(text) or text.isupper())
+    ]
+    sure = {
+        place
+        for place in possible
+        if PLAIN_HEADING.match(texts[place])
+        or re.sub(r"\W+", " ", texts[place].lower()).strip() in parts - {""}
+    }
+    ends = [*possible[1:], sum(free) if free == sorted(free, reverse=True) else len(texts)]
+    # "Rice" above "1 cup rice", or a name of several words such as "Pulled pork". "Olive oil" alone is just an ingredient.
+    named = all(
+        " " in texts[start]
+        or texts[start].isupper()
+        or start in sure
+        or any(_same_word(texts[start], text) for text in texts[start + 1 : end])
+        for start, end in zip(possible, ends, strict=False)
+    )
+    full = named and all(sum(amount[start:end]) >= 2 for start, end in zip(possible, ends, strict=False))
+    others = [
+        place
+        for place, text in enumerate(texts)
+        if free[place] and not amount[place] and place not in possible and not WITHOUT_AMOUNT.search(text)
+    ]
+    if len(possible) > 1 and possible[0] == 0 and full and len(others) <= len(possible):
+        sure |= set(possible)
+    return sure
+
+
+def find_headings(ingredients, steps):
+    """The same list with such lines as the "section" of what is below them. See heading_places()."""
+    places = heading_places(ingredients, {step["section"] for step in steps})
+    out, section = [], ""
+    for place, row in enumerate(ingredients):
+        if place in places:
+            section = row["text"].strip()
+            section = section.capitalize() if section.isupper() else section
+        else:
+            out.append({**row, "section": row.get("section") or section})
+    return out
+
+
+def part_used(original, food):
+    """What a recipe takes of a fruit: "zest", "juice", "zest and juice", or "" when that isn't said or all of it is used.
+
+    The food of "zest of 2 lemons" and "1 tsp lemon zest" is lemon, and this is what is left out by that.
+    """
+    if not (food or "").strip():
+        return ""
+    text = str(original).lower()
+    if food.lower().split()[-1:] in (["juice"], ["zest"], ["peel"]):
+        return ""
+    before = re.match(
+        r"\W*(?:[\d\s/.½¼¾⅓⅔-]*(?:tsp|tbsp|teaspoons?|tablespoons?|cups?)?\.?\s*)?(?:the\s+)?(?:(?:finely|freshly|fresh|grated|squeezed)\s+)*"
+        r"(zest|juice|peel|rind)(?:\s*(?:and|&|\+)\s*(zest|juice))?\s+(?:of|from)\b",
+        text,
+    )
+    last = re.escape((food or " ").split()[-1].rstrip("s"))
+    behind = re.search(
+        rf"\b{last}s?(?:'s|’s)?\s+(zest|juice|peel|rind)\b(?:\s*(?:and|&|\+)\s*(zest|juice)\b)?", text
+    )
+    found = before or behind
+    words = (
+        [{"peel": "zest", "rind": "zest"}.get(word, word) for word in found.groups() if word] if found else []
+    )
+    return " and ".join(dict.fromkeys(words))
 
 
 def every_food(items):

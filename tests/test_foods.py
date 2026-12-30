@@ -243,6 +243,7 @@ def test_sauce_ingredients_without_a_heading(v):
     step = foods_in(v, SALMON, [VAGUE], "Thin it with water.\nKeeps 3 days.")[0]
     assert step == {
         "uses": [],
+        "own": {},
         "unclear": "sauce",
         "notes": "Thin it with water.\nKeeps 3 days.",
     }
@@ -257,7 +258,7 @@ def test_sauce_ingredients_with_a_heading(v):
     )
     assert steps[0]["uses"] == SAUCE and not steps[0]["unclear"]
     assert steps[0]["notes"] is None  # it points at notes that aren't there
-    assert steps[1]["uses"] == SAUCE
+    assert steps[1]["uses"] == []  # they are in already, and aren't needed twice
     assert steps[2]["uses"] == ["salmon", "taco seasoning", "brown sugar"]  # and not "sugar"
 
 
@@ -326,7 +327,7 @@ def test_a_recipe_shows_only_what_it_says(ana, people):
     """No guesses, questions or remarks: what isn't certain is simply not there."""
     rid = new(ana, "Salmon", SALMON, [VAGUE])
     about = ana.get(f"/api/recipes/{rid}")["steps"][0]["about"]
-    assert about == {"uses": [], "notes": ""}
+    assert about == {"uses": [], "own": {}, "notes": ""}
     assert people["admin"].get("/api/tools")["counts"]["unclear"] >= 1  # but the tools can have AI look at it
 
 

@@ -52,7 +52,7 @@ def recipe_facts(ctx):
             "from": origin(line["item"], known),
             "counts": line["counts"],
         }
-        for line in nutrition.lines(items)
+        for line in nutrition.lines(items, recipe["servings"])
     ]
     by = said.get("by", "site")
     site = json.loads(recipe["nutrition_site"]) if recipe["nutrition_site"] else said if by == "site" else {}

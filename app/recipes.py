@@ -17,7 +17,7 @@ from starlette.responses import FileResponse, JSONResponse
 
 from . import images, nutrition, upkeep
 from .importer import same_page
-from .ingredients import parse_block
+from .ingredients import parse_block, part_used
 from .steps import explain
 from .vocab import Vocab, key
 from .web import Fail, as_id, as_number, route
@@ -112,7 +112,7 @@ def full(ctx, recipe):
     for step, about in zip(
         recipe["steps"], explain(recipe["steps"], recipe["ingredients"], recipe["notes"]), strict=True
     ):
-        step["about"] = {"uses": about["uses"], "notes": about["notes"] or ""}
+        step["about"] = {"uses": about["uses"], "own": about["own"], "notes": about["notes"] or ""}
     recipe["tags"] = ctx.all(
         "SELECT t.name, t.kind, rt.source FROM recipe_tags rt JOIN tags t ON t.id=rt.tag_id "
         "WHERE rt.recipe_id=? AND rt.source<>'hidden' ORDER BY t.kind='staple', t.kind='ingredient', t.name",
@@ -165,6 +165,7 @@ def _lines(rows):
             lines.append({**row, "more": [], "pos": place})
     for line in lines:
         del line["pos"], line["part"]  # the aisle is needed once more, to explain the steps
+        line["take"] = part_used(line["original"], line["food"] or "")
     return lines
 
 

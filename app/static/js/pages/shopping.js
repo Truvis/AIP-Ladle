@@ -218,10 +218,10 @@ export async function listPage(root, params, id) {
     })
   const toPantry = change(async () => {
     const { added, kept } = await api(`/api/lists/${id}/to-pantry`, 'POST')
-    if (!added.length) throw new Error('Check off what you bought first.')
+    if (!added.length && !kept.length) throw new Error('Check off what you bought first.')
     toast(
       kept.length
-        ? `In the pantry now, except ${kept.join(', ')}`
+        ? `Still on the list: ${kept.join(', ')}. The amount can’t be added to what the pantry has.`
         : `${plural(added.length, 'thing')} put in the pantry`,
       {
         label: 'Open pantry',

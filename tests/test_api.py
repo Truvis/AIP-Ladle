@@ -5,7 +5,7 @@ import json
 import re
 import time
 import zipfile
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -660,6 +660,7 @@ def test_nightly_job(people):
     iid = ana("POST", "/api/images", files={"file": ("p.jpg", make.photo(4))})["ids"][0]
     with db.session() as con:
         con.execute("UPDATE images SET created_at=datetime('now','-2 days') WHERE id=?", (iid,))
+    (config.BACKUP_DIR / f"ladle-{datetime.now():%Y-%m-%d}.zip").unlink(missing_ok=True)  # one a day
     for n in range(1, 10):
         (config.BACKUP_DIR / f"ladle-2020-01-0{n}.zip").write_bytes(b"old")
     manage.housekeeping()

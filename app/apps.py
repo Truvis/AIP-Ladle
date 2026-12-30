@@ -674,7 +674,7 @@ def _plan_to_eat(text):
 # --- schema.org ----------------------------------------------------------------------------------
 
 
-def _schema(data, app="a recipe file", pictures=()):
+def from_schema(data, app="a recipe file", pictures=()):
     """Every recipe in JSON of the schema.org form. Ladle's own export has a few more things in it."""
     for item in importer.walk(data):
         if not importer.is_recipe(item):
@@ -700,6 +700,9 @@ def _schema(data, app="a recipe file", pictures=()):
         if own:
             found["recipe"]["details"] = item.get("ladleDetails") or {}
             found["recipe"]["visibility"] = item.get("ladleVisibility")
+            found["pictures"] = found["pictures"] or [
+                photo for photo in map(_base64, item.get("ladlePhotos") or []) if photo
+            ]
         yield found
 
 
@@ -757,7 +760,7 @@ def _loose_files(archive):
             used.update(beside)
         else:
             app = "Nextcloud" if PurePosixPath(name).name == "recipe.json" else "a recipe file"
-            recipes = list(_schema(found, app, pictures)) if found is not None else []
+            recipes = list(from_schema(found, app, pictures)) if found is not None else []
             yield from recipes
             used.update(beside if recipes else ())
         used.add(name)
@@ -847,4 +850,4 @@ def _recipes_in(path, name):
     elif isinstance(found, dict) and "ingredients" in found and "instructions" in found and "title" in found:
         yield _mela(found)
     else:
-        yield from _schema(found)
+        yield from from_schema(found)

@@ -80,7 +80,7 @@ def test_one_recipe_in_every_format(ana, people):
     assert (
         page.startswith("<!")
         and "data:image/jpeg" in page
-        and "http" not in page.split("</head>")[0].replace("http-equiv", "")
+        and not re.search(r"(?:src|href)=.?http", page.split("</head>")[0])  # nothing is fetched
     )
     assert get("md")[0].decode().startswith("# Cake")
     assert json.loads(get("json")[0])[0]["recipeIngredient"][1] == "1 can (14 oz) coconut milk"

@@ -13,7 +13,7 @@ from .vocab import Vocab
 
 # Goes up when a new version of the code would read the same recipe differently. Every recipe is then read again
 # once, when the app starts (see db.init).
-VERSION = 5
+VERSION = 6
 
 COLUMNS = (
     "pos",
@@ -126,7 +126,10 @@ def _put_tags(con, rid, automatic, chosen, hidden):
 
 def index(con, rid):
     """Refresh what text search knows about a recipe."""
-    recipe = con.execute("SELECT title, description, notes FROM recipes WHERE id=?", (rid,)).fetchone()
+    recipe = con.execute(
+        "SELECT title, description, notes || ' ' || author || ' ' || source_name FROM recipes WHERE id=?",
+        (rid,),
+    ).fetchone()
     lines = con.execute(
         "SELECT i.original, f.name, i.part FROM ingredients i LEFT JOIN foods f ON f.id=i.food_id WHERE recipe_id=?",
         (rid,),

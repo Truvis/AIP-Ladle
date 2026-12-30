@@ -18,6 +18,8 @@ from .vocab import Vocab, key
 from .web import Fail, as_id, as_number, route
 
 MEALS = ("breakfast", "lunch", "dinner", "snack")
+MOST_PICKS = 200  # recipes to plan or shop for in one go
+MOST_ITEMS = 5000  # things to put on a list in one go
 
 
 def _day(value):
@@ -127,8 +129,10 @@ def plan_ideas(ctx):
 @route("/api/plan", "POST", "user")
 def plan_add(ctx):
     """Add to the calendar: {"entries": [{"day", "meal", "recipe_id" or "title", "servings", "note", "made"}]}."""
-    ids = []
-    for entry in ctx.items("entries")[:100]:
+    ids, entries = [], ctx.items("entries")
+    if len(entries) > MOST_PICKS:
+        raise Fail(f"That's {len(entries)}. Plan up to {MOST_PICKS} at a time.")
+    for entry in entries:
         if not isinstance(entry, dict):
             raise Fail("That request couldn't be read.")
         recipe_id, title = None, str(entry.get("title") or "").strip()[:200]
@@ -282,7 +286,9 @@ def _needed(ctx, picks):
         if source and source not in item["sources"]:
             item["sources"].append(source)
 
-    for pick in picks[:60]:
+    if len(picks) > MOST_PICKS:
+        raise Fail(f"That's {len(picks)} recipes. Shop for up to {MOST_PICKS} at a time.")
+    for pick in picks:
         if not isinstance(pick, dict):
             continue
         if not pick.get("id"):
@@ -373,8 +379,10 @@ def _put(ctx, list_id, items):
     waiting = {}  # what is on the list already, by food or by name
     for row in ctx.all("SELECT * FROM list_items WHERE list_id=? AND checked=0", list_id):
         waiting[row["food_id"] or key(row["name"])] = row
+    if len(items) > MOST_ITEMS:
+        raise Fail(f"That's too much for one list. Add up to {MOST_ITEMS:,} things at a time.")
     added = 0
-    for item in items[:500]:
+    for item in items:
         name = str(item.get("name") or "").strip()[:120] if isinstance(item, dict) else ""
         if not name:
             continue
@@ -641,24 +649,34 @@ def pantry(ctx):
     return {"foods": list(_pantry(ctx).values()), "units": [*UNIT_WORDS, SERVING]}
 
 
-def _put_in_pantry(ctx, food_id, qty=None, unit=""):
-    """Add some of a food. An amount is added to what is there, in the unit that is there if they can be compared."""
+def _put_in_pantry(ctx, food_id, qty=None, unit="", bought=False):
+    """Add some of a food. An amount is added to what is there, in the unit that is there if they can be compared.
+
+    bought: whether it comes from a shopping list. Then what the person said about the pantry stays: something that is
+            always there still is, and "5 lb" isn't replaced by "1 bag" because nobody knows what a bag holds. What is
+            typed in the pantry itself does replace it.
+
+    Returns whether it could be put there.
+    """
     row = _pantry(ctx).get(food_id)
     if not row:
         ctx.con.execute(
             "INSERT INTO pantry(household_id, food_id, qty, unit) VALUES(?,?,?,?)",
             (ctx.hid, food_id, qty, unit),
         )
-        return
-    if qty is None:
-        return  # it is there already
+        return True
+    if qty is None or (bought and row["qty"] is None):
+        return True  # it is there already
     if row["qty"]:
         more = _as_much_as(row, qty, unit, row["unit"])
+        if more is None and bought:
+            return False
         qty, unit = (row["qty"] + more, row["unit"]) if more is not None else (qty, unit)
     ctx.con.execute(
         "UPDATE pantry SET qty=?, unit=? WHERE household_id=? AND food_id=?",
         (round(qty, 3), unit, ctx.hid, food_id),
     )
+    return True
 
 
 @route("/api/pantry", "POST", "user")
@@ -754,7 +772,11 @@ def pantry_use(ctx):
 
 @route("/api/lists/{id:int}/to-pantry", "POST", "user")
 def list_to_pantry(ctx):
-    """Put everything that is checked off on a list into the pantry, and take it off the list."""
+    """Put everything that is checked off on a list into the pantry, and take it off the list.
+
+    "kept" stays on the list: no food could be made out in it, or its amount can't be added to what is there, such as "1 bag"
+    to "5 lb".
+    """
     found = _get_list(ctx, ctx.path["id"])
     vocab, names, kept = Vocab(ctx.con), [], []
     for row in ctx.all("SELECT * FROM list_items WHERE list_id=? AND checked=1", found["id"]):
@@ -766,8 +788,12 @@ def list_to_pantry(ctx):
         if not food_id:
             kept.append(row["name"])
             continue
-        for amount in json.loads(row["amounts"]) or [{"qty": None, "unit": ""}]:
-            _put_in_pantry(ctx, food_id, amount["qty"], amount["unit"])
+        amounts = json.loads(row["amounts"]) or [{"qty": None, "unit": ""}]
+        left = [one for one in amounts if not _put_in_pantry(ctx, food_id, one["qty"], one["unit"], True)]
+        if left:
+            kept.append(row["name"])
+            ctx.con.execute("UPDATE list_items SET amounts=? WHERE id=?", (json.dumps(left), row["id"]))
+            continue
         names.append(row["name"])
         ctx.con.execute("DELETE FROM list_items WHERE id=?", (row["id"],))
     _changed(ctx, found["id"])

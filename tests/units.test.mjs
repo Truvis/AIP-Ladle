@@ -25,6 +25,9 @@ assert.equal(temps('Bake at 1350 F', 'metric'), 'Bake at 1350 F'); assert.equal(
 assert.equal(S(i(1,'cup','(1 1/2 oz) nuts'),2),'2 cups (3 oz) nuts'); assert.equal(num(0.01,'g'),'0.1')
 const many=(food)=>shortName({food,qty:2,unit:''})
 assert.deepEqual(['potato','cherry','bay leaf','avocado','turkey','radish','eggs','chicken breast'].map(many),['potatoes','cherries','bay leaves','avocados','turkeys','radish','eggs','chicken breasts'])
+const one=(food)=>shortName({food,qty:1,unit:''})
+assert.deepEqual(['eggs','carrots','potatoes','cherries','chives','thai chilies','cookies','peas','lime'].map(one),['egg','carrot','potato','cherry','chives','thai chili','cookie','peas','lime'])
+assert.deepEqual(['garlic','butter','romaine lettuce'].map(many),['garlic','butter','romaine lettuce'])
 // Amounts of substitutes are worked out, so they have to come out as something that can be measured
 const M=[[.5625,'cup','½ cup + 1 tbsp'],[1.9688,'cup','2 cups'],[.875,'cup','¾ cup + 2 tbsp'],[4,'tsp','1 tbsp + 1 tsp'],[9,'tbsp','½ cup + 1 tbsp'],[.75,'tbsp','2¼ tsp'],[.125,'tsp','⅛ tsp'],[2.5,'tbsp','2½ tbsp'],[1.5,'tsp','1½ tsp'],[.0625,'cup','1 tbsp'],[3,'cup','3 cups'],[1.125,'cup','1 cup + 2 tbsp'],[200,'g','200 g'],[12,'oz','12 oz'],[1/3,'cup','⅓ cup'],[.24,'cup','¼ cup'],[2.98,'tbsp','3 tbsp'],[1.9,'tbsp','2 tbsp'],[16,'tbsp','1 cup'],[48,'tsp','1 cup']]
 for (const [q,u,want] of M) assert.equal(showMeasured(q,u),want,`${q} ${u}`)

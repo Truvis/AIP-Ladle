@@ -61,7 +61,7 @@ Only the first build needs a connection. To run Ladle on a machine that has none
 ```sh
 # on a computer with internet
 docker compose build ladle
-docker save ladle:1.8.0 | gzip > ladle-image.tar.gz
+docker save ladle:1.8.1 | gzip > ladle-image.tar.gz
 # on the server, in the folder with docker-compose.yml and an .env with OFFLINE=true
 docker load < ladle-image.tar.gz
 docker compose up -d --no-build ladle

@@ -368,7 +368,7 @@ Salt and pepper to taste|salt|salt
 1 cup turnip greens|turnip greens|turnip greens
 1 lb okra|okra|okra
 1 cup jicama|jicama|jicama
-2 plantains|plantain|banana
+2 plantains|plantain|plantain
 1 dragon fruit|dragon fruit|dragon fruit
 1 lb venison|venison|venison
 1 lb bison|bison|bison
@@ -381,7 +381,7 @@ Salt and pepper to taste|salt|salt
 1 cup water chestnuts|water chestnuts|water chestnuts
 1 cup roasted chestnuts|chestnuts|chestnuts
 1 cup bamboo shoots|bamboo shoots|bamboo shoots
-2 sheets nori|nori|nori
+2 sheets nori|nori|seaweed
 1 tbsp matcha powder|matcha|matcha
 1 cup dates, pitted|dates|dates
 1/2 cup prunes|prunes|prunes
@@ -442,7 +442,7 @@ a small bunch of flat-leaf parsley|parsley|parsley
 1 thumb-sized piece of ginger, grated|ginger|ginger
 1 red chilli, deseeded and finely sliced|chili pepper|chili pepper
 100g mangetout|snow peas|peas
-1 tbsp tomato purée|passata|tomato sauce
+1 tbsp tomato purée|passata|tomato
 250g chestnut mushrooms, quartered|cremini mushrooms|mushroom
 2 vegetable stock cubes|vegetable bouillon|vegetable broth
 300g minced beef|ground beef|beef

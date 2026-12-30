@@ -21,7 +21,7 @@ import {
   substituteText,
   swapButton,
 } from '../substitutes.js'
-import { convertTemperatures, shortName, showAmount, showIngredient, splitTimes } from '../units.js'
+import { convertTemperatures, shortName, showIngredient, splitTimes } from '../units.js'
 import {
   confirmAction,
   copyText,
@@ -61,34 +61,37 @@ export const stepText = (text) =>
 
 /**
  * What a step is about, under its text: the amounts of the ingredients it uses, and the notes it points at. The server has
- * worked out which those are (see app/steps.py), also for "mix the sauce ingredients" and "add the remaining spices".
+ * worked out which those are and how much of them (see app/steps.py), also for "mix the sauce ingredients", "half of the oil"
+ * and "add the remaining spices". Each food stands there once, and not at all when there is nothing to add to the words.
  * @param {object} swaps From substitutesOf(). What was picked there is shown in place of the ingredient.
  */
 export function stepAmounts(step, recipe, factor, system, swaps) {
-  const { uses, notes } = step.about
-  const said = step.text.toLowerCase()
-  const item = (ingredient) => {
-    const { amount } = showIngredient(ingredient, factor, system)
-    const others = (ingredient.more || []).filter((other) => other.part !== 'or')
-    const names = [ingredient, ...others.filter((other) => other.part === '&')]
-      .map((other) => shortName(other))
-      .join(', ')
+  const { uses, own, notes } = step.about
+  const row = (place) => {
+    const ingredient = recipe.ingredients[place]
+    const part = own[place] // how much of it goes into this step, when that isn't all
+    const sub = swaps.at(place)
+    if (sub) {
+      const share = part ? part.share : 1
+      const text = share ? substituteText(sub, factor * share, system) : sub.parts.map((one) => one.name).join(' + ')
+      return [[text, `instead of ${shortName({ ...ingredient, qty: 0 })}`]]
+    }
+    if (part && 'said' in part) return part.said ? [] : [['', shortName(ingredient)]]
     // "juice of 1 lime" and "a small wedge of cabbage (about 2 cups)" have their amount inside the text
-    const inside = !amount && ingredient.alt_qty ? showAmount(ingredient.alt_qty * factor, ingredient.alt_unit) : ''
-    const parts = [[amount || inside, names]]
-    for (const other of others) {
-      if (other.part === '+') parts.push([showIngredient(other, factor, system).amount, shortName(other)])
+    const from = part || (ingredient.qty ? ingredient : { qty: ingredient.alt_qty, unit: ingredient.alt_unit })
+    const amount = { ...ingredient, qty: from.qty, qty_max: from.qty_max || null, unit: from.unit }
+    const name = shortName(amount, from.qty * factor)
+    const { take } = ingredient // "1 tsp lemon zest", "2 lemons (zest)"
+    const parts = [
+      [showIngredient(amount, factor, system).amount, take ? `${name} ${from.unit ? take : `(${take})`}` : name],
+    ]
+    for (const other of ingredient.more || []) {
+      if (other.part === '&' && !part) parts[0][1] += ` and ${shortName(other)}`
+      if (other.part === '+' && !part) parts.push([showIngredient(other, factor, system).amount, shortName(other)])
     }
     return parts
   }
-  const lines = uses.flatMap((place) => {
-    const ingredient = recipe.ingredients[place]
-    const sub = swaps.at(place)
-    return sub ? [[substituteText(sub, factor, system), `instead of ${shortName(ingredient)}`]] : item(ingredient)
-  })
-  // "Season with salt": nothing to add when there are no amounts and the step names it already
-  const isNews = lines.some(([amount, name]) => amount || !said.includes(name))
-  const rows = isNews ? lines.map(([amount, name]) => h('li', amount && h('b', amount), amount && ' ', name)) : []
+  const rows = uses.flatMap(row).map(([amount, name]) => h('li', amount && h('b', amount), amount && ' ', name))
   return [
     rows.length > 0 && h('ul.uses', rows),
     notes && h('p.uses.from-notes', h('b', 'From the notes: '), notes.length > 700 ? `${notes.slice(0, 700)}…` : notes),

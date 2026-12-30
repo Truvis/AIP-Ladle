@@ -233,10 +233,13 @@ def _choose(rows, item):
     return special or [row for row in rows if not row["words"]]
 
 
-def _facts(items, vocab):
-    """What some lines add up to: (facts or None if something in them is unknown, grams)."""
+ALL_EATEN = 1_000_000  # servings: with so many, no amount of oil counts as oil for frying
+
+
+def _facts(items, vocab, servings=None):
+    """What some lines add up to: (facts or None if something in them is unknown, grams). servings: of the recipe."""
     total, weight = dict.fromkeys(nutrition.IN_TABLE, 0.0), 0.0
-    for line in nutrition.lines(nutrition.with_aisles(vocab, items)):
+    for line in nutrition.lines(nutrition.with_aisles(vocab, items), servings):
         if line["grams"] is None:
             if line["counts"]:
                 return None, None
@@ -270,7 +273,8 @@ def _one(row, item, vocab, eaten):
         {**part, "qty": part["qty"] * (times or 1) if part["qty"] else None, "qty_max": None, "alt_qty": None}
         for part in parts
     ]
-    facts = _facts(scaled, vocab)[0] if times else None
+    # All of it, because "eaten" already takes off what stays in the pan
+    facts = _facts(scaled, vocab, ALL_EATEN)[0] if times else None
     return {
         "id": row["id"],
         "parts": [
@@ -284,10 +288,11 @@ def _one(row, item, vocab, eaten):
     }
 
 
-def for_items(con, vocab, items):
+def for_items(con, vocab, items, servings=None):
     """For every line of a recipe: its nutrition in the whole recipe, and what can be used instead.
 
-    items: from parse_block()
+    items:    from parse_block()
+    servings: of the whole recipe, if it says so
 
     Returns [{"grams", "facts", "from", "subs"}]. "facts" and "grams" are None when the amount or the food isn't known.
     """
@@ -296,7 +301,7 @@ def for_items(con, vocab, items):
     known = {row["food_id"]: row["source"] for row in con.execute("SELECT food_id, source FROM food_facts")}
     out = []
     for item in items:
-        facts, weight = _facts([item], vocab)
+        facts, weight = _facts([item], vocab, servings)
         counted = facts is not None and (weight or item["food"] == "water")
         full = _weight(item) if item in alone else None
         eaten = weight / full if weight and full else 1.0
@@ -319,7 +324,7 @@ def _answer(ctx, recipe):
         recipe["id"],
     )
     vocab = Vocab(ctx.con)
-    lines = for_items(ctx.con, vocab, parse_block(rows, vocab))
+    lines = for_items(ctx.con, vocab, parse_block(rows, vocab), recipe["servings"])
     return {"servings": recipe["servings"], "lines": lines}
 
 

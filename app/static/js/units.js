@@ -252,12 +252,26 @@ export function convertTemperatures(text, system) {
 
 /* ------------------------------------------------------------------- names */
 
-/** A short name to go after an amount: "2 limes", "1 can tomatoes". */
+/** These stay as they are after any number: "2 corn", "10 garlic". The same as UNCOUNTED in app/documents.py. */
+const UNCOUNTED =
+  /(?:s|sh|ch|corn|fish|garlic|rice|ginger|butter|broth|flour|milk|oil|salt|water|cheese|cream|beef|pork|lamb|salmon|shrimp|sauce|vinegar|honey|wine|bacon|spinach|cilantro|parsley|thyme|sage|dill|mint|basil|oregano|lettuce|celery|okra|puree|paste)$/
+/** Names that end in "s" and are no plurals. The same as SINGULAR in app/documents.py. */
+const SINGULAR =
+  /(?:ss|us|chives|oats|grits|molasses|noodles|brussels|swiss|flakes|greens|sprouts|seeds|nuts|leaves|capers|peas)$/
+
+/** A short name to go after an amount: "2 limes", "1 egg", "1 can tomatoes". */
 export function shortName(ingredient, quantity = ingredient.qty) {
   let name = ingredient.food || ingredient.name
   if (ingredient.unit === 'can') name = name.replace(/^canned /, '')
-  const needsPlural = !ingredient.unit && quantity > 1 && !/(s|sh|ch|corn)$/.test(name)
-  if (!needsPlural) return name
+  if (ingredient.unit || !quantity) return name
+  if (quantity <= 1) {
+    if (!name.endsWith('s') || SINGULAR.test(name)) return name
+    if (/(potato|tomato|mango|chili)es$/.test(name)) return name.slice(0, -2)
+    return /[^aeiou]ies$/.test(name) && !/(cook|brown|smooth|chil|vegg)ies$/.test(name)
+      ? name.replace(/ies$/, 'y')
+      : name.slice(0, -1)
+  }
+  if (UNCOUNTED.test(name)) return name
   if (/(potato|tomato|mango)$/.test(name)) return `${name}es`
   if (/[^aeiou]y$/.test(name)) return name.replace(/y$/, 'ies') // cherries, but turkeys
   return /(leaf|loaf)$/.test(name) ? name.replace(/f$/, 'ves') : `${name}s`

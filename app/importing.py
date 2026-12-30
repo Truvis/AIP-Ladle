@@ -11,10 +11,26 @@ Nothing here saves a recipe, except import_file() with a file of many. The steps
 and the interface then shows the result in the recipe form.
 """
 
+import base64
 import re
+import tempfile
 from concurrent.futures import ThreadPoolExecutor, wait
+from pathlib import Path
 
-from . import ai, browser, cookbook, download, duplicates, files, images, importer, links, upkeep
+from . import (
+    ai,
+    apps,
+    browser,
+    carried,
+    cookbook,
+    download,
+    duplicates,
+    files,
+    images,
+    importer,
+    links,
+    upkeep,
+)
 from .ingredients import every_food, parse_block
 from .layout import Photo
 from .recipes import rows_from, safe_url, store_image
@@ -311,6 +327,9 @@ def _read_text(text, use_ai, force, method, url=""):
 
     method: "text", "photo" or "file", for the line that says where the recipe came from.
     """
+    own = carried.take_out(text.encode("utf-8", "replace"))
+    if len(own) == 1:  # copied out of a file that Ladle made
+        return next(apps.from_schema(own, "a document of Ladle"))["recipe"]
     recipe, warnings, methods = importer.read_text(text), [], [method]
     if use_ai and (force or not importer.complete(recipe)):
         try:
@@ -350,7 +369,11 @@ def read_document(data, name, use_ai=None, force=False, opened=None):
     name:   what the file was called. It is the title when nothing in the file can be.
     opened: what files.open_file() made of it, if that was done already
     """
+    if opened is None and _is_export(data, name):
+        return _exported(data, name)
     found = opened or files.open_file(data, name)
+    if found.carried:
+        return _carried(found)
     if found.html:
         return {"html": found.html, "url": found.address}
     parts = cookbook.recipes_of(found)
@@ -377,6 +400,58 @@ def read_document(data, name, use_ai=None, force=False, opened=None):
         out.append((recipe, [found.photos[line.photo] for line in part if isinstance(line, Photo)]))
     if not out:
         raise problem or download.ImportProblem(NOTHING, "no_recipe")
+    return out
+
+
+def _is_export(data, name):
+    """Whether a file comes from an app, such as a .json, rather than being a document or page, whatever it is called."""
+    if files.kind_of(data) not in ("text", "zip", ""):
+        return False
+    try:
+        return apps.kind_of(name, data[:5000]) == "archive"
+    except apps.NotAnExport:
+        return False
+
+
+def _exported(data, name):
+    """The one recipe in the export of an app, as read_document() gives it. More than one is for batch.py: raises "several"."""
+    first, titles = None, []
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "export"
+        path.write_bytes(data)
+        try:
+            for one in apps.read(path, name):
+                first = first or one
+                titles.append(one["recipe"]["title"] if "recipe" in one else one["file"])
+        except apps.NotAnExport as e:
+            raise download.ImportProblem(str(e), "no_recipe") from e
+    if len(titles) > 1 or "recipe" not in first:  # a page or photo inside has to be read by itself
+        what = "recipe" if "recipe" in first else "file"
+        count = (
+            f"There are {len(titles)} {what}s in this file."
+            if len(titles) > 1
+            else f"There is a {what} in this file."
+        )
+        raise Fail(count, 422, code="several", titles=titles)
+    return [(first["recipe"], first["pictures"])]
+
+
+def _carried(found):
+    """The recipes that a document of Ladle carries as data, each with its photos out of the document."""
+    if found.html:
+        shown = re.findall(r'src="data:image/\w+;base64,([A-Za-z0-9+/=]+)"', found.html)
+        photos = iter([base64.b64decode(one) for one in shown])
+    else:
+        photos = iter(found.photos.values())
+    out = []
+    for schema in found.carried:
+        one = next(apps.from_schema([schema], "a document of Ladle"), None)
+        if one:
+            count = schema.get("ladlePictures")
+            mine = [next(photos, None) for _ in range(count if count in (1, 2, 3) else 0)]
+            out.append((one["recipe"], one["pictures"] or [photo for photo in mine if photo]))
+    if not out:
+        raise download.ImportProblem(NOTHING, "no_recipe")
     return out
 
 

@@ -31,7 +31,7 @@ from urllib.parse import unquote
 from bs4 import BeautifulSoup, NavigableString, Tag, XMLParsedAsHTMLWarning
 from lxml import etree
 
-from . import layout, photos
+from . import carried, layout, photos
 from .cookbook import as_text
 from .layout import AMOUNT, UNITS, Line, Photo, Word
 from .web import Fail
@@ -64,6 +64,7 @@ class Opened:
         False  # whether a browser printed it: then it is a web page, with all that is around the recipe
     )
     scanned: bool = False  # whether the letters were recognized in a picture
+    carried: list = field(default_factory=list)  # recipes as data, when Ladle made the file. See carried.py
     left_out: int = 0  # pages that weren't read because there were too many
 
 
@@ -167,6 +168,7 @@ def open_file(data, name=""):
     except Exception as e:  # there are endless ways for a file to be malformed
         log.warning("%s could not be opened", name or "A file", exc_info=True)
         raise Fail(CANT["damaged"], 422, code="no_recipe") from e
+    found.carried = carried.take_out(data)
     found.lines = found.lines[:MOST_LINES]
     if not found.title or re.match(r"(?:microsoft word|untitled|document\d*|unknown)\b", found.title, re.I):
         found.title = ""

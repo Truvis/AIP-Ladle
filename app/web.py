@@ -152,8 +152,12 @@ class Ctx:
         return value if isinstance(value, list) else []
 
     def ids(self, key, most=500):
-        """A list of row ids that was sent, without the ones that can't be ids."""
-        return [number for number in map(as_id, self.items(key)[:most]) if number]
+        """A list of row ids that was sent, without the ones that can't be ids. More than `most` are refused, because
+        leaving some out without a word would look as if all were done."""
+        sent = self.items(key)
+        if len(sent) > most:
+            raise Fail(f"That's {len(sent):,}. Choose up to {most:,} at a time.")
+        return [number for number in map(as_id, sent) if number]
 
 
 # --- reading a request ---------------------------------------------------------------------------

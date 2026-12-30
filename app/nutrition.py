@@ -114,6 +114,7 @@ PARTS_OF_ONE |= {
     "cubes": 10,
 }
 MANY_WHOLE = 3000  # grams
+MANY_LARGE = 4  # chickens, melons and other things that weigh a lot each
 MANY_CALORIES = 1500  # in one serving. More is possible, but worth a second look.
 # How much heavier or lighter one of something is than the usual one
 SIZES = {"extra large": 1.6, "extra-large": 1.6, "jumbo": 1.6, "large": 1.35, "medium": 1, "small": 0.65}
@@ -136,7 +137,8 @@ FRYING = re.compile(
     r"\bfor (?:deep[- ]|shallow[- ]|pan[- ])*(?:fry|the fryer)|\bto fry\b|\bfor the fry", re.I
 )
 FAT_KEPT = 0.12  # the part of the oil in a deep pan that ends up in the food
-MUCH_OIL = 400  # grams: nobody eats that much, whatever the line says
+MUCH_OIL = 400  # grams: more than this is for frying, unless there are many to share it: two large cakes have it in them
+MUCH_OIL_EACH = 45  # grams in a serving
 MUCH_SPRAY = 5  # grams: what half a minute of spraying gives
 FOR_WATER = re.compile(
     r"for (?:the )?(?:pasta |boiling |cooking )*water|\bbrin(?:e|ing)\b|for boiling|for the pasta", re.I
@@ -470,7 +472,8 @@ def grams(item, row):
             weight = amount * each * _size(item)
             # "600 tomatoes", "6 bone-in chicken", "17.3 puff pastry": a unit or a word is missing, so nobody knows
             odd = amount > 3 and amount * 4 % 1 > 0.01
-            return None if amount > 1 and weight > MANY_WHOLE or odd else weight
+            most = max(MANY_WHOLE, MANY_LARGE * each)
+            return None if amount > 1 and weight > most or odd else weight
         if unit == "slice" and each and each < 60:  # bread and cheese, but not a slice of a whole pineapple
             return amount * each
         if unit in UNIT_GRAMS:
@@ -478,13 +481,14 @@ def grams(item, row):
     return None
 
 
-def _eaten(item, weight):
+def _eaten(item, weight, servings=None):
     """The part of an ingredient that ends up on the plate: little of the oil for frying, or the salt in the water."""
     text = item.get("rest") or ""
     if item["food"] == "cooking spray":
         return min(weight, MUCH_SPRAY)  # "1 can cooking spray" is what to have at hand, not what goes in
     if (item.get("tag") or "").endswith("oil") or item["food"] in ("lard", "shortening", "ghee"):
-        if weight > MUCH_OIL or (weight > 60 and FRYING.search(text)):
+        much = weight > MUCH_OIL and weight / (servings or 1) > MUCH_OIL_EACH
+        if much or (weight > 60 and FRYING.search(text)):
             return min(110, max(40, weight * FAT_KEPT))
     if re.search(r"\bzest", text, re.I) and not re.search(r"juice", text, re.I) and item["unit"] not in VOL:
         return min(weight, 6 * (item["qty"] or 1))
@@ -555,10 +559,11 @@ def _is_extra(item):
     return not item["qty"] and bool(EXTRA.search(said))
 
 
-def lines(items):
+def lines(items, servings=None):
     """What each ingredient adds: {"item", "grams", "facts", "counts"}. "grams" is None if it can't be told.
 
-    counts: whether leaving it out makes the total incomplete. A trifle such as "salt to taste" doesn't.
+    servings: of the whole recipe, which tells oil for frying from oil in the dough
+        counts: whether leaving it out makes the total incomplete. A trifle such as "salt to taste" doesn't.
     """
     for item in _counted(items):
         row = facts_of(item) if item["food"] else None
@@ -567,7 +572,7 @@ def lines(items):
             trifle = item["food"] in TRIFLE_FOODS or item.get("aisle") in TRIFLES
             yield {"item": item, "grams": None, "facts": {}, "counts": bool(item["qty"]) or not trifle}
             continue
-        weight = _eaten(item, weight)
+        weight = _eaten(item, weight, servings)
         facts = {
             name: row[0][name] * weight / 100 * (_sodium(item) if name == "sodium" else 1)
             for name in IN_TABLE
@@ -583,7 +588,7 @@ def estimate(items, servings):
     Returns (facts for one serving, or None if too much is unknown; share of ingredients counted; names left out).
     """
     total, counted, missing, left_out = dict.fromkeys(IN_TABLE, 0.0), 0, 0, []
-    for line in lines(items):
+    for line in lines(items, servings):
         item = line["item"]
         if line["grams"] is None and line["counts"]:
             left_out.append(item["food"] or item["name"] or item["rest"][:40])
