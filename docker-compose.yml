@@ -1,7 +1,7 @@
 services:
   ladle:
     build: .
-    image: ladle:1.8.1
+    image: ladle:1.9.0
     container_name: ladle
     restart: unless-stopped
     ports:
@@ -25,11 +25,15 @@ services:
       AI_URL: ${AI_URL:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_KEY: ${AI_KEY:-}
+      MAIL_METHOD: ${MAIL_METHOD:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}
       SMTP_SECURITY: ${SMTP_SECURITY:-}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MS_TENANT: ${MS_TENANT:-}
+      MS_CLIENT_ID: ${MS_CLIENT_ID:-}
+      MS_CLIENT_SECRET: ${MS_CLIENT_SECRET:-}
       MAIL_FROM: ${MAIL_FROM:-}
       SITE_URL: ${SITE_URL:-}
     read_only: true
@@ -38,15 +42,21 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  # A real browser without a screen, for recipe sites that refuse a plain request. It has no access to Ladle's
+  # A real browser with a window on a screen in memory, for recipe sites that refuse a plain request. It has no access to Ladle's
   # data and isn't reachable from outside. To do without it, see "Sites that refuse" in the README.
   browser:
     build: ./browser
-    image: ladle-browser:1.8.1
+    image: ladle-browser:1.9.0
     container_name: ladle-browser
     restart: unless-stopped
     environment:
+      TZ: ${TZ:-America/New_York}
       ALLOW_PRIVATE_URLS: ${ALLOW_PRIVATE_URLS:-false}
+      # off: run it "headless". That saves some memory, and more sites refuse it.
+      WINDOW: ${BROWSER_WINDOW:-on}
+    # What sites want remembered, such as that you answered them, so that a restart doesn't undo it
+    volumes:
+      - ladle-browser:/state
     init: true
     read_only: true
     tmpfs:
@@ -68,4 +78,5 @@ services:
 
 volumes:
   ladle-data:
+  ladle-browser:
   ollama-data:

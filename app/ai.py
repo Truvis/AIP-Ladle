@@ -212,8 +212,16 @@ def _ask(settings, system, question, schema, picture=None):
     return parse_json(str(answer))
 
 
+# Models that make pictures or sound, or only compare texts. OpenAI lists dozens of them among the others.
+NOT_FOR_TEXT = re.compile(
+    r"embed|(?<![a-z])(tts|whisper|dall-e|sora|moderation|transcribe|realtime|gpt-image|babbage|davinci|rerank)|(?:^|-)(?:audio|image)(?:-|$)",
+    re.I,
+)
+
+
 def models(settings):
-    """The names of the models a service offers. Settings uses this as the connection test."""
+    """The names of the models a service offers, without those that can't read a recipe. Settings lists them to choose
+    from, and uses this as the connection test."""
     _stay_inside(settings)
     path = {"ollama": "/api/tags", "openai": "/models", "anthropic": "/v1/models?limit=100"}[
         settings["ai_provider"]
@@ -227,7 +235,8 @@ def models(settings):
         _raise_for(answer)
     try:
         data = answer.json()
-        return sorted(str(m.get("name") or m.get("id")) for m in data.get("models") or data.get("data") or [])
+        names = [str(m.get("name") or m.get("id")) for m in data.get("models") or data.get("data") or []]
+        return sorted(name for name in names if not NOT_FOR_TEXT.search(name))
     except (ValueError, AttributeError) as e:
         raise AIError("Something answered at that address, but it isn't an AI service.") from e
 

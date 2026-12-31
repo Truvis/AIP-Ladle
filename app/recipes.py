@@ -100,6 +100,7 @@ def full(ctx, recipe):
     for name in ("steps", "nutrition", "details"):
         recipe[name] = json.loads(recipe[name])
     recipe.pop("source_key", None)  # only for finding duplicates
+    recipe.pop("looked_at", None)
     recipe["ingredients"] = ctx.all(
         "SELECT i.section, i.original, i.qty, i.qty_max, i.unit, i.rest, i.alt_qty, i.alt_unit, i.name, i.part, i.pos, "
         "f.name AS food, f.aisle, t.name AS tag "
@@ -319,6 +320,24 @@ SORTS = {
 }
 MOST_AT_ONCE = 200  # recipes in one answer
 
+# What can be missing in a recipe "r", as SQL conditions. Settings, Tools counts them, and the list can be filtered by them.
+UNREAD = (  # a line without a food, apart from those of which an admin said that they aren't one
+    "i.food_id IS NULL AND i.name<>'' AND NOT EXISTS(SELECT 1 FROM aliases a WHERE a.scope='food' AND a.food_id IS NULL "
+    "AND a.label=i.name COLLATE NOCASE)"
+)
+GAPS = {
+    "unclear": "r.unclear>0",
+    "no_nutrition": "NOT EXISTS(SELECT 1 FROM nutrition n WHERE n.recipe_id=r.id AND n.source<>'')",
+    "estimated": "EXISTS(SELECT 1 FROM nutrition n WHERE n.recipe_id=r.id AND n.source IN ('estimate','ai'))",
+    "no_picture": "NOT EXISTS(SELECT 1 FROM images i WHERE i.recipe_id=r.id)",
+    "no_time": "r.total_min IS NULL",
+    "no_servings": "r.servings IS NULL",
+    "no_steps": "r.steps='[]'",
+    # Many pages simply have no notes, so only those that nobody has looked at count
+    "no_notes": "r.source_url<>'' AND r.notes='' AND r.looked_at=''",
+    "unread": f"EXISTS(SELECT 1 FROM ingredients i WHERE i.recipe_id=r.id AND {UNREAD})",
+}
+
 
 def _order_list(ids):
     """SQL that puts recipes in the order of a list of ids. Others go last."""
@@ -369,6 +388,8 @@ def search(ctx):
     household                the id of one of your households, for the recipes that its people added there. "public" for
                              those that everyone can see.
     collection               a collection's id
+    gap                      one of GAPS, for the recipes that miss something, such as no_servings (signed in)
+    since                    only those that were added on this day or later, YYYY-MM-DD
     subs                     "1" to also find recipes in which an ingredient works as a substitute: for each "with", and for
                              "q" when it names a food. Recipes that have it themselves go first, and the others say in
                              "instead" what it would replace: [{"use": "rice", "for": "couscous"}].
@@ -380,9 +401,8 @@ def search(ctx):
     "subs", "with_subs" says how many more recipes there would be with it (0 when that makes no difference).
     """
     query, vocab = ctx.query, Vocab(ctx.con)
-    where = _Filter(visible(ctx))
-    resolved: dict[str, list[str]] = {"with": [], "without": []}
     swaps = _Swaps(ctx, vocab, query.get("subs") == "1")
+    where, resolved, by_relevance, text = filtered(ctx, vocab, swaps)
     sort = query.get("sort")
     order = SORTS.get(sort, SORTS["newest"])
     if sort == "random":
@@ -390,10 +410,47 @@ def search(ctx):
         seed = _whole(query.get("seed"), 1)
         order = f"((r.id * 7919 + {seed}) * 104729 + r.id * r.id * {seed % 997 + 1}) % 1000003, r.id"
 
+    if text and not sort:
+        order = by_relevance
+
+    missing = None
+    have = [name[:100] for name in query.getlist("have") if name.strip()][:60]
+    if ctx.user and query.get("pantry"):
+        pantry = "SELECT f.name FROM pantry p JOIN foods f ON f.id=p.food_id WHERE p.household_id=? "
+        pantry += "AND (p.qty IS NULL OR p.qty>0)"
+        have += [food["name"] for food in ctx.all(pantry, ctx.hid)]
+    if have or query.get("pantry"):
+        missing = _what_is_missing(ctx, vocab, have, where)
+        order = _order_list(list(missing))
+        where.add("r.id IN (%s)" % (",".join(map(str, missing)) or "0"))
+
+    first, first_values = swaps.first()
+    if first and missing is None:
+        order = f"{first}, {order}"
+    limit = _whole(query.get("limit"), 48, MOST_AT_ONCE)
+    offset = _whole(query.get("offset"), 0)
+    recipes = _list_rows(ctx, where, order, limit, offset, first_values if first and missing is None else [])
+    swaps.explain(recipes)
+    for recipe in recipes if missing is not None else ():
+        recipe["missing"] = missing[recipe["id"]]
+    total = ctx.con.execute(f"SELECT COUNT(*) FROM recipes r WHERE {where.sql}", where.values).fetchone()[0]
+    more = swaps.others(where, total) if not offset and missing is None else 0
+    return {"total": total, "recipes": recipes, "resolved": resolved, "with_subs": more}
+
+
+def filtered(ctx, vocab, swaps=None):
+    """The conditions for the filters in the address, apart from "what can I make?". See search() for what they are.
+
+    swaps: collects what is needed to search with substitutes. Without it, they aren't looked at.
+
+    Returns (a _Filter, the standard names of the ingredients asked for, SQL that puts the best matches first, the words).
+    """
+    query, where, by_relevance = ctx.query, _Filter(visible(ctx)), ""
+    swaps = swaps or _Swaps(ctx, vocab, query.get("subs") == "1")
+    resolved: dict[str, list[str]] = {"with": [], "without": []}
     text = (query.get("q") or "").strip()[:200]
     if text:
         by_relevance = _filter_text(ctx, vocab, where, text, swaps)
-        order = order if sort else by_relevance
     for name, prefix in (("with", ""), ("without", "NOT ")):
         for typed in query.getlist(name)[:20]:
             if typed.strip():
@@ -428,30 +485,7 @@ def search(ctx):
         )
     if ctx.user:
         _filter_member(ctx, where)
-
-    missing = None
-    have = [name[:100] for name in query.getlist("have") if name.strip()][:60]
-    if ctx.user and query.get("pantry"):
-        pantry = "SELECT f.name FROM pantry p JOIN foods f ON f.id=p.food_id WHERE p.household_id=? "
-        pantry += "AND (p.qty IS NULL OR p.qty>0)"
-        have += [food["name"] for food in ctx.all(pantry, ctx.hid)]
-    if have or query.get("pantry"):
-        missing = _what_is_missing(ctx, vocab, have, where)
-        order = _order_list(list(missing))
-        where.add("r.id IN (%s)" % (",".join(map(str, missing)) or "0"))
-
-    first, first_values = swaps.first()
-    if first and missing is None:
-        order = f"{first}, {order}"
-    limit = _whole(query.get("limit"), 48, MOST_AT_ONCE)
-    offset = _whole(query.get("offset"), 0)
-    recipes = _list_rows(ctx, where, order, limit, offset, first_values if first and missing is None else [])
-    swaps.explain(recipes)
-    for recipe in recipes if missing is not None else ():
-        recipe["missing"] = missing[recipe["id"]]
-    total = ctx.con.execute(f"SELECT COUNT(*) FROM recipes r WHERE {where.sql}", where.values).fetchone()[0]
-    more = swaps.others(where, total) if not offset and missing is None else 0
-    return {"total": total, "recipes": recipes, "resolved": resolved, "with_subs": more}
+    return where, resolved, by_relevance, text
 
 
 class _Swaps:
@@ -549,6 +583,12 @@ def _filter_member(ctx, where):
         )
     if ctx.query.get("mine"):
         where.add("r.owner_id=?", ctx.uid)
+    if ctx.query.get("gap"):
+        where.add(GAPS.get(ctx.query["gap"], "0"))
+    if ctx.query.get("since"):
+        where.add(
+            "r.created_at>=?", _published(ctx.query["since"]) or "9999"
+        )  # nothing, for what isn't a day
     if ctx.query.get("favorites"):
         where.add("EXISTS(SELECT 1 FROM favorites x WHERE x.recipe_id=r.id AND x.user_id=?)", ctx.uid)
     if ctx.query.get("never_made"):
@@ -907,6 +947,10 @@ def write(ctx, data, rid=None):
             f"INSERT INTO recipes(id, owner_id, {columns}) VALUES(?,?{marks})",
             (rid, ctx.uid, *values.values()),
         )
+        if values["source_url"] and json.loads(values["details"]).get(
+            "read_by"
+        ):  # it was just read from there
+            con.execute("UPDATE recipes SET looked_at=CURRENT_TIMESTAMP WHERE id=?", (rid,))
     else:
         old = json.loads(con.execute("SELECT nutrition FROM recipes WHERE id=?", (rid,)).fetchone()[0])
         if old and "by" not in old and "by" in json.loads(values["nutrition"]):  # keep what the site said

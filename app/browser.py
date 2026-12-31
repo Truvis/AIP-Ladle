@@ -63,6 +63,11 @@ def visit(step, who, **said):
     return _ask(f"visit/{step}".rstrip("/"), MAX_PAGE, who=who, **said).json()
 
 
+def forget(who):
+    """Throw away the cookies that sites gave to somebody."""
+    _ask("forget", MAX_PAGE, who=who)
+
+
 def health():
     """The browser's name and version, or None when it doesn't answer."""
     if not available():

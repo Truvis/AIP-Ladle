@@ -1,5 +1,15 @@
 # What changed in each version, newest first. The interface shows this under Settings, About.
 
+## 1.9.0, 2026-12-31
+- Mail through Exchange Online and Microsoft 365, which stop taking passwords from programs. Ladle signs in as an app instead. Other mail services can be picked from a list.
+- Whoever manages a household can invite people who have no account yet, and make them managers too. Site admins can do that for every household, and choose between member, household manager and site admin for a new person.
+- Settings, Backup: everything or only a part, such as the recipes of one household or cuisine, with or without pictures. Any filter of the recipe list works. A part can be put back while the site is running, also out of a nightly backup.
+- The models of an AI service are a list to choose from.
+- Difficult sites are opened by a browser with an ordinary window, which fewer of them refuse. When a site asks for a person, buttons can be held and things dragged, and it remembers you after a restart. A list of such links is gone through one after another, without the extension.
+- Settings, Tools: every count opens the recipes it is about, and one button fills in what is missing. A page without notes no longer counts once it was read. What didn't work is listed with the reason.
+- Foods that were learned from recipes can be approved all at once, and a word can be marked as not being a food.
+- An invitation no longer works when whoever made it could no longer make it.
+
 ## 1.8.1, 2026-12-29
 - The ingredients under a step were worked out anew. Each stands there once, in the step where it goes in, and not again when a later step only mentions it. "1 tablespoon of the oil", "half of the cheese" and "the remaining butter" show that much. When a recipe doesn't say how much goes where, no amount is claimed.
 - Headings without a colon, such as "Beef" above "2 lb beef", are no longer taken for an ingredient.

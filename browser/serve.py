@@ -1,7 +1,8 @@
 """A real web browser for Ladle, for sites that don't answer a plain request.
 
 Many recipe sites only show their pages to a browser that runs their scripts. This small server keeps one Chromium open
-without a screen, and gives Ladle what a page looks like once it has loaded:
+and gives Ladle what a page looks like once it has loaded. It is the ordinary program with an ordinary window, on a screen
+that exists only in memory (Xvfb), because sites often turn away its "headless" form. WINDOW=off uses that form after all:
 
     POST /open     {"url": ...}               -> {"url", "status", "html"} or {"error", "code"}
     POST /picture  {"url": ..., "page": ...}  -> the bytes of a picture, as the browser gets them
@@ -12,19 +13,24 @@ Some sites ask whether somebody is a person. Then a person can answer: they see 
     POST /visit       {"url", "width", "height"}   -> {"id"}: opens a page and keeps it open
     POST /visit/look  {"id"}                       -> {"picture" (JPEG as base64), "url", "title", "recipe"}
     POST /visit/do    {"id", "what": "click", "x", "y"}, {"what": "scroll", "y"}, {"what": "text", "text"},
-                      {"what": "key", "key": "Enter"}, {"what": "back"} or {"what": "reload"}
+                      {"what": "key", "key": "Enter"}, {"what": "back"} or {"what": "reload"}. For a button that has to be
+                      held, or something to drag: {"what": "down", "x", "y"}, "move" and "up"
     POST /visit/take  {"id"}                       -> {"url", "html"}: the page as it is now
     POST /visit/end   {"id"}
 
+    POST /forget      {"who"}: throw away all the cookies of a person
+
 Every question can have "who": a name for the person it is for. Each has cookies of their own, so what one of them did on a
-site, such as signing in, isn't there for the others. They are kept until the container stops.
+site, such as signing in, isn't there for the others. Those that a site wants kept are written to STATE_DIR, so that somebody
+who answered a site doesn't have to do it again after a restart. Without that folder they are gone when the container stops.
 
 It runs in a container of its own, because a browser is large and shows pages from anywhere: this one has no access to
 Ladle's data, and isn't reachable from outside. It uses nothing but Python's standard library, and talks to Chromium
 through a pipe, in the browser's own debugging language (https://chromedevtools.github.io/devtools-protocol/).
 
-What it doesn't do: solve puzzles that ask whether somebody is human, or get past a paywall. When a site insists on one
-of those, the answer of /open is code "blocked", and a person has to look at the page.
+What it doesn't do: solve puzzles that ask whether somebody is human, hide from a site that a program is at work, or get past
+a paywall. When a site insists on a person, the answer of /open is code "blocked", and a person has
+to look at the page.
 """
 
 import base64
@@ -34,6 +40,7 @@ import logging
 import os
 import re
 import secrets
+import select
 import shutil
 import signal
 import socket
@@ -42,12 +49,15 @@ import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import urlsplit
 
 log = logging.getLogger("browser")
 
 PORT = int(os.environ.get("PORT", "3000"))
 ALLOW_PRIVATE_URLS = os.environ.get("ALLOW_PRIVATE_URLS", "").lower() in ("1", "true", "yes")
+WINDOW = os.environ.get("WINDOW", "on").lower() not in ("0", "off", "false", "no")
+STATE_DIR = os.environ.get("STATE_DIR", "")  # where cookies are kept, or "" for nowhere
 TABS = int(os.environ.get("TABS", "2"))  # pages open at the same time
 RESTART_AFTER = 200  # pages, because browsers grow
 LOAD_SECONDS = 25  # to get an answer and load the page
@@ -184,10 +194,61 @@ class Proxy:
 # --- the browser ---------------------------------------------------------------------------------
 
 
+class Screen:
+    """A screen that exists only in memory, for a browser with a window."""
+
+    def __init__(self):
+        self.name, self.process = "", None
+        program = shutil.which("Xvfb") if WINDOW else None
+        if not program:
+            return
+        read, write = os.pipe()
+        self.process = subprocess.Popen(  # noqa: S603
+            [
+                program,
+                "-displayfd",
+                str(write),
+                "-screen",
+                "0",
+                "1280x1600x24",
+                "-nolisten",
+                "tcp",
+                "-noreset",
+            ],
+            pass_fds=(write,),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        os.close(write)
+        if select.select([read], [], [], 30)[0]:  # it says which number it took, once it is ready
+            said = b""
+            # The end of the line comes separately, and it would stop if nobody were listening any more
+            while not said.endswith(b"\n") and (more := os.read(read, 20)):
+                said += more
+            number = said.decode().strip()
+            self.name = f":{number}" if number.isdigit() else ""
+        os.close(read)
+        if not self.name:
+            log.warning("The screen didn't start, so the browser runs without a window")
+            self.stop()
+
+    @property
+    def works(self):
+        """Whether there is a screen now."""
+        return bool(self.name and self.process and self.process.poll() is None)
+
+    def stop(self):
+        """End it."""
+        if self.process:
+            self.process.kill()
+            self.process.wait()
+            self.process = None
+
+
 class Chrome:
     """One running Chromium, and the pipe to talk to it."""
 
-    def __init__(self, proxy_port):
+    def __init__(self, proxy_port, screen=None):
         program = os.environ.get("CHROME") or next(
             filter(None, map(shutil.which, ("chromium", "google-chrome", "chromium-browser"))), None
         )
@@ -200,8 +261,14 @@ class Chrome:
         self._ready = threading.Condition()
         self._write_lock = threading.Lock()
         self.alive = False
-        for sandbox in (True, False):  # inside Docker, Chromium's own sandbox usually isn't allowed
-            self._start(program, proxy_port, sandbox)
+        # Inside Docker, Chromium's own sandbox usually isn't allowed
+        ways = [
+            (where, sandbox)
+            for where in ([screen.name, ""] if screen and screen.works else [""])
+            for sandbox in (True, False)
+        ]
+        for display, sandbox in ways:
+            self._start(program, proxy_port, sandbox, display)
             try:
                 self.version = self.call("Browser.getVersion", timeout=20)
                 break
@@ -209,17 +276,26 @@ class Chrome:
                 self.stop(keep_profile=True)
         else:
             raise RuntimeError("Chromium didn't start")
-        # The same browser with a window says "Chrome" here, not "HeadlessChrome".
-        self.agent = self.version["userAgent"].replace("HeadlessChrome", "Chrome")
-        log.info("%s started%s", self.version["product"], "" if sandbox else " without its sandbox")
+        self.has_window = bool(display)
+        # With a window it says who it is by itself. Without one it calls itself "HeadlessChrome".
+        self.agent = None if display else self.version["userAgent"].replace("HeadlessChrome", "Chrome")
+        log.info(
+            "%s started %s a window%s",
+            self.version["product"],
+            "with" if display else "without",
+            "" if sandbox else ", without its sandbox",
+        )
 
-    def _start(self, program, proxy_port, sandbox):
-        """Start the program with a pipe at file numbers 3 and 4, which is where it expects one."""
+    def _start(self, program, proxy_port, sandbox, display):
+        """Start the program with a pipe at file numbers 3 and 4, which is where it expects one.
+
+        display: the screen for its window, or "" to run without one
+        """
         to_chrome_read, self._to_chrome = os.pipe()
         self._from_chrome, from_chrome_write = os.pipe()
         arguments = [
             program,
-            "--headless=new",
+            *(["--ozone-platform=x11"] if display else ["--headless=new"]),
             "--remote-debugging-pipe",
             f"--user-data-dir={self.profile}",
             f"--proxy-server=http://127.0.0.1:{proxy_port}",
@@ -235,6 +311,10 @@ class Chrome:
             "--no-first-run",
             "--no-default-browser-check",
             "--mute-audio",
+            # Windows lie on top of each other here, and a covered one would be put to sleep
+            "--disable-backgrounding-occluded-windows",
+            "--disable-renderer-backgrounding",
+            "--disable-background-timer-throttling",
             "--window-size=1280,1600",
             "--lang=en-US",
             *([] if sandbox else ["--no-sandbox"]),
@@ -255,6 +335,7 @@ class Chrome:
             arguments,
             preexec_fn=arrange,
             close_fds=False,
+            env={**os.environ, **({"DISPLAY": display} if display else {})},
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
@@ -398,7 +479,8 @@ class Tab:
     def __enter__(self):
         self.call("Page.enable")
         self.call("Network.enable", maxTotalBufferSize=60_000_000, maxResourceBufferSize=30_000_000)
-        self.call("Network.setUserAgentOverride", userAgent=self.chrome.agent, acceptLanguage="en-US,en")
+        if self.chrome.agent:
+            self.call("Network.setUserAgentOverride", userAgent=self.chrome.agent, acceptLanguage="en-US,en")
         self.call("Page.setDownloadBehavior", behavior="deny")
         return self
 
@@ -457,10 +539,13 @@ class Browser:
 
     def __init__(self):
         self.proxy = Proxy()
+        self.screen = Screen()
         self.places = threading.BoundedSemaphore(TABS)
         self.lock = threading.Lock()
+        self.keeping = threading.Lock()  # one at a time writes down the cookies
         self.chrome = None
         self.busy = 0
+        self.kept_at = 0  # how many pages were opened when the cookies were last written down
         self.visits: dict[str, Visit] = {}
         threading.Thread(target=self._close_idle, daemon=True).start()
 
@@ -469,18 +554,74 @@ class Browser:
         with self.lock:
             old = self.chrome
             if old and (not old.alive or (old.pages >= RESTART_AFTER and not self.busy)):
-                kept = old.all_cookies() if old.alive else {}
+                kept = old.all_cookies() if old.alive else self._kept()
                 old.stop()
-                self.chrome = Chrome(self.proxy.port)
-                self.chrome.give_cookies(kept)
+                self.chrome = None
+                self._new(kept)
             if not self.chrome:
-                self.chrome = Chrome(self.proxy.port)
+                self._new(self._kept())
             self.busy += 1
             return self.chrome
+
+    def _new(self, cookies):
+        """Start a browser and give it the cookies of the one before. The lock is held."""
+        if WINDOW and not self.screen.works:
+            self.screen.stop()
+            self.screen = Screen()  # it stopped, or didn't start the last time
+        self.chrome = Chrome(self.proxy.port, self.screen)
+        try:
+            self.chrome.give_cookies(cookies)
+        except Problem as e:  # one that this version doesn't take
+            log.warning("Some cookies couldn't be put back: %s", e)
 
     def _done(self):
         with self.lock:
             self.busy -= 1
+
+    @staticmethod
+    def _kept():
+        """The cookies that were written to the disk, as all_cookies() returns them."""
+        try:
+            kept = json.loads((Path(STATE_DIR) / "cookies.json").read_text("utf-8")) if STATE_DIR else {}
+        except (OSError, ValueError):
+            return {}
+        return kept if isinstance(kept, dict) else {}
+
+    def keep(self):
+        """Write down the cookies that sites want kept, as any browser does. Those for one visit only aren't among them."""
+        if not STATE_DIR or not self.chrome or not self.chrome.alive:
+            return
+        with self.keeping:
+            now = time.time()
+            kept = {
+                who: [one for one in cookies if one.get("expires", -1) > now]
+                for who, cookies in self.chrome.all_cookies().items()
+            }
+            place = Path(STATE_DIR) / "cookies.json"
+            try:
+                unfinished = place.with_suffix(".part")
+                unfinished.unlink(missing_ok=True)
+                with open(
+                    os.open(unfinished, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8"
+                ) as file:
+                    json.dump(kept, file)
+                unfinished.replace(place)
+            except OSError as e:
+                log.warning("Cookies couldn't be kept: %s", e)
+
+    def forget(self, who):
+        """Throw away everything that sites know about a person."""
+        chrome = self._get()
+        try:
+            with self.lock:
+                for visit in [one for one in self.visits.values() if one.who == who]:
+                    self._end(visit)
+            context = chrome.people.pop(who, None)
+            if context:
+                chrome.call("Target.disposeBrowserContext", browserContextId=context)
+        finally:
+            self._done()
+        self.keep()
 
     def version(self):
         """The name of the running browser."""
@@ -606,6 +747,7 @@ class Browser:
             visit = self.visits.get(number)
             if visit and visit.who == who:
                 self._end(visit)
+        self.keep()  # what the person answered counts for the next time too
 
     def _end(self, visit):
         """Close one. The lock is held."""
@@ -615,8 +757,13 @@ class Browser:
 
     def _close_idle(self):
         """Close the pages of people who went away without saying so."""
+        rounds = 0
         while True:
             time.sleep(5)
+            rounds += 1
+            if rounds % 60 == 0 and self.chrome and self.chrome.pages != self.kept_at:
+                self.kept_at = self.chrome.pages
+                self.keep()
             with self.lock:
                 for visit in list(self.visits.values()):
                     if time.monotonic() - visit.used > VISIT_IDLE or not visit.tab.chrome.alive:
@@ -629,6 +776,7 @@ class Visit:
     def __init__(self, tab, who, width, height):
         self.id, self.who, self.used = secrets.token_urlsafe(16), who, time.monotonic()
         self.tab = tab.__enter__()
+        self.is_held = False  # the mouse button
         self.width, self.height = max(300, min(int(width), 1600)), max(300, min(int(height), 1400))
         tab.call(
             "Emulation.setDeviceMetricsOverride",
@@ -664,14 +812,18 @@ class Visit:
     def do(self, said):
         """Pass on one thing that the person did."""
         what, call = said.get("what"), self.tab.call
-        if what == "click":
+        if what in ("click", "down", "move", "up"):
             x, y = (
                 max(0, min(float(said.get(name) or 0), most))
                 for name, most in (("x", self.width), ("y", self.height))
             )
-            call("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
-            for kind in ("mousePressed", "mouseReleased"):
-                call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1)
+            if what in ("click", "move"):
+                held = {"button": "left", "buttons": 1} if self.is_held else {}
+                call("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y, **held)
+            for kind, when in (("mousePressed", "down"), ("mouseReleased", "up")):
+                if what in ("click", when):
+                    call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1)
+                    self.is_held = when == "down"
         elif what == "scroll":
             far = max(-2000, min(float(said.get("y") or 0), 2000))
             call(
@@ -732,7 +884,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/health":
             return self._send(404, {"error": "Not found."})
         try:
-            return self._send(200, {"ok": True, "browser": self.browser.version()})
+            name = self.browser.version()
+            return self._send(200, {"ok": True, "browser": name, "window": self.browser.chrome.has_window})
         except (Problem, RuntimeError, OSError) as e:
             return self._send(503, {"error": str(e)})
 
@@ -743,8 +896,11 @@ class Handler(BaseHTTPRequestHandler):
             asked = json.loads(self.rfile.read(min(length, 100_000)) or b"{}")
             who = str(asked.get("who") or "")[:40]
             is_known = self.path.startswith("/visit/")  # about a page that is open already
-            url = asked["id"] if is_known else asked["url"]
-            if not isinstance(url, str) or (not is_known and urlsplit(url).scheme not in ("http", "https")):
+            is_forget = self.path == "/forget"
+            url = who if is_forget else asked["id"] if is_known else asked["url"]
+            if not isinstance(url, str) or not url:
+                raise ValueError
+            if not (is_known or is_forget) and urlsplit(url).scheme not in ("http", "https"):
                 raise ValueError
         except (ValueError, KeyError, TypeError):
             return self._send(
@@ -760,6 +916,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/visit":
                 size = (asked.get("width") or 1000, asked.get("height") or 700)
                 return self._send(200, {"id": self.browser.visit(url, who, *size)})
+            if is_forget:
+                self.browser.forget(who)
+                return self._send(200, {"ok": True})
             if self.path == "/visit/end":
                 self.browser.end(url, who)
                 return self._send(200, {"ok": True})
@@ -793,7 +952,9 @@ def main():
         pass
     finally:
         if Handler.browser.chrome:
+            Handler.browser.keep()
             Handler.browser.chrome.stop()
+        Handler.browser.screen.stop()
 
 
 if __name__ == "__main__":

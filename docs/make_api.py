@@ -29,6 +29,7 @@ curl -b jar 'http://localhost:8080/api/recipes?with=chicken&with=cilantro&max_mi
 """
 PARTS = [
     ("manage", "Accounts, settings, names and backups"),
+    ("backups", "Backups of a part, and putting them back"),
     ("recipes", "Recipes and pictures"),
     ("importing", "Importing"),
     ("batch", "Adding many links"),
@@ -41,6 +42,7 @@ WHO = {None: "anyone", "user": "signed in", "admin": "admins"}
 def build():
     """The whole page, as text."""
     from app import (
+        backups,
         batch,
         duplicates,
         importing,
@@ -50,7 +52,7 @@ def build():
         web,
     )  # this registers the addresses
 
-    assert all((batch, duplicates, importing, kitchen, manage, recipes))
+    assert all((backups, batch, duplicates, importing, kitchen, manage, recipes))
 
     out = [INTRO]
     for module, title in PARTS:

@@ -9,13 +9,14 @@ import logging
 import threading
 from html import escape
 
-from . import auth, db, documents, mail
+from . import auth, db, documents, households, mail
 from .manage import _household, _new_user, _password, _sign_in
 from .web import Fail, route
 
 log = logging.getLogger("ladle.accounts")
 
 INVITE_HOURS = 24 * 7
+MOST_INVITES = 20  # of one household that nobody has used yet
 RESET_HOURS = 2  # for one somebody asked for
 RESET_HOURS_ADMIN = 24 * 3  # for one an admin passes on
 
@@ -50,27 +51,70 @@ def _letter(settings, to, subject, words, link, button):
 
 @route("/api/invites", "POST", "admin", slow=True)
 def invite(ctx):
-    """Invite somebody: {"email", "admin", "household_id"}. They choose their own name and password.
+    """Invite somebody: {"email", "admin", "household_id", "manager"}. They choose their own name and password.
 
-    Returns the link, to pass on yourself, and whether it was mailed.
+    "manager" lets them manage that household, "admin" the whole site. Returns the link, to pass on yourself, and whether it
+    was mailed.
     """
-    email = mail.address(ctx.text("email", 200)) if ctx.text("email", 200) else ""
-    if email and ctx.one("SELECT 1 FROM users WHERE email=? COLLATE NOCASE", email):
-        raise Fail("Somebody with that address has an account already.")
     options = {"admin": bool(ctx.data.get("admin"))}
     if ctx.data.get("household_id"):
         options["household_id"] = _household(ctx, ctx.data["household_id"])
+        options["manager"] = ctx.data.get("manager") is True
+    return _invite(ctx, options)
+
+
+@route("/api/households/{id:int}/invites", "POST", "user", slow=True)
+def invite_home(ctx):
+    """Invite somebody without an account to a household that you manage: {"email", "manager"}.
+
+    Answers like /api/invites. When the address of this site isn't set up, the link starts with "/" and nothing is mailed.
+    """
+    household = households.managed(ctx)
+    if not (ctx.admin or ctx.settings["managers_invite"]):
+        raise Fail("On this site, only an admin can invite new people.", 403)
+    open_ones = ctx.one(
+        "SELECT COUNT(*) AS n FROM links WHERE kind='invite' AND expires_at>unixepoch() "
+        "AND json_extract(options,'$.household_id')=?",
+        household["id"],
+    )
+    if open_ones["n"] >= MOST_INVITES:
+        raise Fail(f"There are {MOST_INVITES} invitations that nobody used yet. Take some back first.")
+    options = {"admin": False, "household_id": household["id"], "manager": ctx.data.get("manager") is True}
+    return _invite(ctx, options, household["name"])
+
+
+@route("/api/households/{id:int}/invites/{invite:int}", "DELETE", "user")
+def invite_home_cancel(ctx):
+    """Take back an invitation to a household that you manage."""
+    ctx.con.execute(
+        "DELETE FROM links WHERE kind='invite' AND id=? AND json_extract(options,'$.household_id')=?",
+        (ctx.path["invite"], households.managed(ctx)["id"]),
+    )
+
+
+def _invite(ctx, options, household=""):
+    """Make an invitation and mail it, if there is an address and mail is set up. household: its name, for the message."""
+    email = mail.address(ctx.text("email", 200)) if ctx.text("email", 200) else ""
+    if email and ctx.one("SELECT 1 FROM users WHERE email=? COLLATE NOCASE", email):
+        raise Fail("Somebody with that address has an account already. Add them to the household instead.")
     ctx.lock()
-    if email:  # a new invitation replaces the older one
-        ctx.con.execute("DELETE FROM links WHERE kind='invite' AND email=? COLLATE NOCASE", (email,))
+    if email:  # a new invitation replaces the older one, but not that of a manager of another household
+        ctx.con.execute(
+            "DELETE FROM links WHERE kind='invite' AND email=? COLLATE NOCASE "
+            "AND (? OR json_extract(options,'$.household_id')=?)",
+            (email, ctx.admin, options.get("household_id")),
+        )
+    options["by"] = ctx.uid
     token = auth.new_link(ctx.con, "invite", INVITE_HOURS, email=email, options=json.dumps(options))
-    link = f"{_site(ctx)}/join/{token}"
-    mailed = bool(email) and mail.enabled(ctx.settings)
+    address = _site(ctx)
+    link = f"{address}/join/{token}"
+    mailed = bool(email and address) and mail.enabled(ctx.settings)
     if mailed:
         ctx.con.commit()  # sending can take a while, and nobody should wait for that
         site = ctx.settings["site_name"]
+        where = f"{household} on {site}" if household else site
         words = [
-            f"{ctx.user['display_name']} invited you to {site}, a site with recipes, a meal calendar and shopping lists.",
+            f"{ctx.user['display_name']} invited you to {where}, a site with recipes, a meal calendar and shopping lists.",
             "Choose a name and password to get in. This invitation works for a week.",
         ]
         mail.send(
@@ -163,9 +207,26 @@ def _mail_reset(user_id):
 def _open(ctx):
     """The link in the address, if it still works."""
     link = auth.link_for(ctx.con, ctx.path["token"])
-    if not link:
+    if not link or not _still_stands(ctx, link):
         raise Fail("This link has been used already, or it is too old. Ask for a new one.", 404)
     return link
+
+
+def _still_stands(ctx, link):
+    """Whether whoever made an invitation could still make it. Somebody who no longer manages a household, or was switched
+    off, can't let people into it with a link they kept."""
+    options = json.loads(link["options"])
+    if link["kind"] != "invite" or not options.get("by"):
+        return True
+    return bool(
+        ctx.one(
+            "SELECT 1 FROM users u WHERE id=? AND active=1 AND (is_admin=1 OR (? AND EXISTS(SELECT 1 FROM members m "
+            "WHERE m.user_id=u.id AND m.household_id=? AND m.manager=1)))",
+            options["by"],
+            not options.get("admin") and ctx.settings["managers_invite"],
+            options.get("household_id"),
+        )
+    )
 
 
 @route("/api/links/{token}")
@@ -187,7 +248,8 @@ def link_use(ctx):
         if household and not ctx.one("SELECT 1 FROM households WHERE id=?", household):
             household = None  # it was deleted since
         ctx.data["email"] = link["email"] or ctx.data.get("email", "")
-        _sign_in(ctx, _new_user(ctx, int(bool(options.get("admin"))), household))
+        user_id = _new_user(ctx, int(bool(options.get("admin"))), household, bool(options.get("manager")))
+        _sign_in(ctx, user_id)
         return
     user = ctx.one("SELECT * FROM users WHERE id=? AND active=1", link["user_id"])
     if not user:
@@ -207,7 +269,8 @@ def link_use(ctx):
 def mail_test(ctx):
     """Try out a mail server before saving it, by mailing {"to"}. Takes the same names as the settings."""
     trial, locked = dict(ctx.settings), db.locked_settings()
-    for name in ("smtp_host", "smtp_port", "smtp_security", "smtp_user", "mail_from"):
+    names = ("mail_method", "smtp_host", "smtp_port", "smtp_security", "smtp_user", "mail_from")
+    for name in (*names, "ms_tenant", "ms_client_id"):
         if name in ctx.data and name not in locked:
             trial[name] = mail.CHECKS.get(name, str)(ctx.text(name, 300))
     if "smtp_password" not in locked:
@@ -215,7 +278,15 @@ def mail_test(ctx):
             trial["smtp_password"] = ctx.text("smtp_password", 500)
         elif trial["smtp_host"] != ctx.settings["smtp_host"]:
             trial["smtp_password"] = ""  # the saved one belongs to the saved server
-    if not trial["smtp_host"]:
+    if "ms_client_secret" not in locked:
+        if ctx.text("ms_client_secret", 500):
+            trial["ms_client_secret"] = ctx.text("ms_client_secret", 500)
+        elif trial["ms_client_id"] != ctx.settings["ms_client_id"]:
+            trial["ms_client_secret"] = ""
+    if trial["mail_method"] == "microsoft":
+        if not all(trial[name] for name in mail.NEEDED["microsoft"]):
+            raise Fail("Fill in the directory ID, the application ID and the client secret first.")
+    elif not trial["smtp_host"]:
         raise Fail("Fill in the mail server first.")
     if not trial["mail_from"]:
         raise Fail("Fill in the address the mail comes from.")

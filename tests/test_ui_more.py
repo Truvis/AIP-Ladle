@@ -1019,3 +1019,163 @@ def test_a_part_of_an_ingredient_in_each_step(visit, add):  # noqa: F811
     page.locator(".subs tbody tr").filter(has_text="applesauce").get_by_role("radio").check()
     expect(step(0).first).to_have_text("¼ cup applesauce + ¼ cup butter instead of butter")
     expect(step(1).first).to_have_text("¼ cup applesauce + ¼ cup butter instead of butter")
+
+
+# --- backups, managers, models and mail ----------------------------------------------------------
+
+
+def test_backing_up_a_part_and_putting_it_back(visit, add, people, tmp_path):
+    add("Lemon cake", ["2 lemons"], tags=["dessert"], who="boss")
+    add("Beef stew", ["1 lb beef"], tags=["dinner"], who="boss")
+    page = visit("boss")
+    page.goto("/?tag=dessert")
+    page.get_by_role("link", name="Back up these").click()
+    summary = page.get_by_text(re.compile("^1 of 2 recipes"))
+    expect(summary).to_be_visible()
+    page.get_by_label("Remove dessert").click()
+    expect(page.get_by_text("All 2 recipes")).to_be_visible()
+    page.get_by_label("Course").select_option("dessert")
+    expect(summary).to_be_visible()
+    with page.expect_download() as download:
+        page.get_by_role("link", name="Download this part").click()
+    file = tmp_path / "part.zip"
+    download.value.save_as(file)
+    assert download.value.suggested_filename.startswith("ladle-recipes-")
+    page.get_by_label("Collections").check()
+    expect(page.get_by_text("1 of 2 recipes, collections.")).to_be_visible()
+    page.get_by_label("Recipes", exact=True).uncheck()
+    page.get_by_label("Collections").uncheck()
+    expect(page.get_by_text("Choose at least one")).to_be_visible()
+    with page.expect_download() as download:
+        page.get_by_label("With pictures").first.uncheck()
+        page.get_by_role("link", name="Download everything").click()
+    assert "no-pictures" in download.value.suggested_filename
+    [cake] = people["boss"].get("/api/recipes?q=cake")["recipes"]
+    people["boss"]("DELETE", f"/api/recipes/{cake['id']}")
+    page.get_by_label("Backup", exact=True).set_input_files(file)
+    expect(page.get_by_label("Recipes (1)")).to_be_checked()
+    press(page, "Put back")
+    expect(page.locator(".setting", has_text="What ran before")).to_contain_text("1 of 1 recipes put back")
+    [cake] = people["boss"].get("/api/recipes?q=cake")["recipes"]
+    people["boss"]("DELETE", f"/api/recipes/{cake['id']}")
+    page.goto("/settings/backup")
+    page.get_by_label("Backup", exact=True).set_input_files(
+        {"name": "x.zip", "mimeType": "x", "buffer": b"x"}
+    )
+    expect(page.get_by_role("alert")).to_contain_text("isn't a backup")
+
+
+def test_a_manager_looks_after_a_family(visit, people):
+    page = visit("ana")
+    page.goto("/settings/households")
+    press(page, "New household")
+    page.locator("dialog").get_by_label("Name").fill("The Reeds")
+    press(page, "Create household")
+    home = page.locator(".setting", has_text="The Reeds")
+    home.get_by_role("button", name="Invite somebody new").click()
+    dialog = page.locator("dialog")
+    dialog.get_by_label("What they can do").select_option("1")
+    dialog.get_by_role("button", name="Invite", exact=True).click()
+    link = dialog.get_by_label("Link", exact=True).input_value()
+    assert link.startswith("http") and "/join/" in link
+    page.keyboard.press("Escape")
+    expect(home).to_contain_text("Invited as a manager")
+    other = visit()
+    other.goto(link)
+    other.get_by_label("User name").fill("cara")
+    other.get_by_label("Password").fill("password1")
+    other.locator("form").get_by_role("button").last.click()
+    other.wait_for_url("**/")
+    other.goto("/settings/households")
+    expect(other.locator(".setting", has_text="The Reeds")).to_contain_text("cara (you)")
+    expect(other.get_by_role("button", name="Invite somebody new")).to_be_visible()
+    # An admin sees who manages it, and can change that
+    boss = visit("boss")
+    boss.goto("/settings/people")
+    row = boss.locator(".line", has_text="The Reeds").last
+    expect(row).to_contain_text("managed by Ana, cara")
+    press(boss, "Actions for The Reeds")
+    press(boss, "People and managers")
+    boss.locator("dialog").get_by_label("cara").select_option("")
+    press(boss, "Save")
+    expect(row).to_contain_text("managed by Ana")
+    expect(row).not_to_contain_text("cara")
+    uid = next(one["id"] for one in people["boss"].get("/api/users")["users"] if one["username"] == "cara")
+    people["boss"]("DELETE", f"/api/users/{uid}")
+    [home] = [one for one in people["ana"].get("/api/households")["households"] if one["name"] == "The Reeds"]
+    people["ana"]("DELETE", f"/api/households/{home['id']}")
+
+
+def test_choosing_a_model_from_the_list(visit, people, web):  # noqa: F811
+    people["boss"](
+        "PUT",
+        "/api/settings",
+        {"ai_provider": "openai", "ai_url": web + "/v1", "ai_key": "good", "ai_model": "old"},
+    )
+    page = visit("boss")
+    page.goto("/settings/site")
+    model = page.get_by_label("Model", exact=True)
+    expect(model.locator("option", has_text="old (not offered now)")).to_have_count(1)
+    assert model.locator("option").all_inner_texts()[1:] == ["big", "small", "Another one…"]
+    model.select_option("small")
+    press(page, "Save AI settings")
+    toast(page, "Saved")
+    assert people["boss"].get("/api/settings")["settings"]["ai_model"] == "small"
+    expect(model.locator("option", has_text="big")).to_have_count(1)
+    model.select_option(label="Another one…")
+    page.get_by_label("Name of the model").fill("my-own")
+    press(page, "Save AI settings")
+    page.wait_for_timeout(300)
+    assert people["boss"].get("/api/settings")["settings"]["ai_model"] == "my-own"
+    # Without a key nothing is asked yet
+    press(page, "Claude")
+    expect(page.get_by_text("Fill in the API key, and the models are listed here")).to_be_visible()
+    people["boss"]("PUT", "/api/settings", {"ai_provider": "off", "ai_url": "", "ai_model": ""})
+
+
+def test_choosing_how_mail_is_sent(visit, people):
+    page = visit("boss")
+    page.goto("/settings/site")
+    page.get_by_label(re.compile("^Service")).select_option("yahoo")
+    assert page.get_by_label("Mail server", exact=True).input_value() == "smtp.mail.yahoo.com"
+    assert (
+        page.get_by_role("textbox", name="Port").input_value() == "465"
+        and page.get_by_label("Security").input_value() == "ssl"
+    )
+    press(page, "Microsoft 365 or Exchange Online")
+    page.get_by_label("Directory (tenant) ID").fill("example.com")
+    page.get_by_label("Application (client) ID").fill("nonsense")
+    press(page, "Save email settings")
+    toast(page, "looks like")
+    page.get_by_label("Application (client) ID").fill("11111111-2222-3333-4444-555555555555")
+    page.get_by_label("Client secret").fill("hush")
+    page.get_by_label("Mail comes from").fill("recipes@example.com")
+    press(page, "Save email settings")
+    toast(page, "Saved")
+    expect(page.get_by_label("Client secret")).to_have_attribute("placeholder", re.compile("^Saved"))
+    assert people["boss"].get("/api/boot")["mail"]
+    clean = {"mail_method": "smtp", "ms_tenant": "", "ms_client_id": "", "smtp_host": "", "mail_from": ""}
+    people["boss"]("PUT", "/api/settings", {**clean, "smtp_port": "587", "smtp_security": "starttls"})
+
+
+def test_from_a_count_to_its_recipes(visit, add, people, web):  # noqa: F811
+    add("No idea how many", ["1 cup gribblefruit"], servings=None, source_url=web + "/blocked", who="boss")
+    page = visit("boss")
+    page.goto("/settings/tools")
+    page.locator(".line", has_text="don’t say how many they serve").get_by_role("link", name="Look").click()
+    expect(page.get_by_role("link", name="No idea how many")).to_be_visible()
+    expect(page.locator(".chips")).to_contain_text("Without servings")
+    page.goto("/settings/tools")
+    press(page, "Fill in what is missing")
+    history = page.locator(".setting", has_text="What ran before")
+    expect(history).to_contain_text("1 not possible", timeout=20000)
+    history.get_by_text("Which ones, and why").first.click()
+    expect(history.get_by_role("link", name="No idea how many")).to_be_visible()
+    page.locator(".line", has_text="learned from recipes").get_by_role("link", name="Look").click()
+    expect(page.locator("#main")).to_contain_text("gribblefruit")
+    page.get_by_role("button", name=re.compile("^Approve all")).click()
+    page.locator("dialog").get_by_role("button", name="Approve").click()
+    expect(page.locator("#main")).to_contain_text("Every ingredient is recognized")
+    with_food = people["boss"].get("/api/names")["foods"]
+    number = next(one["id"] for one in with_food if one["name"] == "gribblefruit")
+    people["boss"]("DELETE", f"/api/names/food/{number}")

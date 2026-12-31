@@ -3,6 +3,7 @@ import { api, state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
 import { dayOf, plural, showDay } from '../format.js'
 import { suggestionView } from '../improve.js'
+import { openRemote } from '../remote.js'
 import { checkbox, confirmAction, guard, segmented, toast } from '../widgets.js'
 import { layout, section } from './settings.js'
 
@@ -13,7 +14,10 @@ const JOBS = {
   refetch: 'Fill in from the original pages',
   ai: 'Let AI go over the recipes',
   check: 'Check for damage',
+  restore: 'Put back from a backup',
 }
+const CHECK_NAMES = '/settings/names?show=check'
+const hasGaps = (found) => ['unclear', 'no_nutrition', 'no_servings', 'no_time'].some((name) => found[name] > 0)
 const STATES = { running: 'Running', done: 'Done', stopped: 'Stopped', failed: 'Failed' }
 
 /** What a finished job did, in words. */
@@ -34,9 +38,32 @@ export default async function toolsPage(root, params) {
   const running = h('div')
   const history = h('div')
   const suggestions = h('div.stack')
+  let again = false
   let onlyGaps = true
   let apply = false
   let wasRunning = null
+  const problemLists = new Map() // job -> its list, kept so that redrawing doesn't close one that is being read
+  const fillText = h('p.help')
+  const fillButton = h(
+    'div.stack.tight',
+    { hidden: true },
+    h(
+      'div',
+      h(
+        'button.btn.main',
+        {
+          type: 'button',
+          'data-job': 'fill',
+          onclick: (event) =>
+            start(fillButton.dataset.kind, {
+              ...(fillButton.dataset.kind === 'refetch' && state.site.ai && { then: 'ai' }),
+            })(event),
+        },
+        'Fill in what is missing',
+      ),
+    ),
+    fillText,
+  )
 
   const start = (kind, options = {}) =>
     guard(async () => {
@@ -44,28 +71,62 @@ export default async function toolsPage(root, params) {
       await load()
     })
 
-  /** The counts of what could be better. Each leads to where it can be dealt with. */
+  /** The counts of what could be better. Each opens the recipes it is about, and says what fixes it. */
   function drawCounts({ counts: found, size }) {
-    const line = (count, text, ...more) =>
-      h('div.line', h('b.count-number', count.toLocaleString()), h('span.grow', text), more)
-    const link = (href, text) => h('a', { href }, text)
+    const line = (count, text, help, href) =>
+      count > 0 &&
+      h(
+        'div.line',
+        h('b.count-number', count.toLocaleString()),
+        h('span.grow', text, help && h('span.help', help)),
+        href && h('a', { href }, 'Look'),
+      )
+    const gap = (name, text, help) => line(found[name], text, help, `/?gap=${name}`)
+    const online = !state.site.offline
     fill(
       counts,
       line(found.recipes, `recipes. The database is ${(size / 1_048_576).toFixed(1)} MB, without pictures.`),
-      found.no_notes > 0 &&
-        line(found.no_notes, 'came from the web and have no notes here. Older versions didn’t read those'),
-      found.unclear > 0 &&
-        line(found.unclear, 'have steps that leave the cook guessing, such as “mix the sauce ingredients”'),
-      found.no_nutrition > 0 &&
-        line(found.no_nutrition, 'have no nutrition at all, mostly because the servings or amounts are missing'),
-      found.estimated > 0 && line(found.estimated, 'have nutrition that is an estimate'),
-      found.no_picture > 0 && line(found.no_picture, 'have no picture'),
-      found.no_time > 0 && line(found.no_time, 'don’t say how long they take'),
-      found.no_servings > 0 && line(found.no_servings, 'don’t say how many they serve'),
-      found.unread > 0 && line(found.unread, 'have a line in which no food was found', link('/settings/names', 'Look')),
-      found.learned > 0 &&
-        line(found.learned, 'foods were learned from recipes and not checked yet', link('/settings/names', 'Look')),
+      online &&
+        gap(
+          'no_notes',
+          'came from the web, and their page hasn’t been read for notes yet',
+          'Many pages have none. Once a page was read, it no longer counts here.',
+        ),
+      gap('unclear', 'have steps that leave the cook guessing, such as “mix the sauce ingredients”'),
+      gap(
+        'no_nutrition',
+        'have no nutrition at all',
+        'Mostly because the servings or the amounts are missing. Once those are there, it is worked out by itself.',
+      ),
+      gap('no_servings', 'don’t say how many they serve'),
+      gap('no_time', 'don’t say how long they take'),
+      gap('no_picture', 'have no picture'),
+      gap('no_steps', 'have no steps'),
+      line(
+        found.unread,
+        'have a line in which no food was found',
+        'Say what each word is, or that it isn’t a food.',
+        CHECK_NAMES,
+      ),
+      line(
+        found.learned,
+        'foods were learned from recipes and not checked yet',
+        'You can approve them all at once.',
+        CHECK_NAMES,
+      ),
+      gap(
+        'estimated',
+        'have nutrition that is an estimate',
+        'Nothing is wrong with these. The site gave no numbers, so they were added up from the ingredients.',
+      ),
     )
+    const pages = online ? found.not_looked : 0
+    const byAi = 'AI goes over what is still missing, and lists its suggestions here for you to approve.'
+    fillButton.hidden = !pages && !(state.site.ai && hasGaps(found))
+    fillButton.dataset.kind = pages ? 'refetch' : 'ai'
+    fillText.textContent = pages
+      ? `Opens ${plural(pages, 'page')} that ${pages === 1 ? 'recipe' : 'recipes'} came from, a few seconds for each. ${state.site.ai ? `Then ${byAi}` : ''}`
+      : byAi
   }
 
   function drawJobs({ jobs }) {
@@ -96,7 +157,7 @@ export default async function toolsPage(root, params) {
       earlier.map((job) =>
         h(
           'div.line',
-          h('span.grow', h('b', JOBS[job.kind]), h('span.help', outcome(job))),
+          h('span.grow', h('b', JOBS[job.kind]), h('span.help', outcome(job)), job.problems > 0 && problemsOf(job)),
           h('span.soft', `${STATES[job.state]}, ${showDay(dayOf(job.created_at))}`),
         ),
       ),
@@ -104,6 +165,52 @@ export default async function toolsPage(root, params) {
     )
     for (const button of root.querySelectorAll('[data-job]')) button.disabled = Boolean(now)
     return now?.id
+  }
+
+  /** The recipes that a job could do nothing for, by reason, with what can still be done. Read when it is opened. */
+  function problemsOf(job) {
+    if (problemLists.has(job.id)) return problemLists.get(job.id)
+    const list = h('div')
+    const draw = guard(async () => {
+      const { problems } = await api(`/api/tools/jobs/${job.id}/problems`)
+      const row = (one) =>
+        h(
+          'div.line',
+          h(
+            'span.grow.wrap',
+            h('a', { href: `/recipe/${one.id}` }, one.title),
+            h('span.help', [one.source_name, one.note].filter(Boolean).join(': ')),
+          ),
+          job.kind === 'refetch' &&
+            ['blocked', 'busy', 'no_recipe'].includes(one.code) &&
+            state.site.browser &&
+            h(
+              'button.link',
+              {
+                type: 'button',
+                onclick: guard(async () => {
+                  const page = await openRemote(one.source_url)
+                  if (!page) return
+                  const { changed } = await api(`/api/recipes/${one.id}/fill`, 'POST', { html: page.html })
+                  toast(changed ? 'Filled in' : 'The page has nothing more')
+                  await draw()
+                }),
+              },
+              'Open here',
+            ),
+          one.source_url && h('a', { href: one.source_url, target: '_blank', rel: 'noopener noreferrer' }, 'Its page'),
+        )
+      fill(
+        list,
+        problems.slice(0, 200).map(row),
+        problems.length > 200 && h('p.help', `And ${problems.length - 200} more.`),
+        !problems.length && h('p.help', 'All of them have been dealt with.'),
+      )
+    })
+    const ontoggle = () => box.open && !list.childElementCount && draw()
+    const box = h('details', { ontoggle }, h('summary', 'Which ones, and why'), list)
+    problemLists.set(job.id, box)
+    return box
   }
 
   /** What AI suggested and nobody has decided about yet. */
@@ -193,7 +300,7 @@ export default async function toolsPage(root, params) {
     '/settings/tools',
     running,
     suggestions,
-    section('Your library', null, counts),
+    section('Your library', 'What could be better, and what helps.', counts, fillButton),
     section(
       'Read everything again',
       'After an update, or a change to the standard names, this happens by itself.',
@@ -211,7 +318,11 @@ export default async function toolsPage(root, params) {
           'p',
           'Opens the page each recipe came from once more, and fills in what is missing here: a picture, times, servings, nutrition, notes and headings for the ingredients. What you changed yourself stays as it is.',
         ),
-        h('div', jobButton('refetch', 'Fill in from the original pages')),
+        checkbox('Also open pages that were read before', false, (on) => (again = on)),
+        h(
+          'div',
+          jobButton('refetch', 'Fill in from the original pages', () => ({ again })),
+        ),
         browser,
       ),
     section(

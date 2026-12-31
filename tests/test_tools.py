@@ -6,8 +6,9 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+import requests
 
-from app import ai, config, db, images, tools
+from app import ai, config, db, images, recipes, tools
 from app.vocab import Vocab
 
 VAGUE = "Mix the sauce ingredients in a small dish for 5 minutes. See notes."
@@ -419,3 +420,127 @@ def test_the_state_of_the_browser(boss, people, monkeypatch):
     monkeypatch.setattr(config, "BROWSER_URL", "http://127.0.0.1:9")  # set up, but not running
     assert boss.get("/api/tools/browser") == {"set_up": True, "browser": None}
     people["ana"].get("/api/tools/browser", status=403)
+
+
+# --- what is missing, and doing something about it -----------------------------------------------
+
+
+def test_each_count_leads_to_its_recipes(boss):
+    add(boss, "Whole", servings=4, total_min=20)
+    add(boss, "Bare", notes="")
+    add(boss, "From the web", source_url="https://a.test/x", notes="")
+    boss(
+        "POST",
+        "/api/recipes",
+        {"title": "Odd", "ingredients": ["zzyzx qwrt"], "steps": ["Mix."], "servings": 1},
+    )
+    counts = boss.get("/api/tools")["counts"]
+    for name in recipes.GAPS:
+        assert boss.get(f"/api/recipes?gap={name}")["total"] == counts[name], name
+    assert counts["no_notes"] == 1 and counts["no_servings"] == 2 and counts["not_looked"] == 1
+    assert boss.get("/api/recipes?gap=nonsense")["total"] == 0
+
+
+def test_a_page_is_only_opened_once(boss, web, monkeypatch):
+    """Many pages have no notes. Once a page was read, it no longer counts, and isn't opened again unless somebody asks."""
+    monkeypatch.setattr(tools, "BETWEEN_PAGES", 0)
+    add(boss, "Tacos", notes="", source_url=web + "/jsonld")
+    with db.session() as con:
+        con.execute("UPDATE recipes SET notes='', author=''")
+    assert boss.get("/api/tools")["counts"]["no_notes"] == 1
+    assert run(boss, "refetch")["done"] == 1
+    assert boss.get("/api/tools")["counts"]["no_notes"] == 0
+    with db.session() as con:
+        con.execute("UPDATE recipes SET notes='', author=''")  # as if the page had none
+    assert boss.get("/api/tools")["counts"]["not_looked"] == 0
+    assert run(boss, "refetch")["done"] == 0
+    assert run(boss, "refetch", again=True)["done"] == 1
+    assert run(boss, "refetch", again=True, gap="no_steps")["done"] == 0
+
+
+def test_an_import_has_read_its_page(boss, web):
+    found = boss("POST", "/api/import", {"url": web + "/jsonld"})
+    rid = boss("POST", "/api/recipes", {**found, "notes": ""})["id"]
+    assert boss.get("/api/tools")["counts"]["no_notes"] == 0
+    assert "looked_at" not in boss.get(f"/api/recipes/{rid}")
+
+
+def test_which_pages_didnt_work_and_why(boss, web, people, monkeypatch):
+    monkeypatch.setattr(tools, "BETWEEN_PAGES", 0)
+    shut = add(boss, "Shut", source_url=web + "/blocked")
+    add(boss, "Gone", source_url=web + "/nowhere")
+    job = run(boss, "refetch")
+    assert job["failed"] == 2
+    assert next(one for one in boss.get("/api/tools")["jobs"] if one["id"] == job["id"])["problems"] == 2
+    problems = boss.get(f"/api/tools/jobs/{job['id']}/problems")["problems"]
+    assert [(one["title"], one["code"]) for one in problems] == [("Shut", "blocked"), ("Gone", "missing")]
+    people["ana"].get(f"/api/tools/jobs/{job['id']}/problems", 403)
+    # Somebody opens the page and sends it
+    assert boss("POST", f"/api/recipes/{shut}/fill", {}, 422)["code"] == "blocked"
+    page = requests.get(web + "/jsonld").text
+    assert boss("POST", f"/api/recipes/{shut}/fill", {"html": page})["changed"]
+    assert boss.get(f"/api/recipes/{shut}")["servings"]
+    left = boss.get(f"/api/tools/jobs/{job['id']}/problems")["problems"]
+    assert [one["title"] for one in left] == ["Gone"]
+    people["ana"]("POST", f"/api/recipes/{shut}/fill", {"html": page}, status=403)
+    plain = add(boss, "Typed in")
+    assert "no link" in boss("POST", f"/api/recipes/{plain}/fill", {}, 400)["error"]
+
+
+def test_ai_goes_on_where_the_pages_end(boss, model, web, monkeypatch):
+    monkeypatch.setattr(tools, "BETWEEN_PAGES", 0)
+    add(boss)
+    job = run(boss, "refetch", then="ai")
+    end = time.time() + 20
+    while time.time() < end:
+        latest = boss.get("/api/tools")["jobs"][0]
+        if latest["kind"] == "ai" and latest["state"] != "running":
+            break
+        time.sleep(0.05)
+    assert latest["id"] == job["id"] + 1 and latest["state"] == "done" and latest["done"] == 1
+    boss("PUT", "/api/settings", {"ai_provider": "off"})
+    boss("POST", "/api/tools/jobs", {"kind": "refetch", "then": "ai"}, status=400)
+
+
+def test_dealing_with_unknown_and_learned_foods(boss):
+    boss(
+        "POST",
+        "/api/recipes",
+        {
+            "title": "Odd",
+            "ingredients": ["2 cups gribblefruit", "1 tbsp wuggle", "topping:"],
+            "steps": ["Mix."],
+        },
+    )
+    names = boss.get("/api/names")
+    fresh = {one["name"]: one["id"] for one in names["learned"]}
+    assert {"gribblefruit", "wuggle"} <= set(fresh)
+    assert boss("POST", "/api/names/learned", {"ids": [fresh["gribblefruit"]]})["approved"] == 1
+    left = {one["name"] for one in boss.get("/api/names")["learned"]}
+    assert "wuggle" in left and "gribblefruit" not in left
+    # "It isn't a food" takes it off both the list and the count
+    boss("DELETE", f"/api/names/food/{fresh['wuggle']}")
+    assert "wuggle" not in {one["name"] for one in boss.get("/api/names")["unknown"]}
+    assert boss.get("/api/tools")["counts"]["unread"] == 0
+    boss("POST", "/api/names/not-food", {"text": "assembly"})
+    assert "is the name of a food" in boss("POST", "/api/names/not-food", {"text": "rice"}, 400)["error"]
+    boss("POST", "/api/names/not-food", {"text": "!!"}, status=400)
+    with db.session() as con:
+        con.execute("DELETE FROM aliases WHERE scope='food' AND food_id IS NULL")
+        con.execute("DELETE FROM foods WHERE name IN ('gribblefruit','wuggle')")
+
+
+def test_models_that_cant_read_are_left_out():
+    names = "gpt-5.5 gpt-4o-mini text-embedding-3-small tts-1 whisper-1 gpt-image-1 omni-moderation-latest nomic-embed-text"
+    names += (
+        " gemma3:4b claude-haiku-5-5 gpt-4o-transcribe gpt-4o-audio-preview chatgpt-4o-latest qwen3-vl:8b"
+    )
+    kept = [name for name in names.split() if not ai.NOT_FOR_TEXT.search(name)]
+    assert kept == [
+        "gpt-5.5",
+        "gpt-4o-mini",
+        "gemma3:4b",
+        "claude-haiku-5-5",
+        "chatgpt-4o-latest",
+        "qwen3-vl:8b",
+    ]

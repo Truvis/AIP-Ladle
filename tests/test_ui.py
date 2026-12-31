@@ -387,7 +387,7 @@ def test_several_links_at_once(visit, web, people, add):
     for group in (
         "Look like one you have (1)",
         "Not a whole recipe (1)",
-        "Need your own browser (1)",
+        "Ask for a person (1)",
         "Already here (1)",
         "Added (1)",
     ):
@@ -601,7 +601,7 @@ def test_ai(visit, people, web):
     )
     press(boss, "Check connection")
     toast(boss, "Connected. 1 model")
-    assert boss.get_by_label("Model").input_value() == "gemma3:4b"
+    assert boss.get_by_label("Model", exact=True).input_value() == "gemma3:4b"
     press(boss, "Save AI settings")
     expect(boss.get_by_text("Use AI when a page has no readable recipe")).to_be_visible()
 
@@ -1584,9 +1584,6 @@ def test_site_settings(visit, people):
     switch.click()
     page.wait_for_timeout(300)
     assert people["guest"].get("/api/boot")["public_browsing"]
-    with page.expect_download() as download:
-        page.get_by_role("link", name="Download a backup").click()
-    assert download.value.suggested_filename.endswith(".zip")
     press(page, "Claude")
     expect(page.get_by_text("Nothing else is sent")).to_be_visible()
     press(page, "Off")
@@ -1605,10 +1602,10 @@ def test_people(visit, people):
     press(page, "Add person")
     toast(page, "at least 8")
     box("Password").fill("password1")
-    dialog.get_by_label("Admin").check()
+    dialog.get_by_label("What they can do").select_option("admin")
     press(page, "Add person")
     row = page.locator(".person", has_text="dee")
-    expect(row).to_contain_text("Admin")
+    expect(row).to_contain_text("Site admin")
     choose = lambda name: (
         press(page, "Actions for dee"),
         row.get_by_role("button", name=name, exact=True).click(),
@@ -1621,7 +1618,7 @@ def test_people(visit, people):
     box("Name").fill("Dee Dee")
     box("Email").fill("dee@home.test")
     dialog.get_by_label("Next door").check()
-    dialog.get_by_label("Admin: can change").uncheck()
+    dialog.get_by_label("Site admin: can change").uncheck()
     dialog.get_by_label("Can sign in").uncheck()
     press(page, "Save")
     expect(page.locator(".line", has_text="Next door").last).to_contain_text("1 person")

@@ -14,9 +14,10 @@ const PASSED_ON = ['Enter', 'Backspace', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLe
 /**
  * Shows a page until there is a recipe in it, or the person says that this is the page.
  * @param {string} url
- * @returns {Promise<{url: string, html: string}|undefined>} The page as it is then. undefined when it was closed.
+ * @param {{title?: string, canSkip?: boolean}} [options] canSkip: for one of several, with a button to go to the next.
+ * @returns {Promise<{url: string, html: string}|'skip'|undefined>} The page as it is then. undefined when it was closed.
  */
-export async function openRemote(url) {
+export async function openRemote(url, { title = 'Open the page here', canSkip = false } = {}) {
   const width = Math.max(300, Math.min(632, window.innerWidth - 40))
   const height = Math.max(360, Math.min(900, Math.round(window.innerHeight * 0.5)))
   const say = (what, more = {}) => api('/api/import/visit', 'POST', { id, what, ...more })
@@ -25,7 +26,13 @@ export async function openRemote(url) {
 
   const status = h('p.help', { role: 'status' }, 'Opening the page…')
   const address = h('span.help.wrap', url)
-  const screen = h('img.remote', { alt: 'The page. Click in it, or type.', tabindex: '0', width, height })
+  const screen = h('img.remote', {
+    alt: 'The page. Click in it, or type.',
+    tabindex: '0',
+    width,
+    height,
+    draggable: 'false',
+  })
 
   /** Passes on one thing that the person did. One after another, so that letters keep their order. */
   let before = Promise.resolve()
@@ -45,13 +52,29 @@ export async function openRemote(url) {
     typing.value = ''
   }
 
-  screen.addEventListener('click', (event) => {
+  /* The mouse or finger goes along as it is: some sites want a button to be held for a while, or something to be dragged. */
+  const placeOf = (event) => {
     const box = screen.getBoundingClientRect()
-    const x = ((event.clientX - box.left) * width) / box.width
-    const y = ((event.clientY - box.top) * height) / box.height
+    return {
+      x: ((event.clientX - box.left) * width) / box.width,
+      y: ((event.clientY - box.top) * height) / box.height,
+    }
+  }
+  let isMoving = false // whether a movement is still on its way. The ones in between are left out.
+  screen.addEventListener('pointerdown', (event) => {
+    if (event.button) return
+    event.preventDefault()
     screen.focus({ preventScroll: true })
-    pass('click', { x, y })
+    screen.setPointerCapture(event.pointerId)
+    pass('down', placeOf(event))
   })
+  screen.addEventListener('pointermove', (event) => {
+    if (isMoving) return
+    isMoving = true
+    pass('move', placeOf(event)).finally(() => (isMoving = false))
+  })
+  for (const name of ['pointerup', 'pointercancel'])
+    screen.addEventListener(name, (event) => !event.button && pass('up', placeOf(event)))
   screen.addEventListener(
     'wheel',
     (event) => {
@@ -69,7 +92,7 @@ export async function openRemote(url) {
   })
 
   const answer = await dialog(
-    'Open the page here',
+    title,
     (close) => {
       const take = guard(async () => {
         const page = await say('take')
@@ -116,9 +139,13 @@ export async function openRemote(url) {
         ),
         h(
           'p.help',
-          'What you do and type goes through this server to the site. It remembers you there until it restarts.',
+          'What you do and type goes through this server to the site. It keeps the site’s cookies, so you usually answer only once.',
         ),
-        h('div', h('button.btn', { type: 'button', onclick: take }, icon('check'), 'Use the page as it is')),
+        h(
+          'div.row',
+          h('button.btn', { type: 'button', onclick: take }, icon('check'), 'Use the page as it is'),
+          canSkip && h('button.btn.quiet', { type: 'button', onclick: () => close('skip') }, 'Skip this site'),
+        ),
       )
     },
     undefined,

@@ -33,7 +33,8 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
    ├─ app/databases.py   what the databases hold, their sources, and updates from a file
    │   └─ app/releases.py    reading the official tables as they are published
    ├─ app/about.py       the version and what is installed; what changed is in app/changes.md
-   └─ app/manage.py      accounts, settings, standard names, backups
+   ├─ app/backups.py     backups of a part, and putting parts back
+   └─ app/manage.py      accounts, settings, standard names, backups of everything
              │
              ├─ app/ingredients.py   "1 1/2 lb chicken thighs" to amount, unit and food; adding up
              ├─ app/vocab.py         the dictionary of standard names
@@ -75,7 +76,7 @@ When in doubt it shows nothing. If you change it, compare the steps of many real
 
 ## An import
 
-1. `app/download.py` gets the page, with the headers a real browser sends. When a site refuses, or the page has no recipe until its scripts run, `app/browser.py` asks the browser container. When a site asks for a person, `visit()` in `app/importing.py` lets somebody look at the page and click in it (`js/remote.js`, `/visit` in `browser/serve.py`). Each person has cookies of their own there. When that is refused too, the link waits with the code "blocked" for the extension. Before connecting it checks that the address is public, and it checks again at the moment of connecting and after every redirect.
+1. `app/download.py` gets the page, with the headers a real browser sends. When a site refuses, or the page has no recipe until its scripts run, `app/browser.py` asks the browser container. When a site asks for a person, `visit()` in `app/importing.py` lets somebody look at the page and click in it (`js/remote.js`, `/visit` in `browser/serve.py`). Each person has cookies of their own there, which are kept in a volume of the container. The browser has a real window, on a screen in memory (Xvfb), so that it says everything about itself that any Chrome says. Don't make it claim something that isn't so: when a site isn't satisfied, a person answers it. When that is refused too, the link waits with the code "blocked" for the extension. Before connecting it checks that the address is public, and it checks again at the moment of connecting and after every redirect.
 2. `app/importer.py` tries its readers in order: published data (JSON-LD), microdata, recipe-scrapers, known recipe cards, headings and lists. Each one only fills in what is still missing. AI comes last, if it is on. The page itself is always read too (`app/page.py`), because the data that sites publish never has the notes, and sometimes lacks groups or amounts. A list from the page replaces a published one only if it says the same and more (`_improve()`). If there is no recipe, `app/links.py` looks for the link that leads to it.
 3. It also collects the photos in the main part of the page. `_copy_pictures()` in `app/importing.py` downloads them, and drops small ones and second copies of the same photo.
 4. `preview()` adds standard tags: ingredients from the dictionary, and course and cuisine from the site's own labels or, without those, from `app/dish_seed.txt`. Diet tags only ever come from the site. It also looks for the same recipe with `find()` in `app/duplicates.py`. The person checks everything in the form, and only then is it saved.
@@ -118,7 +119,15 @@ These are the only places that contact another machine: `app/download.py` and `a
 
 ## Mail and links that let somebody in
 
-Nothing is sent until an admin sets up a mail server. Invitations and links for a new password are random tokens of which only a hash is kept (`links` table). They work once. The address in such mail comes from the setting `site_url`, never from the request, so nobody can have a link sent that leads to another site. Asking for a new password always gets the same answer, whether or not the account exists. The password of the mail server and the AI key (`SECRETS` in `app/db.py`) are never sent to a browser and left out of backups.
+Nothing is sent until an admin sets up a mail server. Invitations and links for a new password are random tokens of which only a hash is kept (`links` table). They work once. The address in such mail comes from the setting `site_url`, never from the request, so nobody can have a link sent that leads to another site. Asking for a new password always gets the same answer, whether or not the account exists. The password of the mail server, the secret for Microsoft 365 and the AI key (`SECRETS` in `app/db.py`) are never sent to a browser and left out of backups.
+
+Whoever manages a household can make invitations too. They hold the number of the household and of the person who made them, and only work while that person could still make them (`_still_stands()` in `app/accounts.py`).
+
+Exchange Online doesn't take a password from programs. With `mail_method` set to `microsoft`, `app/mail.py` gets a key for an app that an admin registered, and hands the finished message to Microsoft Graph.
+
+## Backups
+
+`make_backup()` in `app/manage.py` copies the whole database. `app/backups.py` makes a `part.json` with chosen areas; its functions `_recipes()`, `_names()` and so on read with the rights of a `Ctx`, so a part never has more than its maker can see. The same functions read the database inside a backup of everything, so that parts can be taken out of either. Putting back is a job, like those in `app/tools.py`. A recipe is recognized by its title and the moment it was added, never by its number, because that can be another recipe's by now. If you add a column that people fill in, add it there too.
 
 ## Standard names
 
@@ -166,6 +175,8 @@ A page is a function that draws into the element it is given and may return a cl
 | Name a source | `app/sources.txt` |
 | Correct a food's nutrition, cup or piece weight | `app/nutrition_seed.txt`, then raise `VERSION` in `app/upkeep.py` |
 | Recognize another dish | `app/dish_seed.txt` |
+| Add a mail service to the list | `SERVICES` in `app/static/js/pages/mail.js` |
+| Count something else that recipes can miss | `GAPS` in `app/recipes.py`, and its name in `app/static/js/pages/browse.js` |
 | Add another AI service | `_ASK`, `DEFAULT_URL` and `TIMEOUT` in `app/ai.py`, and `PROVIDERS` in `app/static/js/pages/settings.js` |
 | Add a column | The table in `SCHEMA`, and a line in `NEW_COLUMNS`, both in `app/db.py` |
 | Add a page | A function in `app/static/js/pages`, and a line in `ROUTES` in `app/static/js/app.js` |
@@ -199,7 +210,8 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_steps.py` | The ingredients below each step |
 | `tests/test_combinations.py` | Features together: out in every format and back in, tags and foods with one name, filters combined |
 | `tests/test_offline.py` | That nothing is contacted unless somebody asks for it |
-| `tests/test_tools.py` | Jobs over all recipes, AI suggestions, earlier versions |
+| `tests/test_tools.py` | Jobs over all recipes, AI suggestions, earlier versions, what is missing |
+| `tests/test_backups.py` | Backups of everything and of a part, filters, and putting them back |
 | `tests/test_regressions.py` | Bugs that were found, so they can't come back. Random input. Many people at once |
 | `tests/test_ui.py` | The interface in Chrome, on a server of its own: every page, six widths, light and dark |
 | `tests/test_ui_more.py` | The same for collections, typing, nutrition, pantry, files and tools |

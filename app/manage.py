@@ -1,10 +1,13 @@
 """Running the site: signing in, people, settings, the dictionary of standard names, and backups."""
 
+import contextlib
 import json
+import logging
 import re
 import shutil
 import sqlite3
 import tempfile
+import threading
 import time
 import zipfile
 from datetime import datetime
@@ -14,12 +17,14 @@ from pathlib import Path
 from starlette.background import BackgroundTask
 from starlette.responses import FileResponse
 
-from . import VERSION, ai, auth, config, data, databases, db, households, images, mail
-from .recipes import VISIBILITIES, remove, visible
+from . import VERSION, ai, auth, browser, config, data, databases, db, download, households, images, mail
+from .recipes import UNREAD, VISIBILITIES, remove, visible
 from .upkeep import rebuild
 from .ingredients import UNIT_WORDS, UNITS, parse
 from .vocab import FOOD_KINDS, Vocab, add_alias, key
 from .web import Fail, as_id, route
+
+log = logging.getLogger("ladle")
 
 # --- signing in ----------------------------------------------------------------------------------
 
@@ -32,6 +37,7 @@ def boot(ctx):
         "site_name": settings["site_name"],
         "public_browsing": settings["public_browsing"],
         "open_registration": settings["open_registration"],
+        "managers_invite": settings["managers_invite"],
         "version": VERSION,
         "needs_setup": not ctx.one("SELECT 1 FROM users"),
         "user": None,
@@ -91,10 +97,11 @@ def _email(ctx, user_id=0):
     return email
 
 
-def _new_user(ctx, admin=0, household=None):
+def _new_user(ctx, admin=0, household=None, manager=False):
     """Create an account from username, name and password. Returns its id.
 
     household: the one they come into, or None for one of their own. The first account gets the one that is there already.
+    manager: whether they manage it. The first one in a household always does.
     """
     username = _username(ctx)
     email = _email(ctx)
@@ -107,7 +114,7 @@ def _new_user(ctx, admin=0, household=None):
         "INSERT INTO users(username, display_name, password, is_admin, household_id, email) VALUES(?,?,?,?,?,?)",
         (username, name, password, admin, household, email),
     ).lastrowid
-    households.join(ctx.con, household, user_id)
+    households.join(ctx.con, household, user_id, manager)
     return user_id
 
 
@@ -198,10 +205,20 @@ def me(ctx):
 
 @route("/api/users", need="admin")
 def users(ctx):
-    """Everyone with an account, each with the ids of their "households", and the households themselves."""
+    """Everyone with an account, each with the ids of their "households", and the households with their "members"."""
     in_them: dict[int, list[int]] = {}
     for row in ctx.all("SELECT user_id, household_id FROM members ORDER BY household_id"):
         in_them.setdefault(row["user_id"], []).append(row["household_id"])
+    homes = ctx.all("SELECT id, name FROM households ORDER BY id")
+    members: dict[int, list[dict]] = {}
+    for row in ctx.all(
+        "SELECT m.household_id, m.manager, u.id, u.display_name AS name FROM members m JOIN users u ON u.id=m.user_id "
+        "ORDER BY m.manager DESC, m.rowid"
+    ):
+        members.setdefault(row.pop("household_id"), []).append(row)
+    for home in homes:
+        home["members"] = members.get(home["id"], [])
+        home["people"] = len(home["members"])
     return {
         "users": [
             {**person, "households": in_them.get(person["id"], [])}
@@ -215,10 +232,7 @@ def users(ctx):
         "invites": ctx.all(
             "SELECT id, email, created_at, expires_at FROM links WHERE kind='invite' AND expires_at>unixepoch() ORDER BY id DESC"
         ),
-        "households": ctx.all(
-            "SELECT h.id, h.name, (SELECT COUNT(*) FROM members m WHERE m.household_id=h.id) AS people "
-            "FROM households h ORDER BY h.id"
-        ),
+        "households": homes,
     }
 
 
@@ -232,12 +246,13 @@ def _household(ctx, value):
 
 @route("/api/users", "POST", "admin")
 def user_add(ctx):
-    """Create an account for someone: {"username", "name", "password", "admin", "household_id"}.
+    """Create an account for someone: {"username", "name", "password", "admin", "household_id", "manager"}.
 
-    Without a household they come into the one that you are in now.
+    Without a household they come into the one that you are in now. "manager" lets them manage it.
     """
     household = _household(ctx, ctx.data["household_id"]) if ctx.data.get("household_id") else ctx.hid
-    return {"id": _new_user(ctx, int(bool(ctx.data.get("admin"))), household)}
+    manager = ctx.data.get("manager") is True
+    return {"id": _new_user(ctx, int(bool(ctx.data.get("admin"))), household, manager)}
 
 
 @route("/api/users/{id:int}", "PATCH", "admin")
@@ -309,9 +324,22 @@ def user_delete(ctx):
     ctx.con.execute("UPDATE images SET owner_id=? WHERE owner_id=?", (heir, user_id))
     ctx.con.execute("DELETE FROM lists WHERE owner_id=? AND private=1", (user_id,))
     homes = [one["id"] for one in households.of_person(ctx.con, user_id)]
+    if config.BROWSER_URL:  # on the side, because it can take a while and may not answer
+        gone = ctx.one("SELECT id, created_at FROM users WHERE id=?", user_id)
+        threading.Thread(target=_forget_cookies, args=(gone,), daemon=True).start() if gone else None
     ctx.con.execute("DELETE FROM users WHERE id=?", (user_id,))
     for one in homes:
         households.tidy(ctx.con, one)
+
+
+def _forget_cookies(user):
+    """Have the browser container forget somebody who was deleted."""
+    from .importing import who_is  # here, because it is only needed for this
+
+    try:
+        browser.forget(who_is(user))
+    except download.ImportProblem as e:
+        log.info("The cookies of a deleted account weren't removed: %s", e)
 
 
 # --- settings ------------------------------------------------------------------------------------
@@ -342,6 +370,12 @@ def settings_save(ctx):
             db.set_setting(ctx.con, "ai_key", "")  # never send a saved key to a new address
         if name == "smtp_host" and value != ctx.settings["smtp_host"] and "smtp_password" not in data:
             db.set_setting(ctx.con, "smtp_password", "")
+        if (
+            name == "ms_client_id"
+            and value != ctx.settings["ms_client_id"]
+            and "ms_client_secret" not in data
+        ):
+            db.set_setting(ctx.con, "ms_client_secret", "")  # it belongs to the app that was there before
         if name in mail.CHECKS:
             value = mail.CHECKS[name](value)
         if name == "site_name":
@@ -595,7 +629,7 @@ def names(ctx):
     unknown = ctx.all(
         "SELECT i.name, MIN(i.original) AS example, COUNT(DISTINCT i.recipe_id) AS uses "
         "FROM ingredients i JOIN recipes r ON r.id=i.recipe_id "
-        f"WHERE i.food_id IS NULL AND i.name<>'' AND {visible(ctx)} GROUP BY i.name ORDER BY uses DESC, i.name LIMIT 300"
+        f"WHERE {UNREAD} AND {visible(ctx)} GROUP BY i.name ORDER BY uses DESC, i.name LIMIT 300"
     )
     examples = {
         row["food_id"]: row["example"]
@@ -728,6 +762,31 @@ def alias_add(ctx):
     rebuild(ctx.con)
 
 
+@route("/api/names/learned", "POST", "admin")
+def learned_approve(ctx):
+    """Approve foods that were learned from recipes as they are: {"ids": [...]}. Nothing else changes, so it is quick."""
+    ids = ctx.ids("ids", 2000)
+    marks = ",".join("?" * len(ids))
+    tags = f"SELECT tag_id FROM foods WHERE id IN ({marks})"
+    ctx.con.execute(f"UPDATE tags SET needs_review=0 WHERE id IN ({tags})", ids)
+    done = ctx.con.execute(f"UPDATE foods SET needs_review=0 WHERE needs_review=1 AND id IN ({marks})", ids)
+    return {"approved": done.rowcount}
+
+
+@route("/api/names/not-food", "POST", "admin")
+def not_food(ctx):
+    """Say that a word in the ingredients isn't a food, such as a heading: {"text"}. It is no longer listed to check."""
+    text = ctx.text("text", 80, "Type the word.")
+    if not key(text):
+        raise Fail("Use a name with letters in it.")
+    if ctx.one("SELECT 1 FROM aliases WHERE scope='food' AND key=? AND food_id IS NOT NULL", key(text)):
+        raise Fail(f"“{text}” is the name of a food.")
+    ctx.con.execute(
+        "INSERT OR REPLACE INTO aliases(key, scope, food_id, tag_id, label) VALUES(?, 'food', NULL, NULL, ?)",
+        (key(text), text),
+    )
+
+
 @route("/api/names/food/{id:int}", "DELETE", "admin")
 def food_delete(ctx):
     """Remove a food. Ingredients that were it keep the text they were written with.
@@ -803,10 +862,21 @@ def tag_delete(ctx):
 # --- backups -------------------------------------------------------------------------------------
 
 
-def make_backup(destination: Path):
+def add_picture(archive, image_id):
+    """Put the files of a picture in a backup."""
+    for size in images.SIZES:
+        try:
+            archive.write(images.path(image_id, size), f"images/{image_id}.{size}.webp")  # already compressed
+        except FileNotFoundError:  # deleted since the list was made
+            continue
+
+
+def make_backup(destination: Path, pictures=True):
     """Write one zip with the database, every picture and an update of the food tables. Works while the site is in use.
 
-    Sign-ins, invitations, the AI key and the mail password are left out, so a lost backup can't be used to get in anywhere. Passwords are in
+    pictures: False leaves those out, which makes the file many times smaller
+
+    Sign-ins, invitations, the AI key and the secrets for mail are left out, so a lost backup can't be used to get in anywhere. Passwords are in
     it, but only as hashes.
     """
     with tempfile.TemporaryDirectory(dir=config.DATA_DIR) as folder:
@@ -828,18 +898,22 @@ def make_backup(destination: Path):
         unfinished = destination.with_suffix(".part")
         with zipfile.ZipFile(unfinished, "w") as archive:
             archive.write(copy, "ladle.db", zipfile.ZIP_DEFLATED)
-            for file in sorted(config.IMAGE_DIR.glob("*.webp")):
-                try:
-                    archive.write(file, "images/" + file.name)  # already compressed
-                except FileNotFoundError:  # deleted since the list was made
-                    continue
+            archive.writestr("about.json", json.dumps({"version": VERSION, "pictures": bool(pictures)}))
+            for image_id in (
+                sorted({f.name.split(".")[0] for f in config.IMAGE_DIR.glob("*.webp")}) if pictures else ()
+            ):
+                add_picture(archive, image_id)
             for file in sorted(data.folder("current").glob("*")) if data.about() else ():  # see databases.py
                 archive.write(file, "databases/" + file.name, zipfile.ZIP_DEFLATED)
         unfinished.replace(destination)  # so a half-written file never looks like a backup
 
 
 def restore_backup(source: Path):
-    """Replace everything with a backup. Only while the app is stopped. See restore.py."""
+    """Replace everything with a backup. Only while the app is stopped. See restore.py.
+
+    Returns how many pictures are missing afterwards. Pictures that are here stay, so a backup without them loses none
+    on the machine it was made on.
+    """
     with zipfile.ZipFile(source) as archive:
         files = archive.namelist()
         if "ladle.db" not in files:
@@ -858,16 +932,29 @@ def restore_backup(source: Path):
             if f"databases/{name}" in files:
                 current.mkdir(parents=True, exist_ok=True)
                 (current / name).write_bytes(archive.read(f"databases/{name}"))
+        about = json.loads(archive.read("about.json")) if "about.json" in files else {}
+    return _forget_lost_pictures() if about.get("pictures") is False else 0
+
+
+def _forget_lost_pictures():
+    """After a backup without pictures: forget those that aren't here, so that they can be fetched from the web again."""
+    with contextlib.closing(sqlite3.connect(config.DB_PATH)) as con, con:
+        rows = con.execute("SELECT id, recipe_id FROM images").fetchall()
+        lost = [row for row in rows if not images.path(row[0]).exists()]
+        con.executemany("DELETE FROM images WHERE id=?", [(image_id,) for image_id, _ in lost])
+        con.executemany("UPDATE recipes SET looked_at='' WHERE id=?", [(recipe_id,) for _, recipe_id in lost])
+    return sum(recipe_id is not None for _, recipe_id in lost)  # the others weren't saved with a recipe yet
 
 
 @route("/api/backup", need="admin")
 def backup(ctx):
-    """Make a backup now and download it."""
-    now = datetime.now()
+    """Make a backup of everything now and download it. ?pictures=0 leaves the pictures out. See also /api/backup/part."""
+    now, pictures = datetime.now(), ctx.query.get("pictures") != "0"
     file = config.DATA_DIR / f"download-{now:%Y%m%d%H%M%S%f}.zip"
-    make_backup(file)
+    make_backup(file, pictures)
     clean_up = BackgroundTask(file.unlink, missing_ok=True)  # after it has been sent
-    return FileResponse(file, filename=f"ladle-backup-{now:%Y-%m-%d}.zip", background=clean_up)
+    name = f"ladle-backup-{now:%Y-%m-%d}{'' if pictures else '-no-pictures'}.zip"
+    return FileResponse(file, filename=name, background=clean_up)
 
 
 # --- upkeep --------------------------------------------------------------------------------------
@@ -879,7 +966,9 @@ def housekeeping():
     """Daily upkeep: a backup, and removing what was left behind. Called every hour; does no harm if repeated."""
     file = config.BACKUP_DIR / f"ladle-{datetime.now():%Y-%m-%d}.zip"
     if config.KEEP_BACKUPS > 0 and not file.exists():
-        make_backup(file)
+        with db.session() as con:
+            pictures = db.get_settings(con)["backup_pictures"]
+        make_backup(file, pictures)
         for old in sorted(config.BACKUP_DIR.glob("ladle-*.zip"))[: -config.KEEP_BACKUPS]:
             old.unlink()
 
@@ -901,6 +990,8 @@ def housekeeping():
     with db.session() as con:
         waiting = {row["file"] for row in con.execute("SELECT file FROM import_queue WHERE file<>''")}
         busy = con.execute("SELECT 1 FROM import_queue WHERE kind='recipe' AND file<>''").fetchone()
+        if not con.execute("SELECT 1 FROM jobs WHERE state='running' AND kind='restore'").fetchone():
+            leftovers += config.DATA_DIR.glob("restore-*.zip")  # a backup that somebody looked into
     leftovers += [
         f
         for f in config.QUEUE_DIR.glob("*")

@@ -136,11 +136,7 @@ export function extensionHelp() {
 
 /** The groups in which the items are shown: name, title, and which items belong to it. Added ones go last. */
 const GROUPS = [
-  [
-    'yours',
-    'Need your own browser',
-    (item) => item.state === 'failed' && ['blocked', 'no_browser'].includes(item.code),
-  ],
+  ['yours', 'Ask for a person', (item) => item.state === 'failed' && ['blocked', 'no_browser'].includes(item.code)],
   ['similar', 'Look like one you have', (item) => item.state === 'similar'],
   ['incomplete', 'Not a whole recipe', (item) => item.state === 'incomplete'],
   ['failed', 'Couldn’t be read', (item) => item.state === 'failed'],
@@ -182,6 +178,40 @@ async function followBatch(place, params, addMore, lookAt) {
       addMore()
     })
 
+  /** Saves a page that was opened here as the recipe of an item on the list. */
+  const saveFrom = (item, page) => api('/api/companion/page', 'POST', { id: item.id, url: page.url, html: page.html })
+  const siteOf = (item) => {
+    try {
+      return new URL(item.url).hostname
+    } catch {
+      return item.url
+    }
+  }
+  /**
+   * Opens one page of every site that refuses, one after another, for a person to answer. Once a site knows the person, the
+   * server can usually read its other pages like any other, so those are tried again by themselves.
+   */
+  const openAll = (items) =>
+    guard(async () => {
+      const sites = new Map()
+      for (const item of items) sites.set(siteOf(item), [...(sites.get(siteOf(item)) || []), item])
+      let number = 0
+      for (const [site, [first, ...others]] of sites) {
+        const title = sites.size > 1 ? `${++number} of ${sites.size}: ${site}` : site
+        const page = await openRemote(first.url, { title, canSkip: sites.size > 1 }).catch((error) => {
+          toast(`${site}: ${error.message}`)
+          return 'skip'
+        })
+        if (!page) break
+        if (page === 'skip') continue
+        const { state: became, note } = await saveFrom(first, page)
+        if (became === 'failed') toast(`${site}: ${note}`)
+        else if (others.length) await api(RETRY, 'POST', { ids: others.map((item) => item.id) })
+        busy = draw(await load())
+      }
+      busy = draw(await load())
+    })
+
   /** One item, with what can be done about it. */
   const row = (group) => (item) => {
     const again = (label, anyway) =>
@@ -207,8 +237,12 @@ async function followBatch(place, params, addMore, lookAt) {
           'button.link',
           {
             type: 'button',
-            // Once the site knows the person, the server can read the page like any other.
-            onclick: guard(async () => (await openRemote(item.url)) && act(RETRY, 'POST', { ids: [item.id] })()),
+            onclick: guard(async () => {
+              const page = await openRemote(item.url)
+              if (!page) return
+              await saveFrom(item, page)
+              busy = draw(await load())
+            }),
           },
           'Open here',
         ),
@@ -246,11 +280,17 @@ async function followBatch(place, params, addMore, lookAt) {
             h(
               'p',
               state.site.browser
-                ? 'These sites ask for a person. Press “Open here”, answer what the site asks, and the recipe is added. The browser extension can do all of them in one go.'
-                : 'These sites turn away servers, but open for you. The browser extension can do all of them in one go.',
+                ? 'These sites want to see a person first. Open them here, one after another, and answer what each asks. The recipe is added, and the other links of that site are tried again.'
+                : 'These sites turn away servers, but open for you.',
             ),
+            state.site.browser &&
+              h('div', h('button.btn.main', { type: 'button', onclick: openAll(rows) }, 'Open them here')),
             !state.site.browser && browserHelp(),
-            h('details', h('summary', 'Get the extension'), extensionHelp()),
+            h(
+              'details',
+              h('summary', state.site.browser ? 'If a site refuses even then: the extension' : 'Get the extension'),
+              extensionHelp(),
+            ),
           ),
         h('div', rows.slice(0, MOST_ROWS).map(row(name))),
         rows.length > MOST_ROWS && h('p.help', `And ${rows.length - MOST_ROWS} more.`),
@@ -548,13 +588,13 @@ export default async function importPage(root, params) {
                 h('div', h('button.btn.main', { type: 'button', onclick: openHere }, 'Open the page here')),
               ),
             !state.site.browser && !state.site.offline && browserHelp(),
-            h('h2', 'Open it in your own browser'),
+            h('h2', state.site.browser ? 'If that doesn’t work: your own browser' : 'Open it in your own browser'),
             h(
               'p',
               'The site may open for you even though it turned this server away. These two send the page from there.',
             ),
+            h('details', h('summary', 'Bookmark button, nothing to install'), bookmarkHelp()),
             h('details', { open: !state.site.browser }, h('summary', 'Browser extension'), extensionHelp()),
-            h('details', h('summary', 'Bookmark button'), bookmarkHelp()),
           ),
         canTryAnother && h('h2', 'Or another way'),
         !isSeveral &&

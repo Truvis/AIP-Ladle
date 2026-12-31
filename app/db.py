@@ -98,6 +98,8 @@ CREATE TABLE IF NOT EXISTS aliases(
 -- household_id: the household it was added for. household_only: 1 on a private one that the people of that household can
 -- see too. It is a column of its own so that anything that doesn't know about it takes such a recipe as private.
 -- share_token: the secret part of the share link, or NULL while there is none
+-- looked_at: when the page it came from was last read in full, notes included, or '' if that never happened. It tells a page
+-- without notes from one that nobody has looked at (see tools.py)
 CREATE TABLE IF NOT EXISTS recipes(
   id INTEGER PRIMARY KEY,
   owner_id INTEGER NOT NULL REFERENCES users(id),
@@ -122,7 +124,8 @@ CREATE TABLE IF NOT EXISTS recipes(
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   household_id INTEGER REFERENCES households(id) ON DELETE SET NULL,
-  household_only INTEGER NOT NULL DEFAULT 0);
+  household_only INTEGER NOT NULL DEFAULT 0,
+  looked_at TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_recipes_owner ON recipes(owner_id);
 
 -- One line of a recipe's ingredients. qty, qty_max, unit and rest come from ingredients.parse().
@@ -288,7 +291,7 @@ CREATE TABLE IF NOT EXISTS suggestions(
   changes TEXT NOT NULL,
   warnings TEXT NOT NULL DEFAULT '[]');
 
--- Long work on the whole library (see tools.py). kind: rebuild, refetch, ai or check
+-- Long work on the whole library (see tools.py). kind: rebuild, refetch, ai, check or restore
 -- state: running, done, stopped or failed. position: the last recipe that was dealt with, to go on after a restart.
 CREATE TABLE IF NOT EXISTS jobs(
   id INTEGER PRIMARY KEY,
@@ -304,6 +307,14 @@ CREATE TABLE IF NOT EXISTS jobs(
   note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   finished_at TEXT NOT NULL DEFAULT '');
+
+-- The recipes that a job couldn't do anything for, and why. code: the same for the program, such as "blocked"
+CREATE TABLE IF NOT EXISTS job_problems(
+  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+  code TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL,
+  PRIMARY KEY(job_id, recipe_id));
 
 -- Keys for the browser extension, one for each browser it was added to (see companion.py). Only a hash is kept.
 CREATE TABLE IF NOT EXISTS companions(
@@ -421,6 +432,7 @@ NEW_COLUMNS = [
     ("food_facts", "origin", "TEXT NOT NULL DEFAULT ''"),  # 1.7
     ("kind_facts", "origin", "TEXT NOT NULL DEFAULT ''"),  # 1.7
     ("substitutes", "main_food_id", "INTEGER REFERENCES foods(id) ON DELETE SET NULL"),  # 1.7
+    ("recipes", "looked_at", "TEXT NOT NULL DEFAULT ''"),  # 1.9
 ]
 
 # Settings an admin can change, and what they are until then. The type of the default decides the type kept.
@@ -429,21 +441,27 @@ DEFAULTS = {
     "public_browsing": True,  # people can read public recipes without signing in
     "open_registration": False,  # people can create their own account
     "members_create_tags": True,  # new tags from members are flagged for an admin to review
+    "managers_invite": True,  # whoever manages a household can invite people who have no account here yet
     "ai_provider": "off",  # off, ollama, openai or anthropic
     "ai_url": "",
     "ai_model": "",
     "ai_key": "",
     "ai_auto": True,  # let AI step in when a page has no readable recipe
     "ai_nutrition": True,  # let AI look up what foods contain that the built-in table doesn't have
+    "mail_method": "smtp",  # smtp, or microsoft for Exchange Online without a password (see mail.py)
     "smtp_host": "",  # the mail server. Empty means that nothing can be mailed
     "smtp_port": "587",
     "smtp_security": "starttls",  # starttls, ssl or none
     "smtp_user": "",
     "smtp_password": "",
+    "ms_tenant": "",  # for microsoft: the directory, and the app that was registered in it
+    "ms_client_id": "",
+    "ms_client_secret": "",
     "mail_from": "",  # the address mail comes from
     "site_url": "",  # where people open this site, for links in mail
+    "backup_pictures": True,  # whether the nightly backup has the pictures in it
 }
-SECRETS = ("ai_key", "smtp_password")  # never sent to a browser, and left out of backups
+SECRETS = ("ai_key", "smtp_password", "ms_client_secret")  # never sent to a browser, and left out of backups
 # These can also be set in the environment, which then wins and locks them in the app.
 ENV_OVERRIDES = {
     name: name.upper()
@@ -453,11 +471,15 @@ ENV_OVERRIDES = {
         "ai_url",
         "ai_model",
         "ai_key",
+        "mail_method",
         "smtp_host",
         "smtp_port",
         "smtp_security",
         "smtp_user",
         "smtp_password",
+        "ms_tenant",
+        "ms_client_id",
+        "ms_client_secret",
         "mail_from",
         "site_url",
     )
@@ -500,8 +522,7 @@ def init():
         folder.mkdir(parents=True, exist_ok=True)
     with session() as con:
         con.execute("PRAGMA journal_mode=WAL")  # reading doesn't have to wait for writing
-        con.executescript(SCHEMA)
-        _add_new_columns(con)
+        upgrade(con)
         if not con.execute("SELECT 1 FROM households").fetchone():
             con.execute("INSERT INTO households(name) VALUES('Home')")
         vocab.seed(con)
@@ -509,6 +530,12 @@ def init():
         substitutes.load(con)
         if upkeep.is_due(con):
             upkeep.rebuild(con)
+
+
+def upgrade(con):
+    """Give a database everything that this version expects, whichever one made it."""
+    con.executescript(SCHEMA)
+    _add_new_columns(con)
 
 
 def _add_new_columns(con):

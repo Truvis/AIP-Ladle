@@ -1,11 +1,16 @@
 """Managing people, invitations, forgotten passwords, and everything that goes out by mail."""
 
+import base64
 import email
+import http.server
+import json
 import re
+import smtplib
 import socketserver
 import threading
 import time
 from email import policy
+from urllib.parse import parse_qsl
 
 import pytest
 from conftest import Client
@@ -456,3 +461,268 @@ def test_backups_hold_no_secrets(people, tmp_path):
     assert con.execute("SELECT COUNT(*) FROM links").fetchone()[0] == 0
     assert b"hush-hush" not in (tmp_path / "ladle.db").read_bytes()
     people["admin"]("PUT", "/api/settings", {"smtp_host": ""})
+
+
+# --- Exchange Online -----------------------------------------------------------------------------
+
+DIRECTORY = "11111111-2222-3333-4444-555555555555"
+APP = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+
+
+class Microsoft(http.server.BaseHTTPRequestHandler):
+    """Stands in for Microsoft's sign-in and for Graph."""
+
+    sent: list = []
+    asked = 0
+    answer = (202, {})  # to a message
+
+    def log_message(self, *_):
+        pass
+
+    def out(self, status, data):
+        body = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path.endswith("/oauth2/v2.0/token"):
+            Microsoft.asked += 1
+            said = dict(parse_qsl(body.decode()))
+            assert said["grant_type"] == "client_credentials" and said["scope"].endswith("/.default")
+            for wrong, code in (("old", 7000222), ("bad", 7000215), ("odd", 1234)):
+                if said["client_secret"] == wrong:
+                    return self.out(401, {"error": "x", "error_description": f"AADSTS{code}: no"})
+            return self.out(200, {"access_token": f"key-{Microsoft.asked}", "expires_in": 3600})
+        if self.headers["Authorization"] == "Bearer key-revoked":
+            return self.out(401, {"error": {"code": "InvalidAuthenticationToken"}})
+        assert self.headers["Content-Type"] == "text/plain"
+        message = email.message_from_bytes(base64.b64decode(body), policy=policy.default)
+        status, data = Microsoft.answer
+        if status == 202:
+            Microsoft.sent.append((self.path, message))
+        return self.out(status, data)
+
+
+@pytest.fixture
+def microsoft(people, monkeypatch):
+    """The site set up to send through Exchange Online."""
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Microsoft)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    address = f"http://127.0.0.1:{server.server_port}"
+    monkeypatch.setattr(mail, "MICROSOFT_SIGN_IN", address)
+    monkeypatch.setattr(mail, "MICROSOFT_GRAPH", address)
+    Microsoft.sent, Microsoft.asked, Microsoft.answer = [], 0, (202, {})
+    mail._keys.clear()
+    values = {"mail_method": "microsoft", "ms_tenant": DIRECTORY, "ms_client_id": APP}
+    values |= {"ms_client_secret": "good", "mail_from": "recipes@home.test", "site_url": "https://food.test"}
+    people["admin"]("PUT", "/api/settings", values)
+    yield Microsoft
+    off = {"mail_method": "smtp", "ms_tenant": "", "ms_client_id": "", "mail_from": "", "site_url": ""}
+    people["admin"]("PUT", "/api/settings", off)
+    server.shutdown()
+    with db.session() as con:
+        con.execute("DELETE FROM sent_mail")
+
+
+def test_mail_through_exchange_online(people, microsoft):
+    boss = people["admin"]
+    assert boss.get("/api/boot")["mail"]
+    settings = boss.get("/api/settings")["settings"]
+    assert settings["ms_client_secret_set"] and "ms_client_secret" not in settings
+    rid = new_recipe(boss, "Crème brûlée")
+    said = boss("POST", "/api/recipes/email", {"ids": [rid], "to": "a@x.test, b@x.test", "attach": "pdf"})
+    assert said == {"sent": 2, "refused": []} and microsoft.asked == 1  # one key for both
+    path, message = microsoft.sent[0]
+    assert path == "/v1.0/users/recipes@home.test/sendMail"
+    assert message["To"] == "a@x.test" and "Crème brûlée" in message["Subject"]
+    assert message["From"].addresses[0].addr_spec == "recipes@home.test"
+    assert [part.get_content_type() for part in message.iter_attachments()] == ["application/pdf"]
+    boss("DELETE", f"/api/recipes/{rid}")
+
+
+def test_a_key_that_was_taken_back(people, microsoft):
+    who = (DIRECTORY, APP, "good")
+    mail._keys[who] = ("key-revoked", time.time() + 999)
+    people["admin"]("POST", "/api/settings/mail-test", {"to": "me@x.test"})
+    assert len(microsoft.sent) == 1 and microsoft.asked == 1
+
+
+def test_what_microsoft_refuses(people, microsoft):
+    test = lambda status=502, **changes: people["admin"](
+        "POST", "/api/settings/mail-test", {"to": "me@x.test", **changes}, status
+    )["error"]
+    assert "expired" in test(ms_client_secret="old") and "its Value" in test(ms_client_secret="bad")
+    assert "AADSTS1234" in test(ms_client_secret="odd")
+    for answer, words in (
+        ((403, {"error": {"code": "ErrorAccessDenied"}}), "Mail.Send"),
+        ((404, {"error": {"code": "ErrorInvalidUser"}}), "isn't a mailbox"),
+        ((413, {}), "2 MB"),
+        ((429, {}), "slow down"),
+        ((500, {"error": {"message": "Oh no"}}), "Oh no"),
+        ((400, []), "refused the message"),
+    ):
+        microsoft.answer = answer
+        assert words in test(), words
+    assert "tenant" in test(400, ms_tenant="a/b") and "client" in test(400, ms_client_id="x")
+    assert "Choose how" in test(400, mail_method="pigeon")
+    # A secret goes with its app. For another one it has to be typed again.
+    assert "Fill in the directory" in test(400, ms_client_id=APP.replace("a", "f"))
+    people["admin"]("PUT", "/api/settings", {"ms_client_id": APP.replace("a", "f")})
+    assert not people["admin"].get("/api/settings")["settings"]["ms_client_secret_set"]
+    assert not people["admin"].get("/api/boot")["mail"]
+
+
+def test_messages_that_are_too_large_for_microsoft(people, microsoft, monkeypatch):
+    monkeypatch.setattr(mail, "MICROSOFT_MOST", 100)
+    said = people["admin"]("POST", "/api/settings/mail-test", {"to": "me@x.test"}, 502)["error"]
+    assert "2 MB" in said and not microsoft.sent
+
+
+def test_microsoft_without_internet(people, microsoft, monkeypatch):
+    monkeypatch.setattr(mail, "is_outside", lambda *_: True)
+    said = people["admin"]("POST", "/api/settings/mail-test", {"to": "me@x.test"}, 400)["error"]
+    assert "without the internet" in said
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled for the Tenant.",
+        "5.7.139 Authentication unsuccessful, basic authentication is disabled.",
+    ],
+)
+def test_a_password_that_microsoft_no_longer_takes(words):
+    said = mail._explain(smtplib.SMTPAuthenticationError(535, words.encode()))
+    assert "Microsoft 365" in said and "How mail is sent" in said
+    assert "app password" in mail._explain(smtplib.SMTPAuthenticationError(535, b"5.7.8 Bad password"))
+
+
+# --- people who manage a household ---------------------------------------------------------------
+
+
+@pytest.fixture
+def family(people, server):
+    """Ana manages a household of her own. Ben has nothing to do with it."""
+    auth.forget_failures()
+    ana, made = people["ana"], []
+    home = ana("POST", "/api/households", {"name": "The Reeds"})["id"]
+
+    def join(link, name):
+        """Use an invitation as somebody new."""
+        client = Client(server)
+        token = link.rsplit("/", 1)[1]
+        client(
+            "POST", f"/api/links/{token}", {"username": name, "name": name.title(), "password": "password1"}
+        )
+        made.append(client.get("/api/boot")["user"]["id"])
+        return client
+
+    yield {"ana": ana, "home": home, "join": join, "path": f"/api/households/{home}"}
+    for uid in made:
+        people["admin"]("DELETE", f"/api/users/{uid}")
+    ana("DELETE", f"/api/households/{home}")
+
+
+def test_a_manager_invites_people_and_other_managers(people, family):
+    ana, path = family["ana"], family["path"]
+    link = ana("POST", f"{path}/invites", {"manager": True})["link"]
+    assert link.startswith("/join/")  # without an address for the site, the page puts its own in front
+    [home] = [one for one in ana.get("/api/households")["households"] if one["id"] == family["home"]]
+    assert [(one["email"], one["manager"]) for one in home["invites"]] == [("", 1)]
+    cara = family["join"](link, "cara")
+    boot = cara.get("/api/boot")
+    assert not boot["user"]["admin"] and [one["name"] for one in boot["households"]] == ["The Reeds"]
+    # She manages it too, so she can invite somebody herself, who doesn't
+    dan = family["join"](cara("POST", f"{path}/invites", {})["link"], "dan")
+    assert "Only a manager" in dan("POST", f"{path}/invites", {}, 403)["error"]
+    assert "invites" not in dan.get("/api/households")["households"][0]
+    [home] = cara.get("/api/households")["households"]
+    assert {one["name"]: one["manager"] for one in home["people"]} == {"Ana": 1, "Cara": 1, "Dan": 0}
+    people["ben"]("POST", f"{path}/invites", {}, status=404)
+    # An admin sees who manages what, for every household, without being in it
+    homes = people["admin"].get("/api/users")["households"]
+    [seen] = [one for one in homes if one["id"] == family["home"]]
+    assert {one["name"]: one["manager"] for one in seen["members"]} == {"Ana": 1, "Cara": 1, "Dan": 0}
+    uid = next(one["id"] for one in seen["members"] if one["name"] == "Dan")
+    people["admin"]("PATCH", f"{path}/people/{uid}", {"manager": True})
+    dan("POST", f"{path}/invites", {})
+
+
+def test_nobody_becomes_an_admin_through_a_household(family):
+    link = family["ana"]("POST", f"{family['path']}/invites", {"admin": True, "household_id": 1})["link"]
+    boot = family["join"](link, "eve").get("/api/boot")
+    assert not boot["user"]["admin"] and boot["household"] == "The Reeds"
+
+
+def test_an_invitation_falls_with_whoever_made_it(people, family, server):
+    ana, path = family["ana"], family["path"]
+    cara = family["join"](ana("POST", f"{path}/invites", {"manager": True})["link"], "cara")
+    link = cara("POST", f"{path}/invites", {})["link"]
+    uid = cara.get("/api/boot")["user"]["id"]
+    Client(server).get(f"/api/links/{link[6:]}")
+    ana("PATCH", f"{path}/people/{uid}", {"manager": False})
+    Client(server).get(f"/api/links/{link[6:]}", 404)
+    ana("PATCH", f"{path}/people/{uid}", {"manager": True})
+    people["admin"]("PUT", "/api/settings", {"managers_invite": False})
+    try:
+        Client(server).get(f"/api/links/{link[6:]}", 404)
+        assert "only an admin" in ana("POST", f"{path}/invites", {}, 403)["error"]
+        people["admin"]("POST", f"{path}/invites", {})
+    finally:
+        people["admin"]("PUT", "/api/settings", {"managers_invite": True})
+    Client(server).get(f"/api/links/{link[6:]}")
+
+
+def test_taking_back_an_invitation(people, family, server, monkeypatch):
+    ana, path = family["ana"], family["path"]
+    link = ana("POST", f"{path}/invites", {})["link"]
+    find = lambda: next(
+        one for one in ana.get("/api/households")["households"] if one["id"] == family["home"]
+    )["invites"]
+    number = find()[0]["id"]
+    other = people["ben"]("POST", "/api/households", {"name": "Elsewhere"})["id"]
+    people["ben"](
+        "DELETE", f"/api/households/{other}/invites/{number}"
+    )  # his household, but not his invitation
+    assert find()
+    ana("DELETE", f"{path}/invites/{number}")
+    assert not find()
+    Client(server).get(f"/api/links/{link[6:]}", 404)
+    people["ben"]("DELETE", f"/api/households/{other}")
+    monkeypatch.setattr(accounts, "MOST_INVITES", 1)
+    ana("POST", f"{path}/invites", {})
+    assert "Take some back" in ana("POST", f"{path}/invites", {}, 400)["error"]
+
+
+def test_a_manager_mails_an_invitation(family, mailing):
+    ana, path = family["ana"], family["path"]
+    assert ana("POST", f"{path}/invites", {"email": "fay@x.test"})["mailed"]
+    message = mailing.next()
+    assert "The Reeds" in message.get_body(("plain",)).get_content() and link_in(message).startswith("/join/")
+    # Without the address of the site a link in mail would lead nowhere, so there is only one to pass on
+    with db.session() as con:
+        db.set_setting(con, "site_url", "")
+    evil = {"X-Ladle": "1", "Origin": "https://evil.test"}
+    said = ana.raw("POST", f"{path}/invites", {"email": "gus@x.test"}, headers=evil).json()
+    assert not said["mailed"] and said["link"].startswith("/join/") and not mailing.mails
+
+
+def test_an_admin_adds_a_manager(people):
+    boss = people["admin"]
+    home = boss("POST", "/api/households", {"name": "The Birds", "join": False})["id"]
+    ids = [
+        boss(
+            "POST",
+            "/api/users",
+            {"username": name, "password": "password1", "household_id": home, "manager": name == "ivy"},
+        )["id"]
+        for name in ("hal", "ivy")
+    ]
+    [seen] = [one for one in boss.get("/api/users")["households"] if one["id"] == home]
+    assert [one["manager"] for one in seen["members"]] == [1, 1]  # the first one in it always is
+    for uid in ids:
+        boss("DELETE", f"/api/users/{uid}")
+    boss("DELETE", f"/api/households/{home}")

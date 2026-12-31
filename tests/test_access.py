@@ -21,7 +21,7 @@ import pytest
 import requests
 
 import make
-from app import batch, browser, config, download
+from app import batch, browser, config, download, importing
 from conftest import ROOT, Client
 
 CHROME = next(filter(None, map(shutil.which, ("google-chrome", "chromium", "chromium-browser"))), None)
@@ -407,3 +407,128 @@ def test_pages_from_the_extension(extension, ana, guarded, people):
     theirs = people["ben"]("POST", "/api/recipes", {"title": "Ben's", "steps": ["x"]})["id"]
     extension("POST", "/api/companion/picture", {**photo, "recipe_id": theirs}, status=403)
     people["ben"]("DELETE", f"/api/recipes/{theirs}")
+
+
+# --- the browser has a window, remembers, and passes on what a hand does ---------------------------
+
+HOLD = """<html><head><title>Hold the button</title></head><body style="margin:0"><div id="challenge-form">
+<button id="b" style="position:absolute;left:0;top:0;width:200px;height:60px">Hold</button></div><script>
+let since = 0, moves = 0
+addEventListener('mousemove', (event) => { if (event.buttons) moves++ })
+b.onmousedown = () => { since = Date.now(); moves = 0 }
+onmouseup = () => { if (since && Date.now() - since > 600 && moves) { document.cookie = 'person=1; max-age=9999'; location.reload() } }
+</script></body></html>"""
+
+
+def ask(address, path, **said):
+    return requests.post(f"{address}/{path}", json={"who": "user-1", **said}, timeout=60).json()
+
+
+@needs_chrome
+@pytest.mark.skipif(not shutil.which("Xvfb"), reason="needs Xvfb")
+def test_a_browser_with_a_window_says_who_it_is(guarded, monkeypatch):
+    """With a window, Chromium sends everything about itself without any help. Nothing is changed or made up."""
+    for window, has_brands in (("on", True), ("off", False)):
+        process, address = run_browser(ALLOW_PRIVATE_URLS="1", WINDOW=window)
+        try:
+            health = requests.get(address + "/health", timeout=30).json()
+            assert health["window"] is (window == "on")
+            Guarded.seen.clear()
+            assert "Script soup" in ask(address, "open", url=guarded + "/script")["html"]
+            sent = Guarded.seen[0][1]
+            assert "Headless" not in json.dumps(sent) and ("sec-ch-ua" in sent) is has_brands
+        finally:
+            process.terminate()
+            process.wait(15)
+
+
+@needs_chrome
+def test_an_answer_is_remembered_after_a_restart(guarded, tmp_path, monkeypatch):
+    """Somebody holds a button as long as the site wants. After a restart the site still knows them, and only them."""
+    plain = Guarded.do_GET
+
+    def do_get(self):
+        """A site that wants a button to be held."""
+        if not self.path.startswith("/hold"):
+            return plain(self)
+        known = "person=1" in (self.headers.get("Cookie") or "")
+        return self.answer(*((200, RECIPE) if known else (403, HOLD)))
+
+    monkeypatch.setattr(Guarded, "do_GET", do_get)
+    link = guarded + "/hold"
+    process, address = run_browser(ALLOW_PRIVATE_URLS="1", STATE_DIR=str(tmp_path))
+    try:
+        assert ask(address, "open", url=link)["code"] == "blocked"
+        number = ask(address, "visit", url=link, width=500, height=400)["id"]
+        for _ in range(50):
+            if ask(address, "visit/look", id=number)["title"]:
+                break
+            time.sleep(0.1)
+        ask(address, "visit/do", id=number, what="down", x=40, y=20)
+        for step in range(8):
+            ask(address, "visit/do", id=number, what="move", x=40 + step, y=21)
+            time.sleep(0.1)
+        ask(address, "visit/do", id=number, what="up", x=48, y=21)
+        for _ in range(50):
+            if ask(address, "visit/look", id=number)["recipe"]:
+                break
+            time.sleep(0.1)
+        ask(address, "visit/end", id=number)
+        assert "Hidden soup" in ask(address, "open", url=link)["html"]
+    finally:
+        process.terminate()
+        process.wait(15)
+    kept = tmp_path / "cookies.json"
+    assert "person" in kept.read_text() and oct(kept.stat().st_mode)[-3:] == "600"
+    process, address = run_browser(ALLOW_PRIVATE_URLS="1", STATE_DIR=str(tmp_path))
+    try:
+        assert "Hidden soup" in ask(address, "open", url=link)["html"]
+        assert ask(address, "open", url=link, who="user-2")["code"] == "blocked"
+        ask(address, "forget")
+        assert ask(address, "open", url=link)["code"] == "blocked" and "person" not in kept.read_text()
+        assert requests.post(address + "/forget", json={}, timeout=30).status_code == 400
+    finally:
+        process.terminate()
+        process.wait(15)
+
+
+@needs_chrome
+def test_a_site_that_needs_the_browser_isnt_asked_twice(ana, guarded, with_browser):
+    importing._needs_browser.clear()
+    ana("POST", "/api/import", {"url": guarded + "/soup"})
+    Guarded.seen.clear()
+    assert ana("POST", "/api/import", {"url": guarded + "/soup?again"})["title"] == "Hidden soup"
+    pages = [headers for path, headers in Guarded.seen if path.startswith("/soup")]
+    assert pages and not any(
+        "Windows" in headers["User-Agent"] or "iPhone" in headers["User-Agent"] for headers in pages
+    )
+    importing._needs_browser.clear()
+
+
+@needs_chrome
+def test_when_the_browser_stops_the_plain_way_is_tried_again(ana, web, monkeypatch):
+    monkeypatch.setattr(config, "BROWSER_URL", "http://127.0.0.1:1")
+    monkeypatch.setitem(importing._needs_browser, web.split("//")[1], time.time() + 99)
+    assert "Tacos" in ana("POST", "/api/import", {"url": web + "/jsonld"})["title"]
+
+
+@needs_chrome
+def test_sites_forget_somebody(ana, people, guarded, with_browser):
+    link = guarded + "/person"
+    number = ana("POST", "/api/import/visit", {"url": link})["id"]
+    say = lambda what, **said: ana("POST", "/api/import/visit", {"id": number, "what": what, **said})
+    for _ in range(50):
+        if say("look")["title"]:
+            break
+        time.sleep(0.1)
+    say("click", x=50, y=20), say("text", text="Ana"), say("click", x=50, y=130)
+    time.sleep(1)
+    say("end")
+    assert ana("POST", "/api/import", {"url": link})["title"] == "Hidden soup"
+    ana("DELETE", "/api/import/visit")
+    assert ana("POST", "/api/import", {"url": link}, status=422)["code"] == "blocked"
+
+
+def test_a_new_person_never_gets_the_cookies_of_somebody_who_left():
+    old, new = ({"id": 5, "created_at": moment} for moment in ("2026-01-01 10:00:00", "2026-02-01 10:00:00"))
+    assert importing.who_is(old) != importing.who_is(new) and len(importing.who_is(old)) <= 40

@@ -1,15 +1,27 @@
 """Sends mail through a mail server that an admin sets up under Settings, or in the environment (SMTP_HOST and so on).
 
 Nothing is mailed until that is done. Everything that sends goes through send(), which turns the errors of mail servers
-into sentences somebody can act on.
+into sentences somebody can act on. There are two ways, chosen with "mail_method":
+
+    smtp       any mail server, with or without a user name and password
+    microsoft  Exchange Online (Microsoft 365). It no longer takes a password from programs, unless an admin there allows it
+               again. Instead, an app is registered in the directory, and Ladle signs in as that app and sends through
+               Microsoft Graph. That needs neither SMTP nor a password of a person.
 """
 
+import base64
 import re
 import smtplib
 import ssl
+import threading
+import time
 from email.headerregistry import Address
 from email.message import EmailMessage
+from email.policy import SMTP
 from email.utils import formatdate, make_msgid
+from urllib.parse import quote, urlsplit
+
+import requests
 
 from .download import is_outside
 from .web import Fail
@@ -18,9 +30,20 @@ WAIT = 20  # seconds for the mail server to answer
 ADDRESS = re.compile(r"[^\s@<>()\[\],;:\"\\]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,250}[A-Za-z0-9])?")
 
 
+# Where Microsoft hands out keys to apps, and where mail is sent from
+MICROSOFT_SIGN_IN = "https://login.microsoftonline.com"
+MICROSOFT_GRAPH = "https://graph.microsoft.com"
+MICROSOFT_MOST = 3_900_000  # bytes in one request. Graph refuses more than 4 MB
+NEEDED = {
+    "smtp": ("smtp_host",),
+    "microsoft": ("ms_tenant", "ms_client_id", "ms_client_secret"),
+}
+
+
 def enabled(settings):
     """Whether mail can be sent."""
-    return bool(settings["smtp_host"] and settings["mail_from"])
+    needed = NEEDED.get(settings["mail_method"], ("smtp_host",))
+    return all(settings[name] for name in (*needed, "mail_from"))
 
 
 def address(text):
@@ -59,7 +82,36 @@ def _site_url(value):
     return value.rstrip("/")
 
 
+def _method(value):
+    """Check the way mail is sent."""
+    if value not in NEEDED:
+        raise Fail("Choose how mail is sent.")
+    return value
+
+
+GUID = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+
+
+def _tenant(value):
+    """Check the name of a Microsoft directory. It becomes a part of an address, so nothing else may be in it."""
+    if value and not re.fullmatch(rf"{GUID}|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", value):
+        raise Fail(
+            "The directory (tenant) ID looks like 1a2b3c4d-0000-0000-0000-1a2b3c4d5e6f, or is a name such as example.com."
+        )
+    return value
+
+
+def _client(value):
+    """Check the number of an app that is registered with Microsoft."""
+    if value and not re.fullmatch(GUID, value):
+        raise Fail("The application (client) ID looks like 1a2b3c4d-0000-0000-0000-1a2b3c4d5e6f.")
+    return value
+
+
 CHECKS = {
+    "mail_method": _method,
+    "ms_tenant": _tenant,
+    "ms_client_id": _client,
     "smtp_host": _host,
     "smtp_port": _port,
     "smtp_security": _security,
@@ -96,6 +148,12 @@ def _explain(problem):
     said = getattr(problem, "smtp_error", b"")
     said = (said.decode("utf-8", "replace") if isinstance(said, bytes) else str(said)).split("\n")[0][:200]
     if isinstance(problem, smtplib.SMTPAuthenticationError):
+        # What Exchange Online says once passwords are switched off for programs
+        if re.search(r"5\.7\.(139|30|57)|SmtpClientAuth|basic authentication", said, re.I):
+            return (
+                "Microsoft 365 doesn't take a password from programs any more, unless an admin there switches it on again. "
+                "Choose “Microsoft 365 or Exchange Online” under How mail is sent."
+            )
         return (
             "The mail server refused the user name or password. Many services, such as Gmail, need an app password, "
             "which you make in your account there."
@@ -146,6 +204,8 @@ def send(settings, messages):
     """Send messages over one connection. Returns the addresses that were refused. Raises Fail if nothing could be sent."""
     if not enabled(settings):
         raise Fail("Mail isn't set up. An admin can do that under Settings, Site and AI.")
+    if settings["mail_method"] == "microsoft":
+        return _send_with_microsoft(settings, messages)
     refused, sent, problem = [], 0, None
     try:
         with _connect(settings) as server:
@@ -161,4 +221,115 @@ def send(settings, messages):
             raise Fail(_explain(e), 502) from e
     if not sent and problem:
         raise Fail(_explain(problem), 502)
+    return refused
+
+
+# --- Exchange Online -----------------------------------------------------------------------------
+
+_keys: dict[tuple, tuple[str, float]] = {}  # (directory, app, secret) -> (key, until when it works)
+_keys_lock = threading.Lock()
+
+# The numbers with which Microsoft's sign-in says what is wrong, and what to do about it
+SIGN_IN_PROBLEMS = {
+    "7000215": "Microsoft doesn't accept the client secret. Copy its Value, not its Secret ID.",
+    "7000222": "The client secret has expired. Make a new one for the app in Microsoft Entra, and fill it in here.",
+    "700016": "Microsoft doesn't know that application (client) ID in this directory.",
+    "90002": "Microsoft doesn't know that directory (tenant) ID.",
+    "900023": "Microsoft doesn't know that directory (tenant) ID.",
+    "7000112": "The app is switched off in Microsoft Entra.",
+}
+TOO_LARGE = (
+    "Microsoft 365 takes messages of up to about 2 MB with attachments this way. "
+    "Send fewer recipes, or leave out the attached file."
+)
+
+
+def _contact(address, **what):
+    """Send a request to Microsoft. Returns its answer, whatever its status."""
+    if is_outside(urlsplit(address).hostname):
+        raise Fail("This site works without the internet, so mail can't go through Microsoft 365.")
+    try:
+        return requests.post(address, timeout=(10, 60), allow_redirects=False, **what)
+    except requests.RequestException as e:
+        raise Fail("Microsoft 365 couldn't be reached. Check the server's connection.", 502) from e
+
+
+def _microsoft_key(settings):
+    """A key to send mail with, for the app that an admin registered. It is good for about an hour."""
+    who = tuple(settings[name] for name in NEEDED["microsoft"])
+    with _keys_lock:
+        key, until = _keys.get(who, ("", 0))
+        if time.time() < until:
+            return key
+    answer = _contact(
+        f"{MICROSOFT_SIGN_IN}/{who[0]}/oauth2/v2.0/token",
+        data={
+            "grant_type": "client_credentials",
+            "client_id": who[1],
+            "client_secret": who[2],
+            "scope": "https://graph.microsoft.com/.default",
+        },
+    )
+    try:
+        said = answer.json()
+    except ValueError:
+        said = {}
+    if not answer.ok or not said.get("access_token"):
+        found = re.search(r"AADSTS(\d+)", str(said.get("error_description") or ""))
+        text = SIGN_IN_PROBLEMS.get(found[1] if found else "")
+        code = f" ({found[0]})" if found else ""
+        raise Fail(text or f"Microsoft refused the app's sign-in{code}. Check the three values.", 502)
+    with _keys_lock:
+        _keys.clear()  # there is only ever one app in use
+        _keys[who] = (said["access_token"], time.time() + int(said.get("expires_in") or 3600) - 300)
+    return said["access_token"]
+
+
+def _explain_microsoft(settings, answer):
+    """What to do about a refusal of Microsoft Graph."""
+    try:
+        error = answer.json().get("error") or {}
+    except (ValueError, AttributeError):
+        error = {}
+    code, said = str(error.get("code") or ""), str(error.get("message") or "")[:200]
+    if answer.status_code == 413 or "MessageSize" in code:
+        return TOO_LARGE
+    if answer.status_code == 429:
+        return "Microsoft 365 asks to slow down. Try again in a few minutes."
+    if answer.status_code == 403:
+        return (
+            f"The app may not send as {settings['mail_from']}. In Microsoft Entra it needs the application permission "
+            "Mail.Send (not the delegated one) with admin consent. If its mailboxes were limited, this one has to be among them."
+        )
+    if answer.status_code == 404 or code in ("MailboxNotEnabledForRESTAPI", "ErrorInvalidUser"):
+        return f"{settings['mail_from']} isn't a mailbox in that directory. A shared mailbox works too."
+    if answer.status_code == 401:
+        return (
+            "Microsoft no longer accepts the app's key. Try again, and check the three values if it goes on."
+        )
+    return f"Microsoft 365 refused the message ({answer.status_code}). {said}".strip()
+
+
+def _send_with_microsoft(settings, messages):
+    """The same as send(), through Microsoft Graph. Whether an address exists only turns out later, by mail to the sender."""
+    address = f"{MICROSOFT_GRAPH}/v1.0/users/{quote(settings['mail_from'], safe='@')}/sendMail"
+    refused, sent, problem = [], 0, ""
+    for message in messages:
+        body = base64.b64encode(message.as_bytes(policy=SMTP))
+        if len(body) > MICROSOFT_MOST:
+            refused, problem = [*refused, message["To"]], TOO_LARGE
+            continue
+        for _ in range(2):
+            headers = {"Authorization": f"Bearer {_microsoft_key(settings)}", "Content-Type": "text/plain"}
+            answer = _contact(address, data=body, headers=headers)
+            if answer.status_code != 401:
+                break
+            with _keys_lock:  # taken back before its time, so ask for another one
+                _keys.clear()
+        if answer.status_code == 202:
+            sent += 1
+        else:
+            refused, problem = [*refused, message["To"]], _explain_microsoft(settings, answer)
+    if not sent and problem:
+        raise Fail(problem, 502)
     return refused

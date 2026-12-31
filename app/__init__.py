@@ -3,7 +3,7 @@
 Copyright © 2026 TRUValue Information Security <truvis.thornton@truv.is>
 """
 
-VERSION = "1.8.1"
+VERSION = "1.9.0"
 
 # Shown under Settings, About
 OWNER = "TRUValue Information Security"

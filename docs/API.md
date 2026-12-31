@@ -61,16 +61,16 @@ A new password signs out your other devices. {"sign_out_others": true} does that
 
 For: admins
 
-Everyone with an account, each with the ids of their "households", and the households themselves.
+Everyone with an account, each with the ids of their "households", and the households with their "members".
 
 ### POST /api/users
 
 For: admins
 
-Create an account for someone: {"username", "name", "password", "admin", "household_id"}.
+Create an account for someone: {"username", "name", "password", "admin", "household_id", "manager"}.
 
 ```text
-Without a household they come into the one that you are in now.
+Without a household they come into the one that you are in now. "manager" lets them manage it.
 ```
 
 ### PATCH /api/users/{id:int}
@@ -167,6 +167,18 @@ For: admins
 
 Teach another way of writing a food: {"text": "gochugaru", "food": "red pepper flakes"}.
 
+### POST /api/names/learned
+
+For: admins
+
+Approve foods that were learned from recipes as they are: {"ids": [...]}. Nothing else changes, so it is quick.
+
+### POST /api/names/not-food
+
+For: admins
+
+Say that a word in the ingredients isn't a food, such as a heading: {"text"}. It is no longer listed to check.
+
 ### DELETE /api/names/food/{id:int}
 
 For: admins
@@ -198,7 +210,58 @@ Remove a tag from everything.
 
 For: admins
 
-Make a backup now and download it.
+Make a backup of everything now and download it. ?pictures=0 leaves the pictures out. See also /api/backup/part.
+
+## Backups of a part, and putting them back
+
+### GET /api/backup/count
+
+For: admins
+
+What a backup of a part would hold: how many "recipes" fit the filters (those of /api/recipes), of how many in "all", how much their pictures take in "picture_bytes", and how many private ones of others are "hidden".
+
+### GET /api/backup/part
+
+For: admins
+
+Download a backup of a part: ?areas=recipes,collections,kitchen,names,settings and ?pictures=0 to leave those out.
+
+```text
+Everything else after "?" is a filter for the recipes, as for /api/recipes: ?areas=recipes&tag=dinner&household=3.
+```
+
+### GET /api/backups
+
+For: admins
+
+The backups of everything that are made each night, newest first, and how many are kept.
+
+### GET /api/backups/{name}
+
+For: admins
+
+Download one of the nightly backups.
+
+### POST /api/backup/read
+
+For: admins
+
+Send a backup, the file itself as the body, to see what is in it. Nothing changes yet.
+
+```text
+Returns when it was "made", by which "version", whether it has "pictures", and the count of each of its "areas".
+```
+
+### POST /api/backup/restore
+
+For: admins
+
+Put back what was sent to /api/backup/read: {"areas": [...], "replace": false}. Returns the "id" of the job.
+
+```text
+What is gone is added. What is there stays as it is, or with "replace" becomes what it was in the backup. A recipe that
+is replaced keeps its present form under "Earlier versions".
+```
 
 ## Recipes and pictures
 
@@ -231,6 +294,8 @@ favorites, mine, never_made   "1" to show only those (signed in)
 household                the id of one of your households, for the recipes that its people added there. "public" for
                          those that everyone can see.
 collection               a collection's id
+gap                      one of GAPS, for the recipes that miss something, such as no_servings (signed in)
+since                    only those that were added on this day or later, YYYY-MM-DD
 subs                     "1" to also find recipes in which an ingredient works as a substitute: for each "with", and for
                          "q" when it names a food. Recipes that have it themselves go first, and the others say in
                          "instead" what it would replace: [{"use": "rice", "for": "couscous"}].
@@ -357,9 +422,16 @@ Look at a page in the browser container, and click and type in it, for a site th
 
 look                                a "picture" of it now (JPEG as base64), its "url" and "title", and whether it has a "recipe"
 click, scroll, text, key, back, reload    pass on what the person did: "x" and "y", "text", or "key"
+down, move, up                            the same for a button that has to be held, or something to drag
 take                                its "url" and "html", to send to /api/import
 end                                 close it. It also closes after two minutes without a question.
 ```
+
+### DELETE /api/import/visit
+
+For: signed in
+
+Have the browser container forget what sites know about you: that you answered them, or signed in there.
 
 ### POST /api/import/photo
 

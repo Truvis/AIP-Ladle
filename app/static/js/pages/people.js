@@ -3,7 +3,7 @@ import { api, state } from '../api.js'
 import { h, icon } from '../dom.js'
 import { dayOf, plural, relativeDay } from '../format.js'
 import { reload } from '../router.js'
-import { checkbox, copyText, dialog, field, guard, menu, menuItem, select, toast } from '../widgets.js'
+import { checkbox, dialog, field, guard, menu, menuItem, select, showLink, toast } from '../widgets.js'
 import { layout, section } from './settings.js'
 
 /** A dialog with a form and one button. `send` runs when it is pressed, and its answer is passed on. */
@@ -17,26 +17,33 @@ const form = (title, body, label, send) =>
     ],
   )
 
-/** Shows a link that works once, to pass on yourself. */
-const showLink = (title, text, link) =>
-  dialog(
-    title,
-    () => [h('p', text), h('input', { readonly: true, value: link, 'aria-label': 'Link' })],
-    (close) =>
-      h('button.btn.main', { type: 'button', onclick: () => (copyText(link), close()) }, icon('copy'), 'Copy link'),
-  )
+/** What somebody can do: the three levels, for a new person. `value` is what the server is sent. */
+const ROLES = [
+  ['member', 'Member: their own recipes, and those of their household'],
+  ['manager', 'Household manager: also adds, invites and takes out people there'],
+  ['admin', 'Site admin: everything, for the whole site'],
+]
+const roleValues = (role) => ({ admin: role === 'admin', manager: role === 'manager' })
+/** Asks what a new person can do. Returns [the control, a function that gives what to send]. */
+function askRole() {
+  const list = select(ROLES, 'member')
+  return [field('What they can do', list), () => roleValues(list.value)]
+}
 
 /** /settings/people */
 export default async function peoplePage(root) {
   const { users, households, invites } = await api('/api/users')
   const homes = households.map((home) => [home.id, home.name])
+  /** The names of the households that somebody manages. */
+  const manages = (user) =>
+    households.filter((home) => home.members.some((one) => one.id === user.id && one.manager)).map((home) => home.name)
   const nameBox = () => h('input', { autocomplete: 'off' })
   const emailBox = (value = '') => h('input', { type: 'email', autocomplete: 'off', value })
 
   const invite = guard(async () => {
     const email = emailBox()
     const home = select(homes, state.site.household_id ?? homes[0][0])
-    let admin = false
+    const [role, roleOf] = askRole()
     const help = state.site.mail
       ? 'They get a link by email. Leave this empty to only get the link, and pass it on yourself.'
       : 'You get a link to pass on. This site can’t send mail yet.'
@@ -46,10 +53,10 @@ export default async function peoplePage(root) {
         h('p.soft', 'They choose their own name and password. An invitation works for a week.'),
         field('Email', email, help),
         homes.length > 1 && field('Household', home),
-        checkbox('Admin', false, (on) => (admin = on)),
+        role,
       ],
       'Invite',
-      () => api('/api/invites', 'POST', { email: email.value, household_id: Number(home.value), admin }),
+      () => api('/api/invites', 'POST', { email: email.value, household_id: Number(home.value), ...roleOf() }),
     )
     if (!answer) return
     if (answer.mailed) toast(`Invitation sent to ${email.value}`)
@@ -65,7 +72,7 @@ export default async function peoplePage(root) {
       emailBox(),
     ]
     const home = select(homes, state.site.household_id)
-    let admin = false
+    const [role, roleOf] = askRole()
     const done = await form(
       'Add a person',
       [
@@ -74,7 +81,7 @@ export default async function peoplePage(root) {
         field('Email (optional)', email, 'For signing in, and for a new password when they forget theirs.'),
         field('Password', password, 'At least 8 characters. They can change it later.'),
         homes.length > 1 && field('Household', home),
-        checkbox('Admin', false, (on) => (admin = on)),
+        role,
       ],
       'Add person',
       () =>
@@ -84,7 +91,7 @@ export default async function peoplePage(root) {
           email: email.value,
           password: password.value,
           household_id: Number(home.value),
-          admin,
+          ...roleOf(),
         }),
     )
     if (done) reload()
@@ -112,7 +119,11 @@ export default async function peoplePage(root) {
               checkbox(name, inside.has(id), (on) => (on ? inside.add(id) : inside.delete(id))),
             ),
           ),
-        checkbox('Admin: can change settings, people and every recipe', values.admin, (on) => (values.admin = on)),
+        checkbox(
+          'Site admin: can change settings, people, every household and every recipe',
+          values.admin,
+          (on) => (values.admin = on),
+        ),
         checkbox('Can sign in', values.active, (on) => (values.active = on)),
       ],
       'Save',
@@ -181,7 +192,7 @@ export default async function peoplePage(root) {
       homes.length > 1 &&
         homes
           .filter(([id]) => user.households.includes(id))
-          .map(([, name]) => name)
+          .map(([, name]) => (manages(user).includes(name) ? `${name} (manager)` : name))
           .join(', '),
       plural(user.recipes, 'recipe'),
       user.last_seen && `Last here ${relativeDay(dayOf(user.last_seen))}`,
@@ -195,7 +206,8 @@ export default async function peoplePage(root) {
         h(
           'span.row.tight',
           h('b', user.name),
-          user.admin ? h('span.chip.plain', 'Admin') : null,
+          user.admin ? h('span.chip.plain', 'Site admin') : null,
+          manages(user).length > 0 && h('span.chip.plain', 'Manager'),
           !user.active && h('span.chip.plain', 'Can’t sign in'),
         ),
         h('span.help', [user.username, user.email].filter(Boolean).join(', ')),
@@ -237,6 +249,51 @@ export default async function peoplePage(root) {
     )
     if (done) reload()
   })
+  /** Who is in a household and who manages it, for an admin who doesn't have to be in it. */
+  const managePeople = guard(async (home) => {
+    const levels = [
+      ['', 'Member'],
+      ['1', 'Manager'],
+      ['out', 'Take out'],
+    ]
+    const wanted = new Map(home.members.map((one) => [one.id, one.manager ? '1' : '']))
+    const others = users.filter((user) => user.active && !wanted.has(user.id)).map((user) => [user.id, user.name])
+    const more = select([['', 'Nobody'], ...others], '')
+    const address = `/api/households/${home.id}/people`
+    const done = await form(
+      `People in ${home.name}`,
+      [
+        h(
+          'p.soft',
+          'Managers name the household, and add, invite and take out its people. There is always at least one.',
+        ),
+        home.members.map((one) =>
+          h(
+            'div.line',
+            h('b.grow', one.name),
+            select(levels, wanted.get(one.id), (value) => wanted.set(one.id, value), { 'aria-label': one.name }),
+          ),
+        ),
+        others.length > 0 && field('Add', more),
+      ],
+      'Save',
+      async () => {
+        const changed = home.members.filter((one) => wanted.get(one.id) !== (one.manager ? '1' : ''))
+        // New managers first, so that there is one at every moment
+        changed.sort((one, other) => (wanted.get(other.id) === '1') - (wanted.get(one.id) === '1'))
+        if (more.value) {
+          const { username } = users.find((user) => user.id === Number(more.value))
+          await api(address, 'POST', { login: username })
+        }
+        for (const one of changed) {
+          const level = wanted.get(one.id)
+          if (level === 'out') await api(`${address}/${one.id}`, 'DELETE')
+          else await api(`${address}/${one.id}`, 'PATCH', { manager: level === '1' })
+        }
+      },
+    )
+    if (done) (toast('Saved'), reload())
+  })
   const removeHousehold = guard(async (home) => {
     const text = 'Its calendar, shopping lists and pantry are deleted too.'
     if (
@@ -265,15 +322,32 @@ export default async function peoplePage(root) {
     invites.length > 0 && section('Invitations', 'Not used yet.', h('div', invites.map(inviteRow))),
     section(
       'Households',
-      'The people in a household share a calendar, shopping lists and a pantry. They can also manage their own households.',
+      'The people in a household share a calendar, shopping lists and a pantry. Its managers look after it themselves; you can do it for all of them.',
       h(
         'div',
         households.map((home) =>
           h(
             'div.line',
-            h('span.grow', h('b', home.name), h('span.help', plural(home.people, 'person', 'people'))),
+            h(
+              'span.grow',
+              h('b', home.name),
+              h(
+                'span.help',
+                [
+                  plural(home.people, 'person', 'people'),
+                  home.members.some((one) => one.manager) &&
+                    `managed by ${home.members
+                      .filter((one) => one.manager)
+                      .map((one) => one.name)
+                      .join(', ')}`,
+                ]
+                  .filter(Boolean)
+                  .join(', '),
+              ),
+            ),
             menu(
               () => [
+                menuItem('people', 'People and managers', () => managePeople(home)),
                 menuItem('edit', 'Rename', () => household(home)),
                 !home.people && households.length > 1 && menuItem('trash', 'Delete', () => removeHousehold(home), true),
               ],

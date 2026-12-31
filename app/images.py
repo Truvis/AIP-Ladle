@@ -65,7 +65,7 @@ def save(data):
         picture = white
     picture = picture.convert("RGB")
 
-    image_id = secrets.token_urlsafe(12)
+    image_id = new_id()
     for name, longest in SIZES.items():
         smaller = picture.copy()
         smaller.thumbnail((longest, longest), Image.Resampling.LANCZOS)
@@ -94,6 +94,11 @@ def stacked(pages):
     out = io.BytesIO()
     whole.save(out, "JPEG", quality=88)
     return out.getvalue()
+
+
+def new_id():
+    """An id for a picture that no other one has."""
+    return secrets.token_urlsafe(12)
 
 
 def path(image_id, size="full"):

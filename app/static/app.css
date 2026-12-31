@@ -2691,7 +2691,7 @@ input.round:checked::after {
 
 .tabs {
   display: flex;
-  gap: 17px; /* so that the ten an admin has fit on a wide screen */
+  gap: 14px; /* so that the twelve an admin has fit on a wide screen */
   margin-bottom: 8px;
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
@@ -2789,6 +2789,9 @@ fieldset {
   margin: 0;
   padding: 0;
   border: 0;
+}
+.under-box {
+  margin: -6px 0 6px 30px; /* below the words of a tick box */
 }
 .tabs + section.stack {
   margin-top: 28px;

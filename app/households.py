@@ -5,8 +5,8 @@ several, such as their own and that of their parents. One of them is where they 
 calendar, the lists and the pantry are those of that one, and new recipes belong to it. They switch in the menu. Recipes
 of all their households can be seen at any time, and the search can be limited to one.
 
-Anybody can start a household. Its managers name it, and add and remove people; so can an admin of the site. Nobody is
-ever without one: whoever is taken out of their last household gets a new one of their own.
+Anybody can start a household. Its managers name it, add and remove people, invite new ones, and make others managers too;
+so can an admin of the site, for every household. Nobody is ever without one: whoever is taken out of their last household gets a new one of their own.
 """
 
 from . import mail
@@ -82,7 +82,7 @@ def tidy(con, household_id):
 # --- addresses -----------------------------------------------------------------------------------
 
 
-def _managed(ctx):
+def managed(ctx):
     """The household in the address, if this person may change it."""
     found = ctx.one("SELECT * FROM households WHERE id=?", ctx.path["id"])
     if not found or not (ctx.admin or is_member(ctx, found["id"])):
@@ -96,7 +96,7 @@ def _managed(ctx):
 
 
 def _with_people(ctx, households):
-    """Households with their "people" and the number of "recipes" that are only for them."""
+    """Households with their "people" and the number of "recipes" that are only for them. Managers also get the open "invites"."""
     for household in households:
         household["manager"] = bool(household.get("manager"))
         household["people"] = ctx.all(
@@ -107,7 +107,18 @@ def _with_people(ctx, households):
         household["recipes"] = ctx.one(
             "SELECT COUNT(*) AS n FROM recipes WHERE household_id=? AND household_only=1", household["id"]
         )["n"]
+        if household["manager"]:
+            household["invites"] = _invites(ctx, household["id"])
     return households
+
+
+def _invites(ctx, household_id):
+    """The invitations to a household that nobody has used yet."""
+    return ctx.all(
+        "SELECT id, email, expires_at, COALESCE(json_extract(options,'$.manager'),0) AS manager FROM links "
+        "WHERE kind='invite' AND expires_at>unixepoch() AND json_extract(options,'$.household_id')=? ORDER BY id DESC",
+        household_id,
+    )
 
 
 @route("/api/households", need="user")
@@ -138,7 +149,7 @@ def switch(ctx):
 @route("/api/households/{id:int}", "PATCH", "user")
 def edit(ctx):
     """Give a household another name."""
-    household = _managed(ctx)
+    household = managed(ctx)
     name = ctx.text("name", 60, "Give the household a name.")
     ctx.con.execute("UPDATE households SET name=? WHERE id=?", (name, household["id"]))
 
@@ -149,7 +160,7 @@ def delete(ctx):
 
     Recipes that were only for it stay with whoever added them, as private ones.
     """
-    household = _managed(ctx)
+    household = managed(ctx)
     people = ctx.all("SELECT user_id FROM members WHERE household_id=?", household["id"])
     if any(person["user_id"] != ctx.uid for person in people):
         raise Fail("There are still people in it. Take them out first.")
@@ -162,13 +173,18 @@ def delete(ctx):
     ctx.con.execute(
         "UPDATE recipes SET household_only=0, household_id=NULL WHERE household_id=?", (household["id"],)
     )
+    # Its number may be given to another household one day, and an old invitation mustn't lead into that one
+    ctx.con.execute(
+        "DELETE FROM links WHERE kind='invite' AND json_extract(options,'$.household_id')=?",
+        (household["id"],),
+    )
     ctx.con.execute("DELETE FROM households WHERE id=?", (household["id"],))
 
 
 @route("/api/households/{id:int}/people", "POST", "user")
 def person_add(ctx):
     """Add somebody who has an account here: {"login": their user name or email address}. {"manager": true} as a manager."""
-    household = _managed(ctx)
+    household = managed(ctx)
     login = ctx.text("login", 200, "Type their user name or email address.")
     person = ctx.one(
         "SELECT id, display_name FROM users WHERE active=1 AND (username=? OR (email<>'' AND email=? COLLATE NOCASE))",
@@ -186,7 +202,7 @@ def person_add(ctx):
 @route("/api/households/{id:int}/people/{user:int}", "PATCH", "user")
 def person_edit(ctx):
     """Let somebody manage the household, or no longer: {"manager": true or false}."""
-    household = _managed(ctx)
+    household = managed(ctx)
     ctx.con.execute(
         "UPDATE members SET manager=? WHERE household_id=? AND user_id=?",
         (int(ctx.data.get("manager") is True), household["id"], ctx.path["user"]),
@@ -204,5 +220,5 @@ def person_remove(ctx):
             raise Fail("This is the only household you are in. Start another one first.")
         household_id = ctx.path["id"]
     else:
-        household_id = _managed(ctx)["id"]
+        household_id = managed(ctx)["id"]
     leave(ctx.con, household_id, ctx.path["user"])

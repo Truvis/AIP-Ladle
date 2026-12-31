@@ -11,5 +11,10 @@ from . import manage
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
-    manage.restore_backup(Path(sys.argv[1]))
+    lost = manage.restore_backup(Path(sys.argv[1]))
     print("Restored. Start the app again.")
+    if lost:
+        print(
+            f"This backup has no pictures, and {lost} of them aren't on this machine. Settings, Tools, "
+            "“Fill in from the original pages” gets those of recipes from the web."
+        )

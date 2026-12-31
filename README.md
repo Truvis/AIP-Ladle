@@ -36,6 +36,8 @@ To change a setting, copy `.env.example` to `.env`, edit it, and run the command
 | `SITE_NAME` | | Sets the name here instead of in the app |
 | `AI_PROVIDER`, `AI_URL`, `AI_MODEL`, `AI_KEY` | | Set up AI here instead of in the app |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | | Set up the mail server here instead of in the app. `SMTP_SECURITY` is `starttls`, `ssl` or `none` |
+| `MAIL_METHOD`, `MS_TENANT`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | | For Exchange Online: set `MAIL_METHOD=microsoft` and the three values of the app, see Mail with Microsoft 365 below. `MAIL_FROM` is the mailbox |
+| `BROWSER_WINDOW` | on | `off` runs the browser container without a window. That saves some memory, and more sites refuse it |
 | `SITE_URL` | | The address people open, for links in mail, such as https://recipes.example.com |
 | `DATA_DIR` | /data | Only for running without Docker |
 
@@ -44,9 +46,9 @@ Anything set here can't be changed in the app.
 ## What connects to the internet
 
 - **Recipe links you paste.** The server, or its browser container, opens that page and copies its picture. The browser also loads what the page itself asks for, like any browser.
-- **AI, if an admin turns it on.** With local Ollama it stays on your network. With OpenAI, Claude or another service, the recipe's text or photo is sent there.
+- **AI, if an admin turns it on.** With local Ollama it stays on your network. With OpenAI, Claude or another service, the recipe's text or photo is sent there. The list of models is asked for when an admin opens Settings, Site and AI.
 
-- **Your mail server, if an admin sets one up.** Only when somebody mails something, is invited, or asks for a new password.
+- **Your mail server, or Microsoft 365, if an admin sets one up.** Only when somebody mails something, is invited, or asks for a new password.
 
 There is nothing else: no analytics, update checks or outside fonts. The browser is also told to refuse anything from another address, and `tests/test_offline.py` checks all of this.
 
@@ -61,7 +63,7 @@ Only the first build needs a connection. To run Ladle on a machine that has none
 ```sh
 # on a computer with internet
 docker compose build ladle
-docker save ladle:1.8.1 | gzip > ladle-image.tar.gz
+docker save ladle:1.9.0 | gzip > ladle-image.tar.gz
 # on the server, in the folder with docker-compose.yml and an .env with OFFLINE=true
 docker load < ladle-image.tar.gz
 docker compose up -d --no-build ladle
@@ -94,11 +96,15 @@ Ladle straightens a photo, takes out shadows, and tells columns apart, so that i
 A link is tried in four ways:
 
 1. A request that looks like the one Chrome or Safari sends.
-2. The browser container. It is a real Chromium that runs the page's scripts and waits for "checking your browser" to finish. It takes about 1 GB of disk and a few hundred MB of memory. To do without it, put `BROWSER_URL=off` in `.env` and start with `docker compose up -d --build ladle`.
-3. **The same browser, with you at it.** Some sites ask whether somebody is a person. **Open the page here** shows you the page inside Ladle. Click and type in it, and the recipe is read as soon as it shows. The browser keeps your cookies apart from those of others, so the site usually lets the next link through by itself. They are gone when the container restarts.
-4. **Your own browser.** Some sites also turn away the address of a server. Those links wait in the list, and the Ladle extension for Chrome, Edge or Brave opens them in your browser, where you are a normal visitor, and sends the pages to Ladle. If a site shows a puzzle, the extension brings that tab forward for you. Download it under **Add recipe** or **Settings**; the steps are shown there. The bookmark button does the same for one page, in any browser.
+2. The browser container. It is a real Chromium with an ordinary window, on a screen that exists only in memory. It runs the page's scripts and waits for "checking your browser" to finish. A site that was opened this way is asked this way first for the next day. It takes about 1 GB of disk and a few hundred MB of memory. To do without it, put `BROWSER_URL=off` in `.env` and start with `docker compose up -d --build ladle`.
+3. **The same browser, with you at it.** Some sites ask whether somebody is a person. **Open the page here** shows you the page inside Ladle. Click, hold, drag and type in it, and the recipe is read as soon as it shows. For a list of links, **Open them here** goes through the sites one after another, and tries the other links of a site again once it knows you.
+4. **Your own browser**, if a site refuses even then. The bookmark button sends the page you are looking at, with nothing to install. The Ladle extension for Chrome, Edge or Brave does the same for a whole list. Both are under **Add recipe** and **Settings**.
 
-Ladle doesn't solve puzzles for you, hide that a page is opened by a program, or get past paywalls.
+The browser keeps your cookies apart from those of others, also after a restart, so you usually answer a site only once. They are in a volume of their own, `ladle-browser`. That includes sites you signed in to there, so treat it like the data folder. **Settings, You, Make them forget me** throws yours away.
+
+**Why do sites refuse?** Mostly for one of three reasons. A plain request is recognized by how it connects, whatever it says about itself. A browser without a window ("headless") is recognized by what it leaves out, which is why this one has a window. And some sites go by the address a request comes from, or insist on a person; no setting changes that.
+
+Ladle doesn't solve puzzles for you, hide that a page is opened by a program, or get past paywalls. So a site that looks for a program still finds one, and then it takes you.
 
 **"This site refuses plain requests, and the browser container that could open it isn't running"** means that only the first way was possible. Look at **Settings → About → Browser for difficult sites**, and at `docker compose ps`. The container is called `ladle-browser`.
 
@@ -165,7 +171,9 @@ What you changed yourself stays. **Go back** returns to what was there before.
 
 The people in a household share a calendar, shopping lists and a pantry, and can have recipes that only they see. Somebody can be in several, such as their own and that of their parents.
 
-- **Settings, Households**: everybody can start one, and add people who have an account here by their user name or email address. Whoever starts it is its manager, and can make others that too.
+- **Settings, Households**: everybody can start one. Whoever starts it is its manager.
+- **Managers** name the household, add people who have an account here by their user name or email address, **invite new people** by email or with a link, take people out, and can make others managers too. Somebody they invite gets an account without any rights over the rest of the site. An admin can switch inviting off for managers, under **Settings, Site and AI, Access**.
+- **Site admins** can do all that for every household, under **Settings, People**, without being in it. They still don't see its recipes, calendar or lists.
 - With more than one, the menu shows which you are in, and switches. The calendar, lists and pantry are those of that one. Recipes of all your households are always in the list.
 - **Who can see it**, on a recipe, for a selection or for a whole import, has your households as a choice. Everybody in the household can then edit the recipe. Deleting it, or changing who sees it, is for whoever added it.
 - The **Household** filter shows the recipes of one household, or only the public ones.
@@ -177,13 +185,28 @@ The people in a household share a calendar, shopping lists and a pantry, and can
 
 **Email** sends recipes in the message itself, with a PDF or Word file if you like. Everybody gets a message of their own, and replies go to the address under your own settings. Shopping lists can be mailed too. One person can send up to 200 messages a day.
 
-An admin sets up the mail server under **Settings, Site and AI, Email**, and tries it with **Send a test**. Any server that speaks SMTP works. Gmail, Outlook and iCloud need an app password, which you make in your account there. Fill in the address of the site too, so that links in mail lead to the right place.
+An admin sets this up under **Settings, Site and AI, Email**, and tries it with **Send a test**. Any server that speaks SMTP works, and the usual ones can be picked from a list. Gmail, iCloud, Yahoo and others need an app password, which you make in your account there. Fill in the address of the site too, so that links in mail lead to the right place.
+
+Personal Outlook.com and Hotmail addresses can't be used to send: Microsoft no longer takes a password for them, not even an app password.
+
+### Mail with Microsoft 365
+
+At the end of December 2026, Exchange Online stops taking passwords from programs, unless an admin there allows it again. So choose **Microsoft 365 or Exchange Online** instead, for which Ladle signs in as an app:
+
+1. In [Microsoft Entra](https://entra.microsoft.com), under App registrations, make a new registration. Copy the directory (tenant) ID and the application (client) ID.
+2. Under API permissions, add Microsoft Graph, **Application permissions**, `Mail.Send`, and press **Grant admin consent**.
+3. Under Certificates & secrets, make a client secret and copy its **Value**. It expires after the time you choose, so note when.
+4. Fill in the three in Ladle, with the address of the mailbox to send from. A shared mailbox works.
+
+With that permission the app can send from every mailbox in the organization. To limit it to one, an Exchange admin leaves out step 2 and gives the app the role `Application Mail.Send` for that mailbox, with [RBAC for Applications](https://learn.microsoft.com/exchange/permissions-exo/application-rbac).
+
+One message can be about 2 MB with attachments this way. A relay connector also works, as **Microsoft 365, relay without a password** in the list, if your server has a fixed address.
 
 ## People
 
 Under **Settings, People**, for admins:
 
-- **Invite** somebody by email, or copy a link and pass it on yourself. They choose their own name and password. An invitation works once, for a week.
+- **Invite** somebody by email, or copy a link and pass it on yourself. They choose their own name and password. An invitation works once, for a week. You choose what they can do: member, household manager or site admin.
 - **Add a person** yourself, with a password they can change.
 - Change someone's name, user name, email address, households or rights, sign them out everywhere, or switch the account off.
 - **Link for a new password**, when mail isn't set up. When it is, people can use **Forgot your password?** themselves.
@@ -191,24 +214,25 @@ Under **Settings, People**, for admins:
 
 ## Tools
 
-Under **Settings, Tools**, for admins:
+Under **Settings, Tools**, for admins. It starts with a list of what could be better, such as recipes without servings. **Look** opens those recipes, and **Fill in what is missing** gets what their pages have and then has AI go over the rest, if it is on.
 
 | Tool | What it does |
 |---|---|
 | Read everything again | Applies newer tags, names, nutrition and hints to everything you have. This also happens by itself after an update that needs it |
-| Fill gaps from the web | Gets what is missing, such as notes, a photo or nutrition, from each recipe's own page. Run it once after updating to 1.4: older versions didn't read notes |
+| Fill gaps from the web | Gets what is missing, such as notes, a photo or nutrition, from each recipe's own page. Each page is read once, unless you ask for it again. Afterwards **Which ones, and why** lists the pages that didn't work; those that ask for a person can be opened there |
 | Let AI go over everything | Goes through all recipes, fills gaps and writes unclear steps out in full. Changes with a warning, such as a new number, always wait for your approval |
 | Check for damage | Looks for damage in the database and for missing pictures |
+| Put back from a backup | Started under Settings, Backup |
 
 The version from before every change is kept, up to 20 for each recipe, under **Earlier versions** on its page.
 
 ## Standard names
 
-`app/vocab_seed.txt` and `app/tag_seed.txt` are loaded the first time the app starts. After that, change names under **Settings, Standard names**. Existing recipes are updated when you do. "Not recognized" lists ingredients the dictionary doesn't know yet.
+`app/vocab_seed.txt` and `app/tag_seed.txt` are loaded the first time the app starts. After that, change names under **Settings, Standard names**. Existing recipes are updated when you do. **To check** lists foods that were learned from recipes, to approve one by one or all at once, and words in which no food was found.
 
 ## Who can see and do what
 
-| | Visitor | Member | Admin |
+| | Visitor | Member | Site admin |
 |---|---|---|---|
 | Read public recipes | yes, can be switched off | yes | yes |
 | Read "Members" recipes | no | yes | yes |
@@ -217,6 +241,8 @@ The version from before every change is kept, up to 20 for each recipe, under **
 | Add recipes, rate, plan, shop | no | yes | yes |
 | Change a recipe | no | their own, and those of their households | any they can see |
 | Delete a recipe, share it, choose who sees it | no | their own | any they can see |
+| Add, invite and take out people of a household | no | if they manage it | every household |
+| Settings, accounts, backups | no | no | yes |
 
 The AI and web tools leave recipes alone that the admin who starts them can't see. Anyone who can open the server's data folder can read everything in it, private recipes included.
 
@@ -229,7 +255,7 @@ docker compose --profile ai up -d
 docker compose exec ollama ollama pull gemma3:4b
 ```
 
-Then choose **Settings, Site and AI, Local (Ollama)** and press Check connection. For OpenAI, Claude, LM Studio or another compatible service, choose it there and add the key. A key saved in the app is stored unencrypted in the data folder and left out of backups, and so is the password of the mail server. You can set it in `.env` instead.
+Then choose **Settings, Site and AI, Local (Ollama)**, and pick a model from the list. For OpenAI, Claude, LM Studio or another compatible service, choose it there and add the key; the models it offers are then listed. **Another one…** takes a name that isn't in the list. A key saved in the app is stored unencrypted in the data folder and left out of backups, and so are the password of the mail server and the client secret for Microsoft 365. You can set it in `.env` instead.
 
 ## HTTPS
 
@@ -243,7 +269,16 @@ recipes.example.com {
 
 ## Backups
 
-One is made each night in `/data/backups`, and seven are kept. Admins can download one from Settings. These sit on the same disk as the site, so copy one elsewhere now and then.
+Everything about them is under **Settings, Backup**, for admins.
+
+- **Everything**: one file with recipes, pictures, accounts, households and settings. Without pictures it is many times smaller.
+- **A part**: recipes, collections, the calendar with lists and pantry, standard names, or settings, in any combination. The recipes can be those of one household, collection, course, cuisine or ingredient, or added since a day. For any other filter, search in the recipe list and press **Back up these**.
+- **Put something back** takes either kind of file while the site is running. It adds what is gone, and leaves what is there alone unless you ask to replace it. So a recipe that was deleted yesterday can be taken out of last night's backup.
+- **Each night** one of everything is made in `/data/backups`, and seven are kept. You can download them there, and leave the pictures out. They sit on the same disk as the site, so copy one elsewhere now and then.
+
+A part only has what the admin who makes it can see. Private recipes of others, and the calendars of households you aren't in, are only in a backup of everything. So are accounts.
+
+To put back all of it, stop the site first. Pictures that are on the disk stay, so a backup without them loses none on the same machine. On a new one, **Fill in from the original pages** gets those of recipes from the web again.
 
 ```sh
 # copy them out

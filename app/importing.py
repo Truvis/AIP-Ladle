@@ -14,8 +14,10 @@ and the interface then shows the result in the recipe form.
 import base64
 import re
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from . import (
     ai,
@@ -159,7 +161,24 @@ NO_BROWSER = "This site refuses plain requests, and the browser container that c
 
 def _who(ctx):
     """The name by which the browser container keeps somebody's cookies apart from those of others."""
-    return f"user-{ctx.uid}"
+    return who_is(ctx.user)
+
+
+def who_is(user):
+    """The same for the row of a user. It has the moment they joined in it, because the number of somebody who was deleted
+    is given out again, and their cookies aren't for the next person."""
+    return f"user-{user['id']}-{re.sub(r'[^0-9]', '', user['created_at'])}"
+
+
+# Sites that turned away a plain request and opened in the browser: name -> until when to go there with the browser straight
+# away. Asking a site twice for each page, the first time in a way that it refuses, only makes it more careful.
+_needs_browser: dict[str, float] = {}
+REMEMBER_FOR = 86400  # seconds
+
+
+def _site(url):
+    """The name of the site in a link."""
+    return urlsplit(url).netloc.lower()
 
 
 def _read_link(url, read, who):
@@ -171,7 +190,10 @@ def _read_link(url, read, who):
     The browser is also asked when a page came but had no recipe in it, because some pages are empty until their
     scripts have run. If that doesn't help either, the more telling of the two problems is reported.
     """
+    straight = browser.available() and _needs_browser.get(_site(url), 0) > time.time()
     try:
+        if straight:
+            raise download.ImportProblem("This site only opens its pages in a real browser.", "blocked")
         page, address, kind = download.fetch(url)
         if kind and not re.search(r"html|xml|text/plain|octet", kind, re.I):
             raise Fail("That link is a file, not a web page.", 422, code="no_recipe")
@@ -183,8 +205,14 @@ def _read_link(url, read, who):
             raise download.ImportProblem(NO_BROWSER, "blocked") from problem
         raise problem
     try:
-        return read(*browser.open_page(url, who))
+        opened = browser.open_page(url, who)
+        if problem.code == "blocked":
+            _needs_browser[_site(url)] = time.time() + REMEMBER_FOR
+        return read(*opened)
     except download.ImportProblem as e:
+        if straight and e.code == "no_browser":  # it stopped since, so ask the plain way after all
+            _needs_browser.pop(_site(url), None)
+            return _read_link(url, read, who)
         if e.code == "no_browser" and problem.code == "blocked":
             raise download.ImportProblem(NO_BROWSER, "blocked") from e
         # A browser that isn't running says nothing about the site.
@@ -468,6 +496,7 @@ def visit(ctx):
 
     look                                a "picture" of it now (JPEG as base64), its "url" and "title", and whether it has a "recipe"
     click, scroll, text, key, back, reload    pass on what the person did: "x" and "y", "text", or "key"
+    down, move, up                            the same for a button that has to be held, or something to drag
     take                                its "url" and "html", to send to /api/import
     end                                 close it. It also closes after two minutes without a question.
     """
@@ -486,6 +515,17 @@ def visit(ctx):
             return browser.visit(what, _who(ctx), id=number)
         said = {name: ctx.data[name] for name in ("x", "y", "text", "key") if name in ctx.data}
         return browser.visit("do", _who(ctx), id=number, what=what, **said)
+    except download.ImportProblem as e:
+        raise Fail(str(e), 422, code=e.code) from e
+
+
+@route("/api/import/visit", "DELETE", "user", slow=True)
+def visit_forget(ctx):
+    """Have the browser container forget what sites know about you: that you answered them, or signed in there."""
+    if not browser.available():
+        raise Fail(NO_BROWSER, 422, code="no_browser")
+    try:
+        browser.forget(_who(ctx))
     except download.ImportProblem as e:
         raise Fail(str(e), 422, code=e.code) from e
 

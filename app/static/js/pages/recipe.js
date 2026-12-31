@@ -13,6 +13,7 @@ import { nutritionLabel, rounded } from '../label.js'
 import { editNutrition } from '../nutrition.js'
 import { download, emailRecipes } from '../share.js'
 import { improve, showVersions } from '../improve.js'
+import { openRemote } from '../remote.js'
 import {
   ingredientFacts,
   substituteLine,
@@ -373,6 +374,22 @@ export default async function recipePage(root, params, id, token) {
     const steps = recipe.steps.map((step, index) => `${index + 1}. ${step.text}`)
     return [recipe.title, '', ...recipe.ingredients.map(ingredient), '', ...steps].join('\n')
   }
+  /** Gets what is missing here from the page the recipe came from. When the site asks for a person, there is one now. */
+  const fillIn = guard(async () => {
+    const address = `/api/recipes/${recipe.id}/fill`
+    toast('Opening the page…')
+    let answer
+    try {
+      answer = await api(address, 'POST')
+    } catch (error) {
+      if (error.code !== 'blocked' || !state.site.browser) throw error
+      const page = await openRemote(recipe.source_url)
+      if (!page) return
+      answer = await api(address, 'POST', { html: page.html })
+    }
+    toast(answer.changed ? 'Filled in' : 'Its page has nothing that is missing here')
+    if (answer.changed) reload()
+  })
   const makeCopy = guard(async () => {
     const copy = await api(`/api/recipes/${recipe.id}/copy`, 'POST')
     go(`/recipe/${copy.id}/edit`)
@@ -451,6 +468,7 @@ export default async function recipePage(root, params, id, token) {
             'Edit nutrition',
             guard(async () => (await editNutrition(recipe)) && reload()),
           ),
+          member && recipe.source_url && !state.site.offline && menuItem('link', 'Fill in from its page', fillIn),
           member && state.site.ai && menuItem('spark', 'Improve with AI', () => improve(recipe.id, reload)),
           member && menuItem('clock', 'Earlier versions', () => showVersions(recipe.id, reload)),
           recipe.can_decide && menuItem('trash', 'Delete', remove, true),

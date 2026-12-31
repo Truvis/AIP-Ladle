@@ -21,6 +21,7 @@ from . import (  # noqa: F401  (importing them adds their addresses)
     VERSION,
     about,
     accounts,
+    backups,
     batch,
     companion,
     databases,

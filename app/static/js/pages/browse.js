@@ -17,7 +17,7 @@ import {
 } from '../actions.js'
 import { api, state } from '../api.js'
 import { append, fill, h, icon } from '../dom.js'
-import { addDays, plural, relativeDay, showMinutes, today } from '../format.js'
+import { addDays, plural, relativeDay, showDay, showMinutes, today } from '../format.js'
 import { go } from '../router.js'
 import { download, emailRecipes } from '../share.js'
 import {
@@ -73,7 +73,32 @@ const MEMBER_SORTS = [
 
 /** Filters that hold several values, and those that hold one. These are also the names used in the address. */
 const LISTS = ['with', 'without', 'tag', 'have']
-const SINGLES = ['q', 'max_min', 'sort', 'favorites', 'mine', 'never_made', 'pantry', 'subs', 'household']
+const SINGLES = [
+  'q',
+  'max_min',
+  'sort',
+  'favorites',
+  'mine',
+  'never_made',
+  'pantry',
+  'subs',
+  'household',
+  'gap',
+  'since',
+]
+
+/** What recipes can miss: the names of GAPS in app/recipes.py, in words. Settings, Tools leads here with one of them. */
+export const GAP_NAMES = {
+  unclear: 'With unclear steps',
+  no_nutrition: 'Without nutrition',
+  estimated: 'With estimated nutrition',
+  no_picture: 'Without a picture',
+  no_time: 'Without a time',
+  no_servings: 'Without servings',
+  no_steps: 'Without steps',
+  no_notes: 'Not looked at for notes',
+  unread: 'With an unknown food',
+}
 
 /**
  * What a serving should have, as [name in the address, label, unit, usual limits]. "min_" asks for at least that much
@@ -342,6 +367,11 @@ export default async function browsePage(root, params) {
     drawChips()
     drawBar()
     comingUp.hidden = isFiltered()
+    if (backupLink) {
+      // "What can I make?" isn't a filter that a backup knows
+      backupLink.hidden = !isFiltered() || !total || filters.have.length > 0 || Boolean(filters.pantry)
+      backupLink.href = `/settings/backup${location.search}`
+    }
     const redraw = () => load()
     drawSelectionBar(redraw)
     if (!shown.length) return fill(results, withSubs ? offerSubs() : emptyMessage())
@@ -408,6 +438,8 @@ export default async function browsePage(root, params) {
       mine: 'Added by me',
       never_made: 'Not made yet',
       household: filters.household === 'public' ? 'Public recipes' : `From ${householdName()}`,
+      gap: GAP_NAMES[filters.gap],
+      since: filters.since && `Added since ${showDay(filters.since)}`,
       subs: (filters.with.length > 0 || filters.q) && 'Substitutes too',
     }
     fill(
@@ -671,6 +703,7 @@ export default async function browsePage(root, params) {
     filters.q = search.value = ''
     load()
   }
+  const backupLink = state.user?.admin && h('a.btn.quiet.slim.wide-only', { hidden: true }, 'Back up these')
   const sorts = member ? [...SORTS, ...MEMBER_SORTS] : SORTS
   fill(
     root,
@@ -688,6 +721,7 @@ export default async function browsePage(root, params) {
           'aria-label': 'Sort by',
           class: 'slim',
         }),
+        backupLink,
         member && selectButton(() => draw()),
       ),
     ),

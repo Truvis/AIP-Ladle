@@ -116,6 +116,22 @@ export const confirmAction = (title, text, actionLabel, isDangerous = true) =>
     ],
   )
 
+/**
+ * Shows a link that works once, to pass on by hand.
+ * @param {string} title
+ * @param {string} text
+ * @param {string} link Complete, or only the part after the address of this site.
+ */
+export const showLink = (title, text, link) => {
+  const whole = link.startsWith('/') ? location.origin + link : link
+  return dialog(
+    title,
+    () => [h('p', text), h('input', { readonly: true, value: whole, 'aria-label': 'Link' })],
+    (close) =>
+      h('button.btn.main', { type: 'button', onclick: () => (copyText(whole), close()) }, icon('copy'), 'Copy link'),
+  )
+}
+
 /* ------------------------------------------------------------ simple inputs */
 
 /** A label above an input, with an optional line of help. */

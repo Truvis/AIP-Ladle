@@ -6,7 +6,7 @@ import { api, loadSession, state } from '../api.js'
 import { h, icon } from '../dom.js'
 import { plural } from '../format.js'
 import { go, reload } from '../router.js'
-import { confirmAction, dialog, field, guard, menu, menuItem, menuLink, toast } from '../widgets.js'
+import { confirmAction, dialog, field, guard, menu, menuItem, menuLink, select, showLink, toast } from '../widgets.js'
 import { layout, section } from './settings.js'
 
 /** Goes to another household. The calendar, the shopping lists and the pantry are then those of that one. */
@@ -109,6 +109,63 @@ function householdSection(home, here, isOnly) {
     await refresh()
   })
 
+  const invite = guard(async () => {
+    const email = h('input', { type: 'email', autocomplete: 'off' })
+    let manager = false
+    const help = state.site.mail
+      ? 'They get a link by email. Leave this empty to only get the link, and pass it on yourself.'
+      : 'You get a link to pass on. This site can’t send mail yet.'
+    const answer = await dialog(
+      `Invite somebody to ${home.name}`,
+      () => [
+        h(
+          'p.soft',
+          'For people without an account here. They choose their own name and password. It works for a week.',
+        ),
+        field('Email', email, help),
+        select(
+          [
+            ['', 'Member'],
+            ['1', 'Manager: can add, invite and take out people'],
+          ],
+          '',
+          (value) => (manager = Boolean(value)),
+          { 'aria-label': 'What they can do' },
+        ),
+      ],
+      (close) => [
+        h('button.btn', { type: 'button', onclick: () => close() }, 'Cancel'),
+        h(
+          'button.btn.main',
+          {
+            type: 'button',
+            onclick: guard(async () => close(await api(`${address}/invites`, 'POST', { email: email.value, manager }))),
+          },
+          'Invite',
+        ),
+      ],
+    )
+    if (!answer) return
+    if (answer.mailed) toast(`Invitation sent to ${email.value}`)
+    else await showLink('Invitation', 'Whoever opens this link can make one account. It works for a week.', answer.link)
+    reload()
+  })
+  const inviteRow = (one) =>
+    h(
+      'div.line.person',
+      h('span.initial', icon('mail')),
+      h(
+        'span.grow',
+        h('b', one.email || 'Link without an address'),
+        h(
+          'span.help',
+          `Invited${one.manager ? ' as a manager' : ''}. Works until ${new Date(one.expires_at * 1000).toLocaleDateString()}`,
+        ),
+      ),
+      h('button.link.bad', { type: 'button', onclick: change(null, `/invites/${one.id}`, 'DELETE') }, 'Take back'),
+    )
+  const canInvite = home.manager && (state.site.managers_invite || state.user.admin)
+
   const leaving = [
     `Leave ${home.name}?`,
     'You no longer see its recipes, calendar, lists and pantry. Recipes you added for it stay there.',
@@ -148,8 +205,15 @@ function householdSection(home, here, isOnly) {
     ]
       .filter(Boolean)
       .join(' '),
-    h('div', home.people.map(personRow)),
-    home.manager && h('form.row', { onsubmit: add }, h('div.grow', login), h('button.btn', 'Add')),
+    h('div', home.people.map(personRow), (home.invites || []).map(inviteRow)),
+    home.manager &&
+      h(
+        'div.stack.tight',
+        h('form.row', { onsubmit: add }, h('div.grow', login), h('button.btn', 'Add')),
+        h('p.help', 'For somebody who has an account here.'),
+        canInvite &&
+          h('div', h('button.btn', { type: 'button', onclick: invite }, icon('mail'), 'Invite somebody new')),
+      ),
     h('div.row', actions),
   )
 }
@@ -173,7 +237,7 @@ export default async function householdsPage(root) {
       ),
       h(
         'p.soft',
-        'The people in a household share a calendar, shopping lists and a pantry, and can have recipes that only they see.',
+        'The people in a household share a calendar, shopping lists and a pantry, and can have recipes that only they see. Its managers add, invite and take out people, and can make others managers too.',
       ),
     ),
     households.map((home) => householdSection(home, here, households.length < 2)),

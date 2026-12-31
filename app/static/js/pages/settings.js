@@ -3,10 +3,22 @@ import { api, forgetPerson, loadSession, setTheme, state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
 import { capital, plural } from '../format.js'
 import { reload } from '../router.js'
-import { copyText, dialog, field, guard, segmented, select, suggestBox, toast, toggle } from '../widgets.js'
+import {
+  confirmAction,
+  copyText,
+  dialog,
+  field,
+  guard,
+  segmented,
+  select,
+  suggestBox,
+  toast,
+  toggle,
+} from '../widgets.js'
 import { editFoodFacts } from '../nutrition.js'
 import { download } from '../share.js'
 import { bookmarkHelp, extensionHelp } from './import.js'
+import { mailSection } from './mail.js'
 
 /** Draws the title and tabs that all these pages share. */
 export function layout(root, current, ...sections) {
@@ -23,6 +35,7 @@ export function layout(root, current, ...sections) {
       ['/settings/substitutes', 'Substitutes'],
       ['/settings/databases', 'Databases'],
       ['/settings/tools', 'Tools'],
+      ['/settings/backup', 'Backup'],
     )
   tabs.push(['/settings/about', 'About'])
   const waiting = state.site.to_review
@@ -103,6 +116,10 @@ export default async function yourSettingsPage(root) {
     toast('Your other devices were signed out')
   })
 
+  const forgetSites = guard(async () => {
+    await api('/api/import/visit', 'DELETE')
+    toast('Those sites no longer know you here')
+  })
   const signOut = guard(async () => {
     await api('/api/logout', 'POST')
     forgetPerson()
@@ -201,6 +218,12 @@ export default async function yourSettingsPage(root) {
     ),
     section('Save from any site', 'For sites that turn this server away.', extensionHelp()),
     section('Bookmark button', 'The same without an extension, one page at a time.', bookmarkHelp()),
+    state.site.browser &&
+      section(
+        'Sites that know you',
+        'When you answer a difficult site inside Ladle, or sign in there, its cookies are kept on this server for you alone.',
+        h('div', h('button.btn', { type: 'button', onclick: forgetSites }, 'Make them forget me')),
+      ),
     section(
       'Meals in your calendar app',
       'Your phone or computer’s calendar can show planned meals. Anyone with the address can see them.',
@@ -242,9 +265,65 @@ export default async function yourSettingsPage(root) {
 
 /** What each kind of AI needs, and what the form should suggest. */
 const PROVIDERS = {
-  ollama: { label: 'Local (Ollama)', address: 'http://ollama:11434', model: 'gemma3:4b' },
-  openai: { label: 'OpenAI or compatible', address: 'https://api.openai.com/v1', model: 'Pick one from the list' },
-  anthropic: { label: 'Claude', address: 'https://api.anthropic.com', model: 'claude-haiku-5-5' },
+  ollama: { label: 'Local (Ollama)', address: 'http://ollama:11434' },
+  openai: { label: 'OpenAI or compatible', address: 'https://api.openai.com/v1' },
+  anthropic: { label: 'Claude', address: 'https://api.anthropic.com' },
+}
+const KEY_FIRST = 'Fill in the API key, and the models are listed here.'
+
+/**
+ * The list to choose a model from. It holds what the service offers, and a way to type the name of another one, for services
+ * that don't tell which they have.
+ * @param {string} now The name that is saved.
+ * @param {boolean} isLocked Whether the environment decides it.
+ */
+function modelChooser(now, isLocked) {
+  const OTHER = ' other' // no model has a name that starts with a space
+  let chosen = now
+  let isTyped = false
+  const help = h('span.help', { role: 'status' })
+  const typed = h('input', {
+    'aria-label': 'Name of the model',
+    placeholder: 'Name of the model',
+    autocapitalize: 'none',
+  })
+  typed.addEventListener('input', () => (chosen = typed.value.trim()))
+  const list = h('select', {
+    'aria-label': 'Model',
+    disabled: isLocked,
+    onchange: () => {
+      isTyped = list.value === OTHER
+      chosen = isTyped ? typed.value.trim() : list.value
+      typed.hidden = !isTyped
+      if (isTyped) typed.focus()
+    },
+  })
+  const say = (text) => (help.textContent = text)
+  /** Shows these models. The one that was chosen stays, also when the service doesn't have it. */
+  function offer(models, text) {
+    if (!chosen && !isTyped && models.length === 1) chosen = models[0]
+    const isGone = chosen && !isTyped && !models.includes(chosen)
+    const options = [
+      !chosen && !isTyped && ['', models.length ? 'Choose a model' : 'None yet'],
+      isGone && [chosen, models.length ? `${chosen} (not offered now)` : chosen],
+      ...models.map((name) => [name, name]),
+      [OTHER, 'Another one…'],
+    ].filter(Boolean)
+    fill(
+      list,
+      options.map(([value, label]) => h('option', { value, selected: value === (isTyped ? OTHER : chosen) }, label)),
+    )
+    typed.hidden = !isTyped
+    say(text ?? (models.length ? '' : 'The service doesn’t have any models yet.'))
+  }
+  offer([], '')
+  return {
+    element: h('div.field', h('label.stack.tight', h('span.label', 'Model'), list), typed, help),
+    value: () => chosen,
+    clear: () => ((chosen = typed.value = ''), (isTyped = false), offer([], '')),
+    offer,
+    say,
+  }
 }
 
 /** /settings/site */
@@ -275,9 +354,8 @@ export async function siteSettingsPage(root) {
   /* AI */
 
   let provider = settings.ai_provider
-  const models = h('datalist', { id: 'ai-models' })
   const address = h('input', { value: settings.ai_url, disabled: locked.includes('ai_url') })
-  const model = h('input', { value: settings.ai_model, list: 'ai-models', disabled: locked.includes('ai_model') })
+  const model = modelChooser(settings.ai_model, locked.includes('ai_model'))
   const key = h('input', {
     type: 'password',
     autocomplete: 'off',
@@ -287,34 +365,49 @@ export async function siteSettingsPage(root) {
   const aiValues = () => ({
     ai_provider: provider,
     ai_url: address.value.trim(),
-    ai_model: model.value.trim(),
+    ai_model: model.value(),
     ...(key.value && { ai_key: key.value.trim() }), // left out when empty, so saving doesn't erase the stored key
   })
-  const testConnection = guard(async (event) => {
-    const button = event.currentTarget
-    button.disabled = true
+  let asked = 0
+  /** Fills the list of models with what the service offers. Quietly, unless somebody pressed the button. */
+  async function loadModels(quietly) {
+    const mine = ++asked
+    if (provider === 'off') return
+    const isSaved = provider === settings.ai_provider && address.value.trim() === settings.ai_url
+    const hasKey = key.value || (settings.ai_key_set && isSaved)
+    if (quietly && provider !== 'ollama' && !hasKey && !address.value.trim()) return model.say(KEY_FIRST)
+    model.say('Asking which models there are…')
     try {
       const answer = await api('/api/settings/ai-test', 'POST', aiValues())
-      fill(
-        models,
-        answer.models.map((value) => h('option', { value })),
-      )
-      if (!model.value && answer.models.length === 1) model.value = answer.models[0]
+      if (mine !== asked) return
+      model.offer(answer.models)
+      if (quietly) return
       toast(
         answer.models.length
           ? `Connected. ${plural(answer.models.length, 'model')} available.`
           : 'Connected, but no models are installed yet.',
       )
+    } catch (error) {
+      if (mine !== asked) return
+      model.offer([], error.message)
+      if (!quietly) throw error
+    }
+  }
+  const testConnection = guard(async (event) => {
+    const button = event.currentTarget
+    button.disabled = true
+    try {
+      await loadModels(false)
     } finally {
       button.disabled = false
     }
   })
+  for (const input of [address, key]) input.addEventListener('change', () => loadModels(true))
 
   const aiForm = h('div.stack')
   function drawAi() {
     const chosen = PROVIDERS[provider]
     address.placeholder = chosen?.address || ''
-    model.placeholder = chosen?.model || ''
     const privacy =
       provider === 'ollama'
         ? 'Runs on your own hardware. Nothing leaves your network.'
@@ -325,8 +418,7 @@ export async function siteSettingsPage(root) {
         h('p.note', privacy),
         field('Address', address, 'Leave empty for the usual one.'),
         provider !== 'ollama' && field('API key', key, 'Kept on this server and never shown again.'),
-        field('Model', model, 'Check the connection to see what is available.'),
-        models,
+        model.element,
       ],
       h(
         'div.row',
@@ -336,61 +428,15 @@ export async function siteSettingsPage(root) {
     )
   }
   drawAi()
+  if (settings.ai_provider !== 'off') loadModels(true)
   const chooseProvider = (value) => {
     provider = value
     if (!locked.includes('ai_url')) address.value = '' // an address or model for one service is wrong for another
-    if (!locked.includes('ai_model')) model.value = ''
+    if (!locked.includes('ai_model')) model.clear()
     drawAi()
+    loadModels(true)
   }
   const providers = [['off', 'Off'], ...Object.entries(PROVIDERS).map(([value, { label }]) => [value, label])]
-
-  /* mail */
-
-  const text = (name, attributes = {}) =>
-    h('input', { value: settings[name], disabled: locked.includes(name), autocapitalize: 'none', ...attributes })
-  const mailHost = text('smtp_host', { placeholder: 'smtp.example.com' })
-  const mailPort = text('smtp_port', { inputmode: 'numeric' })
-  const mailUser = text('smtp_user', { autocomplete: 'off' })
-  const mailFrom = text('mail_from', { placeholder: 'recipes@example.com' })
-  const siteUrl = text('site_url', { placeholder: location.origin })
-  const mailPassword = h('input', {
-    type: 'password',
-    autocomplete: 'new-password',
-    placeholder: settings.smtp_password_set ? 'Saved. Type to replace it.' : '',
-    disabled: locked.includes('smtp_password'),
-  })
-  const mailSecurity = select(
-    [
-      ['starttls', 'STARTTLS (usually port 587)'],
-      ['ssl', 'SSL/TLS (usually port 465)'],
-      ['none', 'None (only inside your own network)'],
-    ],
-    settings.smtp_security,
-    (value) => {
-      // The usual port goes along, unless somebody chose another one
-      if (['587', '465', '25'].includes(mailPort.value)) mailPort.value = { starttls: 587, ssl: 465, none: 25 }[value]
-    },
-    { disabled: locked.includes('smtp_security') },
-  )
-  const mailValues = () => ({
-    smtp_host: mailHost.value.trim(),
-    smtp_port: mailPort.value.trim(),
-    smtp_security: mailSecurity.value,
-    smtp_user: mailUser.value.trim(),
-    mail_from: mailFrom.value.trim(),
-    ...(mailPassword.value && { smtp_password: mailPassword.value }),
-  })
-  const mailTo = h('input', { type: 'email', value: state.user.email, placeholder: 'you@example.com' })
-  const testMail = guard(async (event) => {
-    const button = event.currentTarget
-    button.disabled = true
-    try {
-      const { to } = await api('/api/settings/mail-test', 'POST', { ...mailValues(), to: mailTo.value })
-      toast(`Sent. Look in the mailbox of ${to}.`)
-    } finally {
-      button.disabled = false
-    }
-  })
 
   layout(
     root,
@@ -411,48 +457,17 @@ export async function siteSettingsPage(root) {
       setting('public_browsing', 'Anyone can read public recipes', 'No sign-in needed. They can only look.'),
       setting('open_registration', 'Anyone can create an account', 'If this is off, you add people yourself.'),
       setting(
+        'managers_invite',
+        'Household managers can invite new people',
+        'They get an account and come into that household. If this is off, only admins can invite.',
+      ),
+      setting(
         'members_create_tags',
         'Members can create new tags',
         'New ones are marked for you to check under Standard names.',
       ),
     ),
-    section(
-      'Email',
-      'For mailing recipes and shopping lists, invitations, and new passwords. Use the mail server of your provider, or your own.',
-      h('span', { id: 'mail' }),
-      locked.some((name) => /^(smtp|mail|site_url)/.test(name)) &&
-        h('p.note', 'Some of these are set in the server’s environment and can only be changed there.'),
-      h('div.fields', field('Mail server', mailHost), field('Port', mailPort)),
-      field('Security', mailSecurity),
-      h(
-        'div.fields',
-        field('User name', mailUser, 'Often your whole email address. Empty if the server needs none.'),
-        field(
-          'Password',
-          mailPassword,
-          'Gmail, Outlook and iCloud need an app password, which you make in your account there.',
-        ),
-      ),
-      field('Mail comes from', mailFrom),
-      field(
-        'Address of this site',
-        siteUrl,
-        'For the links in mail. Without it, people can’t ask for a new password themselves.',
-      ),
-      h(
-        'div.row.end',
-        h('div.grow', field('Send a test to', mailTo)),
-        h('button.btn', { type: 'button', onclick: testMail }, 'Send a test'),
-      ),
-      h(
-        'div',
-        h(
-          'button.btn.main',
-          { type: 'button', onclick: () => save({ ...mailValues(), site_url: siteUrl.value.trim() }) },
-          'Save email settings',
-        ),
-      ),
-    ),
+    mailSection(settings, locked, save),
     section(
       'AI help with imports',
       'Optional. Most recipe sites import without it.',
@@ -472,12 +487,6 @@ export async function siteSettingsPage(root) {
           'Let AI look up foods that the nutrition table doesn’t have',
           'It fills in what 100 g of the food contains, once for each food. You can change it under Standard names.',
         ),
-    ),
-    section(
-      'Backup',
-      'Every recipe, picture and account is backed up each night to the data folder. You can also take one now.',
-      h('div', h('a.btn', { href: '/api/backup', download: '' }, icon('download'), 'Download a backup')),
-      h('p.help', `Version ${state.site.version}`),
     ),
   )
 }
@@ -515,8 +524,9 @@ const cutOff = (count) =>
 const namesView = { tab: '', search: '' }
 
 /** /settings/names: the dictionary behind tags, search and shopping lists. */
-export async function namesPage(root) {
+export async function namesPage(root, params) {
   const { foods, tags, learned, unknown, aisles } = await api('/api/names')
+  if (params.get('show') === 'check') namesView.tab = 'unknown'
   let view = namesView.tab || (state.site.to_review ? 'tags' : 'foods')
   let search = namesView.search
   const list = h('div')
@@ -640,8 +650,17 @@ export async function namesPage(root) {
           await api(`/api/names/food/${item.id}`, 'DELETE')
           close(`“${item.name}” won’t be added again.`)
         })
+        const isNoFood = guard(async () => {
+          await api('/api/names/not-food', 'POST', { text: item.name })
+          close(`“${item.name}” won’t be listed again.`)
+        })
+        const isRight = guard(async () => {
+          await api('/api/names/learned', 'POST', { ids: [item.id] })
+          close(`“${item.name}” is a food of its own.`)
+        })
         return [
-          item.id && h('button.btn.danger', { type: 'button', onclick: forget }, 'It isn’t a food'),
+          h('button.btn.danger', { type: 'button', onclick: item.id ? forget : isNoFood }, 'It isn’t a food'),
+          item.id && h('button.btn', { type: 'button', onclick: isRight }, 'It’s right as it is'),
           h('button.btn', { type: 'button', onclick: addNew }, 'Add it as a new food'),
         ]
       },
@@ -661,9 +680,22 @@ export async function namesPage(root) {
           h('td', String(item.uses)),
           h('td', h('button.link', { type: 'button', onclick: () => explain(item) }, 'Set')),
         )
-      const part = (title, help, items) =>
+      const part = (title, help, items, ...more) =>
         items.length > 0 &&
-        h('div.stack.tight', h('h3', title), h('p.help', help), table(['Ingredient', 'Recipes', ''], items.map(row)))
+        h(
+          'div.stack.tight',
+          h('h3', title),
+          h('p.help', help),
+          more,
+          table(['Ingredient', 'Recipes', ''], items.map(row)),
+        )
+      const fresh = learned.filter(matches)
+      const approveAll = guard(async () => {
+        const text = 'They stay as they are, each under its own name. You can still change every one of them later.'
+        if (!(await confirmAction(`Approve ${plural(fresh.length, 'food')}?`, text, 'Approve', false))) return
+        const { approved } = await api('/api/names/learned', 'POST', { ids: fresh.map((item) => item.id) })
+        finished(`${plural(approved, 'food')} approved`)
+      })
       fill(
         list,
         h(
@@ -671,7 +703,8 @@ export async function namesPage(root) {
           part(
             'New foods',
             'These weren’t in the list, so they were added from the recipes under their own name, and tagged with it. Set the ones that are another word for something else.',
-            learned.filter(matches),
+            fresh,
+            h('div', h('button.btn', { type: 'button', onclick: approveAll }, `Approve all ${fresh.length}`)),
           ),
           part('No food found', 'In these lines no food could be made out.', unknown.filter(matches)),
           !learned.length && !unknown.length && h('p.soft', 'Every ingredient is recognized.'),
