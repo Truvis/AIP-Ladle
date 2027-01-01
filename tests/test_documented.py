@@ -8,35 +8,42 @@ from conftest import ROOT
 
 
 def test_every_python_function_is_explained():
+    """Each file, class and function says what it is for, also those inside others. Tests say it with their name."""
     missing = []
+    tools = [ROOT / "tests" / name for name in ("untested.py", "conftest.py")]
     for file in sorted(
-        [*(ROOT / "app").glob("*.py"), ROOT / "docs" / "make_api.py", ROOT / "tests" / "untested.py"]
+        [
+            *(ROOT / "app").glob("*.py"),
+            *(ROOT / "browser").glob("*.py"),
+            *(ROOT / "docs").glob("*.py"),
+            *tools,
+        ]
     ):
         tree = ast.parse(file.read_text("utf-8"))
         if not ast.get_docstring(tree):
             missing.append(f"{file.name}: the file itself")
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                small = len(node.body) < 4 and not isinstance(
-                    node, ast.ClassDef
-                )  # helpers of a few lines inside another
-                nested = node.col_offset > 0
-                if not ast.get_docstring(node) and not node.name.startswith("__") and not (nested and small):
+                if not ast.get_docstring(node):
                     missing.append(f"{file.name}:{node.lineno} {node.name}")
     assert not missing, "\n".join(missing)
 
 
 def test_every_script_is_explained():
+    """The same for JavaScript: every function with a name, wherever it is, and every top-level one that is a constant."""
     missing = []
-    for file in sorted((ROOT / "app" / "static").rglob("*.js")):
+    for file in sorted(
+        [*(ROOT / "app" / "static").rglob("*.js"), *(ROOT / "app" / "extension").rglob("*.js")]
+    ):
         lines = file.read_text("utf-8").splitlines()
         if not lines[0].startswith("/*"):
             missing.append(f"{file.name}: the file itself")
         for number, line in enumerate(lines):
-            top_level = re.match(
-                r"(export )?(default )?(async )?function \w+|export const \w+ = (async )?(\(|\w+ =>)", line
+            function = re.match(
+                r"\s*(export )?(default )?(async )?function \w+|(export )?const \w+ = (async )?(\([^)]*\) =>|\w+ =>)",
+                line,
             )
-            if top_level and not lines[number - 1].strip().endswith("*/"):
+            if function and not lines[number - 1].strip().endswith("*/"):
                 missing.append(f"{file.name}:{number + 1} {line[:70]}")
     assert not missing, "\n".join(missing)
 
@@ -50,12 +57,14 @@ def test_api_list_is_up_to_date():
 
 
 def test_files_named_in_the_documentation_exist():
+    """Nothing in the README or docs/ points to a file that was renamed."""
     for file in (ROOT / "README.md", *(ROOT / "docs").glob("*.md")):
         for name in re.findall(r"`((?:app|tests|docs)/[\w./-]+)`", file.read_text("utf-8")):
             assert (ROOT / name).exists(), f"{file.name} mentions {name}"
 
 
 def test_every_setting_is_in_the_readme():
+    """Whatever can be set from outside is in the table of settings."""
     readme = (ROOT / "README.md").read_text("utf-8")
     names = set(
         re.findall(
@@ -66,3 +75,13 @@ def test_every_setting_is_in_the_readme():
 
     for name in {one or two for one, two in names} | set(ENV_OVERRIDES.values()):
         assert f"`{name}`" in readme, name
+
+
+def test_every_part_is_in_the_architecture():
+    """docs/ARCHITECTURE.md names each file of the program, each script and each file of tests."""
+    text = (ROOT / "docs" / "ARCHITECTURE.md").read_text("utf-8")
+    parts = [f"app/{file.name}" for file in (ROOT / "app").glob("*.py") if file.name != "__init__.py"]
+    parts += [file.name for file in (ROOT / "app/static/js").glob("*.js")]
+    parts += [f"tests/{file.name}" for file in (ROOT / "tests").glob("test_*.py")]
+    missing = [part for part in parts if part not in text]
+    assert not missing, missing

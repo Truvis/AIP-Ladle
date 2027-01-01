@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import apps, config, cookbook, db, download, duplicates, files, images
+from . import apps, collecting, config, cookbook, db, download, duplicates, files, images
 from .importing import import_photo, import_recipe, preview, read_document, store_pictures
 from .recipes import VISIBILITIES, write
 from .vocab import Vocab
@@ -67,7 +67,7 @@ def _options(ctx):
             options["household_id"] = as_id(ctx.data.get("household_id")) or ctx.hid
     collection = as_id(ctx.data.get("collection_id"))
     if collection:
-        if not ctx.one("SELECT 1 FROM collections WHERE id=? AND owner_id=?", collection, ctx.uid):
+        if not collecting.may_add_to(ctx, collection):
             raise Fail("That collection no longer exists.", 404)
         options["collection_id"] = collection
     return json.dumps(options)
@@ -391,12 +391,8 @@ def save(ctx, recipe, item):
     if options.get("visibility") and not recipe.get("visibility"):
         recipe["visibility"], recipe["household_id"] = options["visibility"], options.get("household_id")
     rid, _ = write(ctx, recipe)
-    if options.get("collection_id"):
-        ctx.con.execute(
-            "INSERT OR IGNORE INTO collection_recipes(collection_id, recipe_id) SELECT id, ? FROM collections "
-            "WHERE id=? AND owner_id=?",
-            (rid, options["collection_id"], ctx.uid),
-        )
+    if options.get("collection_id") and collecting.may_add_to(ctx, options["collection_id"]):
+        collecting.put_in(ctx, options["collection_id"], rid)
     if recipe.get("my_rating"):  # what this person thought of it in their other app
         ctx.con.execute(
             "INSERT INTO reviews(user_id, recipe_id, rating) VALUES(?,?,?)",

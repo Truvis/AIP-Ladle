@@ -161,6 +161,7 @@ def table(ctx):
             }
             for words, row in nutrition.kinds_of(name)
         ]
+        # What somebody typed in goes before the table
         mine = kept.get(food["id"])
         foods.append(
             {

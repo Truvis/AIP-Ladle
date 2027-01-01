@@ -71,16 +71,19 @@ export function useSession(session) {
   state.user = session.user
   state.site = session
   document.title = session.site_name
-  if (session.user?.prefs.theme) setTheme(session.user.prefs.theme)
+  if (session.user) for (const name of Object.keys(LOOK)) setLook(name, session.user.prefs[name] || LOOK[name])
 }
 
-/** Switches between "auto", "light" and "dark". theme.js reads the saved value before the next page paints. */
-export function setTheme(theme) {
-  document.documentElement.dataset.theme = theme
+/** How the site looks for somebody who never chose: the same as in theme.js and manage.py. */
+export const LOOK = { theme: 'auto', pattern: 'herbs', strength: 'medium' }
+
+/** Changes one of the things above. app.css does the rest. theme.js reads the saved value before the next page paints. */
+export function setLook(name, value) {
+  document.documentElement.dataset[name] = value
   try {
-    localStorage.setItem('theme', theme)
+    localStorage.setItem(name, value)
   } catch {
-    /* Storage can be switched off. The theme still applies until the page is closed. */
+    /* Storage can be switched off. The choice still applies until the page is closed. */
   }
 }
 
@@ -112,4 +115,13 @@ export const saved = {
       /* Nothing was stored. */
     }
   },
+}
+
+/**
+ * The address of a recipe that was opened with a secret link.
+ * @param {string} token That of the recipe, or "c/:token/:id" for one out of a collection.
+ */
+export const sharedAddress = (token) => {
+  const [, collection, id] = token.match(/^c\/([\w-]+)\/(\d+)$/) || []
+  return collection ? `/api/shared-collections/${collection}/recipes/${id}` : `/api/shared/${token}`
 }

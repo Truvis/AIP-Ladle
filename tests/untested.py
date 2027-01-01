@@ -7,6 +7,7 @@ interface it does the same with the browser's own profiler (see watch_scripts).
 """
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -49,6 +50,7 @@ def watch_scripts(page):
         """The browser forgets scripts of a page it has left, so take the counts before leaving."""
 
         def go(*args, **options):
+            """Load the page, and start counting first."""
             collect_scripts(page)
             return navigate(*args, **options)
 
@@ -63,7 +65,7 @@ def collect_scripts(page):
     if not session:
         return
     for script in session.send("Profiler.takePreciseCoverage")["result"]:
-        file = script["url"].partition("/static/")[2]
+        file = re.sub("^[0-9a-f]{12}/", "", script["url"].partition("/static/")[2])
         if not file.endswith(".js"):
             continue
         size = len((STATIC / file).read_text("utf-8").encode("utf-16-le")) // 2  # counted as JavaScript does

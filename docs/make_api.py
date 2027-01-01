@@ -27,33 +27,38 @@ curl -c jar -H 'X-Ladle: 1' -H 'Content-Type: application/json' -d '{"username":
 curl -b jar 'http://localhost:8080/api/recipes?with=chicken&with=cilantro&max_min=45'
 ```
 """
+# Every module with addresses, in the order of the page. build() refuses to leave one out.
 PARTS = [
-    ("manage", "Accounts, settings, names and backups"),
-    ("backups", "Backups of a part, and putting them back"),
+    ("manage", "Accounts, settings, names and backups of everything"),
+    ("accounts", "Invitations and new passwords"),
+    ("households", "Households"),
     ("recipes", "Recipes and pictures"),
+    ("facts", "Nutrition"),
+    ("substitutes", "Substitutes"),
     ("importing", "Importing"),
-    ("batch", "Adding many links"),
+    ("batch", "Adding many at once"),
+    ("companion", "The browser extension"),
     ("duplicates", "Duplicates"),
-    ("kitchen", "Calendar, shopping, pantry and collections"),
+    ("collecting", "Collections, and sharing them"),
+    ("kitchen", "Calendar, shopping and pantry"),
+    ("sharing", "Downloading and mailing"),
+    ("tools", "Tools"),
+    ("gaps", "What is missing, and why"),
+    ("care", "Looking after the site"),
+    ("backups", "Backups of a part, and putting them back"),
+    ("databases", "The databases"),
+    ("about", "About"),
 ]
 WHO = {None: "anyone", "user": "signed in", "admin": "admins"}
 
 
 def build():
     """The whole page, as text."""
-    from app import (
-        backups,
-        batch,
-        duplicates,
-        importing,
-        kitchen,
-        manage,
-        recipes,
-        web,
-    )  # this registers the addresses
+    from app import main, web  # main imports every module with addresses
 
-    assert all((backups, batch, duplicates, importing, kitchen, manage, recipes))
-
+    assert main.app
+    there = {entry["handler"].__module__.removeprefix("app.") for entry in web.described}
+    assert there == {module for module, _ in PARTS}, "PARTS above has to name every module with addresses"
     out = [INTRO]
     for module, title in PARTS:
         out.append(f"\n## {title}\n")

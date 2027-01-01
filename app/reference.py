@@ -43,6 +43,7 @@ class Entry:
     __slots__ = ("code", "group", "name", "numbers", "portions")
 
     def __init__(self, code, group, name, numbers, portions):
+        """numbers and portions are as reference.txt.gz has them, see below"""
         self.code, self.group, self.name = code, group, name
         self.numbers, self.portions = numbers, portions
 

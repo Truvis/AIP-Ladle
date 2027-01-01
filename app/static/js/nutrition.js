@@ -72,6 +72,7 @@ export async function editNutrition(recipe) {
         ),
     )
 
+  /** Shows the choice of where the numbers come from, and the boxes to type them in. */
   function draw() {
     const kinds = [
       found.site && ['site', 'From the site'],

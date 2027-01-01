@@ -257,8 +257,7 @@ def link_use(ctx):
     ctx.con.execute(
         "UPDATE users SET password=? WHERE id=?", (_password(ctx.data.get("password")), user["id"])
     )
-    for table in ("sessions", "companions"):  # whoever knew the old password is out
-        ctx.con.execute(f"DELETE FROM {table} WHERE user_id=?", (user["id"],))
+    auth.end_all(ctx.con, user["id"])
     _sign_in(ctx, user["id"])
 
 

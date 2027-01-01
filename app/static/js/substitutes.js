@@ -4,7 +4,7 @@
  * Nothing here changes the recipe. What somebody picks is kept in this browser, and shows on the recipe page and in the
  * cooking view only: never in the tags, the search, a shopping list or anybody else's page.
  */
-import { api, saved } from './api.js'
+import { api, saved, sharedAddress } from './api.js'
 import { h, icon } from './dom.js'
 import { rounded } from './label.js'
 import { showIngredient, showNote, showPart, splitPart } from './units.js'
@@ -37,7 +37,7 @@ export function substitutesOf(recipe, token) {
   const swaps = {
     /** Fetches them. Fine to call more than once. */
     load() {
-      loading ||= api(token ? `/api/shared/${token}/ingredients` : `/api/recipes/${recipe.id}/ingredients`).then(
+      loading ||= api(token ? `${sharedAddress(token)}/ingredients` : `/api/recipes/${recipe.id}/ingredients`).then(
         (answer) => {
           lines = answer.lines
           for (const [place, pick] of Object.entries(picked)) {

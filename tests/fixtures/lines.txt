@@ -458,7 +458,20 @@ zest of 1 orange|orange|orange
 1/2 cup fresh squeezed lime juice|lime juice|lime
 3 large garlic cloves, crushed|garlic|garlic
 4 fat cloves of garlic|garlic|garlic
-1/4 teaspoon ground cloves|whole cloves|whole cloves
+1/4 teaspoon ground cloves|ground cloves|ground cloves
+1/8 tsp cloves|ground cloves|ground cloves
+4 whole cloves|whole cloves|whole cloves
+1 tsp ginger|ground ginger|ground ginger
+1 tbsp ginger, grated|ginger|ginger
+3 tbsp diced tomatoes|tomatoes|tomato
+1 (14 oz) can diced tomatoes|canned tomatoes|tomato
+2 peppers, sliced|bell pepper|bell pepper
+1 cup almond meal/flour|almond flour|almond flour
+2 tbsp fig preserves|fig jam|jam
+1/2 cup ground walnuts|walnuts|walnut
+1 white chocolate bar|white chocolate|chocolate
+1 tbsp vegetable oil to grease the pan|vegetable oil|vegetable oil
+2 cups tonic|tonic water|tonic water
 1 red pepper, deseeded|bell pepper|bell pepper
 1 tsp black pepper|black pepper|black pepper
 1 yellow squash|yellow squash|squash

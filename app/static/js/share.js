@@ -1,5 +1,5 @@
 /** Taking recipes and lists out of the site: as a file, or by email. Each opens a dialog. */
-import { api, state } from './api.js'
+import { api, sharedAddress, state } from './api.js'
 import { h } from './dom.js'
 import { plural } from './format.js'
 import { go } from './router.js'
@@ -73,7 +73,7 @@ export function download(title, what, { servings, one, token } = {}) {
               if (one) {
                 const wanted = new URLSearchParams({ format, pictures: pictures ? '1' : '0' })
                 if (servings) wanted.set('servings', servings)
-                await save(`${token ? `/api/shared/${token}` : `/api/recipes/${what.ids[0]}`}/document?${wanted}`)
+                await save(`${token ? sharedAddress(token) : `/api/recipes/${what.ids[0]}`}/document?${wanted}`)
               } else await save('/api/documents', { ...what, title: name.value, format, pictures })
               close(true)
             } finally {

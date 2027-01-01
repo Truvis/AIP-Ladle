@@ -49,6 +49,7 @@ export default async function cookPage(root, params, id, token) {
   const back = h('button.btn', { type: 'button', onclick: () => move(-1) }, icon('left'), 'Back')
   const next = h('button.btn.main', { type: 'button', onclick: guard(() => move(1)) })
 
+  /** Shows the step we are at, large, and how far along that is. */
   function draw() {
     for (const [index, segment] of segments.entries())
       segment.className = index < position ? 'done' : index === position ? 'now' : ''

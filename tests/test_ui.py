@@ -28,6 +28,9 @@ expect = sync.expect
 TODAY = date.today()
 
 
+FOLDERS = {}  # where each server keeps its files, by address
+
+
 def run_server(port, folder):
     """Start the app as its own program, as in real use. Returns it once it answers."""
     env = {**os.environ, "DATA_DIR": str(folder), "ALLOW_PRIVATE_URLS": "1"}
@@ -45,7 +48,9 @@ def run_server(port, folder):
 @pytest.fixture(scope="module")
 def server(tmp_path_factory):
     """The address of a server just for these tests, so nothing another test did is in the way."""
-    program = run_server(9376, tmp_path_factory.mktemp("ui"))
+    folder = tmp_path_factory.mktemp("ui")
+    program = run_server(9376, folder)
+    FOLDERS["http://127.0.0.1:9376"] = folder
     yield "http://127.0.0.1:9376"
     program.kill()
     program.wait()

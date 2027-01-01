@@ -70,12 +70,14 @@ function show(timer) {
   const row = h('div.timer', { role: 'timer' }, time, h('span', timer.label), iconButton('x', 'Stop timer', stop))
   let lastBeep = -10
 
+  /** Takes the timer away. */
   function stop() {
     clearInterval(ticking)
     row.remove()
     running = running.filter((other) => other !== timer)
     saved.set('timers', running)
   }
+  /** Runs every moment: counts down, and rings when the time is up. */
   function tick() {
     const left = Math.round((timer.end - Date.now()) / 1000)
     if (left > 0) {

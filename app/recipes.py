@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 from starlette.responses import FileResponse, JSONResponse
 
-from . import images, nutrition, upkeep
+from . import households, images, nutrition, upkeep
 from .importer import same_page
 from .ingredients import parse_block, part_used
 from .steps import explain
@@ -36,12 +36,58 @@ SEEN_BY = (
 )
 
 
-def visible(ctx, alias="r"):
-    """An SQL condition for the recipes this visitor may read. `alias` is the table's name in the query."""
+# Whether somebody belongs to the collection "c": it is theirs, or it is shared with them or a household they are in
+IN_IT = (
+    "(c.owner_id={0} OR EXISTS(SELECT 1 FROM collection_shares s WHERE s.collection_id=c.id AND (s.user_id={0} OR "
+    "s.household_id IN (SELECT m.household_id FROM members m WHERE m.user_id={0}))))"
+)
+
+
+def shared_with(person, alias="r"):
+    """An SQL condition for the recipes that a shared collection passes on to somebody.
+
+    Only whoever added a recipe can pass it on, by putting it in a collection themselves, and only for as long as they
+    belong to that collection. So nobody can give away a recipe that somebody else kept private.
+    """
+    return (
+        "EXISTS(SELECT 1 FROM collection_recipes cr JOIN collections c ON c.id=cr.collection_id "
+        f"WHERE cr.recipe_id={alias}.id AND cr.added_by={alias}.owner_id AND {IN_IT.format(int(person))} "
+        f"AND {IN_IT.format(f'{alias}.owner_id')})"
+    )
+
+
+def seen_by_home(alias, household):
+    """An SQL condition for what everybody in a household can see. household: its id, or the column that has it."""
+    return (
+        f"({alias}.visibility<>'private' OR ({alias}.household_only=1 AND {alias}.household_id={household}) OR "
+        "EXISTS(SELECT 1 FROM collection_recipes cr JOIN collections c ON c.id=cr.collection_id "
+        f"JOIN collection_shares h ON h.collection_id=c.id AND h.household_id={household} "
+        f"WHERE cr.recipe_id={alias}.id AND cr.added_by={alias}.owner_id AND {IN_IT.format(f'{alias}.owner_id')}))"
+    )
+
+
+def by_link_too(ctx):
+    """An SQL condition for what the secret link of a collection "c" shows of the recipes "r" that are in it ("cr").
+
+    That is what everybody can see anyway, and the recipes that whoever made the collection put in themselves. Somebody who
+    may add recipes can't publish one of theirs this way.
+    """
+    return (
+        "(r.owner_id=c.owner_id AND cr.added_by=c.owner_id OR "
+        f"r.visibility='public' AND {int(bool(ctx.settings['public_browsing']))})"
+    )
+
+
+def visible(ctx, alias="r", shared=True):
+    """An SQL condition for the recipes this visitor may read. `alias` is the table's name in the query.
+
+    shared: also count private recipes of others that a shared collection passes on. They can be read, but never changed.
+    """
     if ctx.user:
+        also = f" OR {shared_with(ctx.uid, alias)}" if shared else ""
         return (
             f"({alias}.visibility<>'private' OR {alias}.owner_id={int(ctx.uid)} OR ({FOR_HOUSEHOLD.format(alias)} "
-            f"AND {alias}.household_id IN (SELECT household_id FROM members WHERE user_id={int(ctx.uid)})))"
+            f"AND {alias}.household_id IN (SELECT household_id FROM members WHERE user_id={int(ctx.uid)})){also})"
         )
     return f"{alias}.visibility='public'" if ctx.settings["public_browsing"] else "0"
 
@@ -59,9 +105,16 @@ def get_visible(ctx, rid):
 
 
 def may_edit(ctx, recipe):
-    """Whether this person may change a recipe that they can see: their own, one of a household they are in, or any for
-    an admin."""
-    return bool(ctx.user) and (recipe["owner_id"] == ctx.uid or ctx.admin or _is_for_household(recipe))
+    """Whether this person may change a recipe that they can see: their own, one of a household they are in, or for an
+    admin any that isn't private. A private one that a collection was shared with is only to read.
+    """
+    if not ctx.user:
+        return False
+    if recipe["owner_id"] == ctx.uid:
+        return True
+    if recipe["visibility"] == "private":
+        return _is_for_household(recipe) and households.is_member(ctx, recipe["household_id"])
+    return ctx.admin
 
 
 def _is_for_household(recipe):
@@ -91,10 +144,13 @@ def get_own(ctx, rid):
 # --- reading one recipe --------------------------------------------------------------------------
 
 
-def full(ctx, recipe):
+def full(ctx, recipe, explained=True):
     """Fill in a recipe's row with everything its page shows. Returns the same dict.
 
     Signed-in people also get their household's history: when it was made and when it is planned.
+
+    explained: whether to work out what goes into each step. That takes longer than all the rest, so do without it for
+               many recipes at once when nobody gets to see it.
     """
     rid = recipe["id"]
     for name in ("steps", "nutrition", "details"):
@@ -110,10 +166,13 @@ def full(ctx, recipe):
     )
     recipe["ingredients"] = _lines(recipe["ingredients"])
     recipe["facts"] = nutrition.read(ctx.con, rid)
-    for step, about in zip(
-        recipe["steps"], explain(recipe["steps"], recipe["ingredients"], recipe["notes"]), strict=True
-    ):
-        step["about"] = {"uses": about["uses"], "own": about["own"], "notes": about["notes"] or ""}
+    if explained:
+        for step, about in zip(
+            recipe["steps"],
+            explain(recipe["steps"], recipe["ingredients"], recipe["notes"], recipe["title"]),
+            strict=True,
+        ):
+            step["about"] = {"uses": about["uses"], "own": about["own"], "notes": about["notes"] or ""}
     recipe["tags"] = ctx.all(
         "SELECT t.name, t.kind, rt.source FROM recipe_tags rt JOIN tags t ON t.id=rt.tag_id "
         "WHERE rt.recipe_id=? AND rt.source<>'hidden' ORDER BY t.kind='staple', t.kind='ingredient', t.name",
@@ -138,11 +197,13 @@ def full(ctx, recipe):
     recipe["rating"] = round(sum(ratings) / len(ratings), 1) if ratings else None
     recipe["mine"] = recipe["owner_id"] == ctx.uid
     recipe["can_edit"] = may_edit(ctx, recipe)
-    recipe["can_decide"] = recipe["mine"] or ctx.admin  # see get_own()
+    recipe["can_decide"] = recipe["mine"] or ctx.admin and recipe["can_edit"]  # see get_own()
     if not recipe["can_decide"]:
         recipe.pop("share_token", None)  # knowing it would let them pass a private recipe on
     if _is_for_household(recipe):
         recipe["visibility"] = "household"
+    if ctx.user and recipe["visibility"] in ("household", "private") and not recipe["can_edit"]:
+        recipe["visibility"] = "shared"  # it is here because of a collection
     del recipe["household_only"]
     belongs = ctx.user and ctx.one(  # the names of other households are nobody's business
         "SELECT h.id, h.name FROM households h JOIN members m ON m.household_id=h.id WHERE h.id=? AND m.user_id=?",
@@ -333,6 +394,8 @@ GAPS = {
     "no_time": "r.total_min IS NULL",
     "no_servings": "r.servings IS NULL",
     "no_steps": "r.steps='[]'",
+    # A serving with this much in it is rather a whole cake, or a dish for six
+    "odd_servings": "r.servings IS NOT NULL AND EXISTS(SELECT 1 FROM nutrition n WHERE n.recipe_id=r.id AND n.calories>1400)",
     # Many pages simply have no notes, so only those that nobody has looked at count
     "no_notes": "r.source_url<>'' AND r.notes='' AND r.looked_at=''",
     "unread": f"EXISTS(SELECT 1 FROM ingredients i WHERE i.recipe_id=r.id AND {UNREAD})",
@@ -356,6 +419,7 @@ class _Filter:
     """Collects the conditions of a search and their values, in the same order."""
 
     def __init__(self, condition):
+        """condition: what has to be true for every recipe that is looked at, in SQL"""
         self.conditions, self.each = [condition], [()]
 
     def add(self, condition, *values):
@@ -479,9 +543,8 @@ def filtered(ctx, vocab, swaps=None):
     if query.get("collection"):
         where.add(
             "EXISTS(SELECT 1 FROM collection_recipes x JOIN collections c ON c.id=x.collection_id "
-            "WHERE x.recipe_id=r.id AND c.id=? AND (c.owner_id=? OR c.visibility='public'))",
+            f"WHERE x.recipe_id=r.id AND c.id=? AND (c.visibility='public' OR {IN_IT.format(int(ctx.uid or 0))}))",
             _whole(query["collection"], 0),
-            ctx.uid or 0,
         )
     if ctx.user:
         _filter_member(ctx, where)
@@ -492,6 +555,7 @@ class _Swaps:
     """The part of a search that is about substitutes. See stands_in()."""
 
     def __init__(self, ctx, vocab, on):
+        """on: whether recipes count that only have a substitute for what somebody asked for"""
         self.ctx, self.vocab, self.on = ctx, vocab, on
         self.found = (
             []
@@ -584,7 +648,7 @@ def _filter_member(ctx, where):
     if ctx.query.get("mine"):
         where.add("r.owner_id=?", ctx.uid)
     if ctx.query.get("gap"):
-        where.add(GAPS.get(ctx.query["gap"], "0"))
+        where.add(f"{GAPS.get(ctx.query['gap'], '0')} AND {visible(ctx, shared=False)}")
     if ctx.query.get("since"):
         where.add(
             "r.created_at>=?", _published(ctx.query["since"]) or "9999"
@@ -603,7 +667,8 @@ def _list_rows(ctx, where, order, limit, offset, order_values=()):
     uid, hid = ctx.uid or 0, ctx.hid if ctx.user else 0
     rows = ctx.all(
         f"""SELECT r.id, r.title, r.total_min, r.servings, {SEEN_BY} AS visibility, r.owner_id={int(uid)} AS mine,
-        CASE WHEN {SEEN_BY}='household' THEN (SELECT name FROM households h WHERE h.id=r.household_id) END AS household,
+        CASE WHEN {SEEN_BY}='household' THEN (SELECT h.name FROM households h JOIN members m ON m.household_id=h.id
+        WHERE h.id=r.household_id AND m.user_id={int(uid)}) END AS household,
         (SELECT id FROM images i WHERE i.recipe_id=r.id ORDER BY pos LIMIT 1) AS image,
         (SELECT ROUND(AVG(rating),1) FROM reviews v WHERE v.recipe_id=r.id) AS rating,
         EXISTS(SELECT 1 FROM favorites f WHERE f.recipe_id=r.id AND f.user_id={int(uid)}) AS favorite,
@@ -626,6 +691,10 @@ def _list_rows(ctx, where, order, limit, offset, order_values=()):
         tags.setdefault(rid, []).append(name)
     for row in rows:
         row["tags"] = tags.get(row["id"], [])
+        if not row["mine"] and (
+            row["visibility"] == "private" or row["visibility"] == "household" and not row["household"]
+        ):
+            row["visibility"] = "shared"  # it is here because of a collection
     return rows
 
 
@@ -890,11 +959,15 @@ def _read_values(ctx, data, rid, title, steps):
 def _seen_by(ctx, wanted, household_id, old=None):
     """The columns for who can see a recipe: {"visibility", "household_id", "household_only"}.
 
-    wanted: one of VISIBILITIES. Anything else keeps it as it was, or takes the person's own choice for new recipes.
+    wanted: one of VISIBILITIES. Nothing keeps it as it was, or takes the person's own choice for new recipes.
     household_id: which of their households it is for. By default the one it was for already, or the one they are in now.
     old: the recipe as it was
     """
-    if wanted not in VISIBILITIES:
+    if (
+        wanted and wanted not in VISIBILITIES
+    ):  # better to refuse than to show it to people who shouldn't see it
+        raise Fail(f"Who can see it has to be one of: {', '.join(VISIBILITIES)}.")
+    if not wanted:
         if old:
             wanted = "household" if _is_for_household(old) else old["visibility"]
         else:
@@ -1004,8 +1077,7 @@ def remove(ctx, rid):
     for picture in ctx.all("SELECT id FROM images WHERE recipe_id=?", rid):
         images.delete(picture["id"])
     ctx.con.execute(
-        "UPDATE plan SET title=COALESCE((SELECT title FROM recipes r WHERE id=? AND (visibility<>'private' "
-        f"OR ({FOR_HOUSEHOLD.format('r')} AND r.household_id=plan.household_id))), "
+        f"UPDATE plan SET title=COALESCE((SELECT title FROM recipes r WHERE id=? AND {seen_by_home('r', 'plan.household_id')}), "
         "'Deleted recipe') WHERE recipe_id=? AND title=''",
         (rid, rid),
     )
@@ -1026,8 +1098,12 @@ def copy(ctx):
     copies = []
     for image_id in recipe["images"]:
         new = secrets.token_urlsafe(12)
-        for size in images.SIZES:
-            shutil.copyfile(images.path(image_id, size), images.path(new, size))
+        try:
+            for size in images.SIZES:
+                shutil.copyfile(images.path(image_id, size), images.path(new, size))
+        except FileNotFoundError:  # its file is lost, which mustn't keep the recipe from being copied
+            images.delete(new)
+            continue
         ctx.con.execute("INSERT INTO images(id, owner_id) VALUES(?,?)", (new, ctx.uid))
         copies.append(new)
     data = {
@@ -1151,6 +1227,7 @@ def as_schema(recipe):
     """
 
     def duration(minutes):
+        """Minutes as schema.org writes them: "PT45M"."""
         return f"PT{minutes}M" if minutes else None
 
     servings = f"{recipe['servings']:g} servings" if recipe["servings"] else None
@@ -1189,7 +1266,7 @@ def export(ctx):
     """All the recipes you added, as one JSON file."""
     recipes = ctx.all("SELECT r.*, '' AS owner FROM recipes r WHERE owner_id=? ORDER BY id", ctx.uid)
     return JSONResponse(
-        [as_schema(full(ctx, recipe)) for recipe in recipes],
+        [as_schema(full(ctx, recipe, explained=False)) for recipe in recipes],
         headers={"Content-Disposition": 'attachment; filename="my-recipes.json"'},
     )
 
@@ -1226,7 +1303,9 @@ def picture(ctx):
     allowed = ctx.one(
         "SELECT i.id FROM images i LEFT JOIN recipes r ON r.id=i.recipe_id WHERE i.id=? AND "
         "((i.recipe_id IS NULL AND i.owner_id=?) "
-        f"OR (r.id IS NOT NULL AND (r.share_token IS NOT NULL OR {visible(ctx)})))",
+        f"OR (r.id IS NOT NULL AND (r.share_token IS NOT NULL OR {visible(ctx)} OR EXISTS(SELECT 1 FROM collection_recipes cr "
+        "JOIN collections c ON c.id=cr.collection_id WHERE cr.recipe_id=r.id AND c.share_token IS NOT NULL "
+        f"AND {by_link_too(ctx)}))))",
         image_id,
         ctx.uid or 0,
     )

@@ -14,6 +14,7 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
    │                                              ├─ app/importer.py     finds the recipe in a page
    │                                              ├─ app/page.py         reads what people see: cards, lists, notes
    │                                              ├─ app/text.py         cleans up text, times and servings
+   │                                              ├─ app/sense.py        the last step: whether that can be right
    │                                              ├─ app/links.py        a page that only points to the recipe
    │                                              ├─ app/dishes.py       course, cuisine and method from the name
    │                                              ├─ app/browser.py      asks the browser container
@@ -22,9 +23,12 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
    │    └─ app/apps.py       reads the exports of other recipe apps
    ├─ app/companion.py   the browser extension in app/extension, and what it sends
    ├─ app/tools.py       jobs over all recipes: read again, fetch again, AI, check
+   ├─ app/gaps.py        why recipes miss something, and filling it in
+   ├─ app/care.py        the nightly check: backup, damage, lost pictures, space
    ├─ app/duplicates.py  finds recipes that are already here
    ├─ app/households.py  who is in which household, and which one they are in now
-   ├─ app/kitchen.py     calendar, shopping lists, pantry, collections
+   ├─ app/kitchen.py     calendar, shopping lists, pantry
+   ├─ app/collecting.py  collections, and sharing them with people, households and by link
    ├─ app/sharing.py     downloading and mailing ─┬─ app/documents.py    PDF, Word, web page, Markdown, text
    │                                              └─ app/mail.py         talks to the mail server
    ├─ app/accounts.py    invitations and forgotten passwords
@@ -47,6 +51,7 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
              ├─ app/data.py          which data files are used: the built-in ones or an update
              ├─ app/images.py        shrinking and storing pictures
              ├─ app/auth.py          passwords, sessions, limiting guesses
+             ├─ app/config.py        what is set from outside, in docker-compose.yml or .env
              └─ app/db.py            tables, settings, changes between versions
 ```
 
@@ -62,6 +67,14 @@ app/web.py        reads requests, checks who is asking, turns errors into answer
 **Privacy.** Every query that returns recipes includes `visible(ctx)` from `app/recipes.py`. If you write a new query, include it too. Private recipes are hidden from admins as well. `get_visible()`, `get_editable()` and `get_own()` give one recipe to somebody who may read it, change it, or decide about it.
 
 **Households.** The table `members` says who is in which. `users.household_id` is the one somebody is in now, and always one of those; `ctx.hid` is that number, and everything about the calendar, lists and pantry uses it. A recipe for a household is stored as a private one with `household_only=1` and the number of the household. So code that forgets about households shows too little, never too much. The API calls this visibility "household". `tests/test_households.py` tries every address that has a recipe's number in it, as somebody from outside.
+
+**Shared collections.** `visible()` also lets somebody read the recipes of a collection that was shared with them, or with the household they are in now. Three things follow from "read, and nothing more":
+
+- Only the owner of a private recipe passes it on. `collection_recipes.added_by` says who put a recipe in, and `IN_IT` in `app/recipes.py` leaves out private ones that somebody else added.
+- `may_edit()` never says yes because of a collection. In the API such a recipe has the visibility "shared", so that the interface doesn't offer to change it.
+- Tools, gaps and backups work on what somebody can see *without* shared collections: `visible(ctx, shared=False)`.
+
+`test_everybody_and_every_kind_of_recipe` in `tests/test_sharing.py` tries every combination of six people, four kinds of recipe and four ways of sharing at every address. If you add an address that gives out a recipe, add it there.
 
 ## The ingredients under a step
 
@@ -79,7 +92,7 @@ When in doubt it shows nothing. If you change it, compare the steps of many real
 1. `app/download.py` gets the page, with the headers a real browser sends. When a site refuses, or the page has no recipe until its scripts run, `app/browser.py` asks the browser container. When a site asks for a person, `visit()` in `app/importing.py` lets somebody look at the page and click in it (`js/remote.js`, `/visit` in `browser/serve.py`). Each person has cookies of their own there, which are kept in a volume of the container. The browser has a real window, on a screen in memory (Xvfb), so that it says everything about itself that any Chrome says. Don't make it claim something that isn't so: when a site isn't satisfied, a person answers it. When that is refused too, the link waits with the code "blocked" for the extension. Before connecting it checks that the address is public, and it checks again at the moment of connecting and after every redirect.
 2. `app/importer.py` tries its readers in order: published data (JSON-LD), microdata, recipe-scrapers, known recipe cards, headings and lists. Each one only fills in what is still missing. AI comes last, if it is on. The page itself is always read too (`app/page.py`), because the data that sites publish never has the notes, and sometimes lacks groups or amounts. A list from the page replaces a published one only if it says the same and more (`_improve()`). If there is no recipe, `app/links.py` looks for the link that leads to it.
 3. It also collects the photos in the main part of the page. `_copy_pictures()` in `app/importing.py` downloads them, and drops small ones and second copies of the same photo.
-4. `preview()` adds standard tags: ingredients from the dictionary, and course and cuisine from the site's own labels or, without those, from `app/dish_seed.txt`. Diet tags only ever come from the site. It also looks for the same recipe with `find()` in `app/duplicates.py`. The person checks everything in the form, and only then is it saved.
+4. `preview()` adds standard tags: ingredients from the dictionary, and course and cuisine from the site's own labels or, without those, from `app/dish_seed.txt`. Diet tags only ever come from the site. Before that, `make_sense()` in `app/sense.py` puts right what can't be: a loaf for one person, a list that is there in cups and in grams, a "step" that is a row of buttons. It also looks for the same recipe with `find()` in `app/duplicates.py`. The person checks everything in the form, and only then is it saved.
 
 ## A file or photo
 
@@ -100,6 +113,22 @@ Photos that aren't kept are removed by the upkeep after a day.
 `store()` in `app/upkeep.py` is the only place that saves what follows from a recipe's text: which food each line is, automatic tags, the search index, nutrition and unclear steps. Saving, importing, renaming and the tools all go through it. When you improve how something is worked out, raise `VERSION` there, and each site reads its recipes again the next time it starts.
 
 Four rules hold everywhere: a recipe page shows only what the recipe says or makes certain, never a guess; what a person set is never replaced by something worked out; an estimate says that it is one; and a change made by AI or by fetching again first keeps the old version (`remember()`).
+
+## What is missing, and why
+
+`GAPS` in `app/recipes.py` has a condition in SQL for everything that a recipe can miss. The counts under Settings, Tools, the filter `?gap=` of the recipe list, and the jobs all use it, so they always agree. `app/gaps.py` explains each: `CAUSES` has the words and the fix for every cause, and `why()` finds which one it is. `looked_at` on a recipe is the day its page was last read, empty for never. When the importer gets better at reading pages, raise `READER` in `app/importer.py`: recipes that miss something then count as not read yet, and their pages are opened once more when somebody asks for it.
+
+## Looking after the site
+
+`housekeeping()` in `app/manage.py` runs every hour. Its parts are independent, so one that fails doesn't keep the others from running. Once a night it also calls `daily()` in `app/care.py`, which saves what it finds in the setting `care`. `tidy_database()` there deletes the statistics SQLite may have kept: those of a small library made searches fifty times slower after thousands of recipes were added.
+
+## What makes it fast
+
+- `Vocab` is kept in memory. Triggers in the database (`STAMP` in `app/db.py`) change the setting `vocab_stamp` whenever a name changes, and that is how every thread notices. Never cache anything from those tables without looking at the stamp.
+- When somebody changes a name, `catch_up()` in `app/upkeep.py` reads only the recipes again that it can matter to, by comparing the dictionary before and after. It has to leave nothing for `rebuild()` to change; `test_a_changed_name_reaches_every_recipe_it_should` checks that.
+- The recipe list doesn't work out steps and nutrition. `full(..., explained=False)` skips that for anything that goes through many recipes.
+- The files of the interface have a code in their address that stands for what is in them (`STAMP` in `app/main.py`), and browsers keep them for good. Nothing has to be done for that when a file changes: the code is worked out at the start.
+- Pictures are kept in two sizes, and lists use the small one.
 
 ## Substitutes
 
@@ -149,11 +178,14 @@ Raise `VERSION` in `app/__init__.py` and the tags in `docker-compose.yml`, and w
 | `dom.js` | `h('div.card', ...)` makes elements. Text is always added as text, never as HTML |
 | `widgets.js` | Dialogs, menus, messages, switches, text boxes with suggestions |
 | `actions.js` | Things you do with recipes from several pages: shop, plan, share, tag |
+| `theme.js` | Light or dark, and the pattern behind the pages, before anything is drawn, so that it doesn't flash |
+| `format.js` | Dates, times, sizes and numbers in words |
 | `units.js` | Fractions, scaling, US and metric, times in steps |
 | `remote.js` | A page in the browser container, shown so that a person can click in it |
 | `label.js`, `nutrition.js` | The Nutrition Facts label, and changing its numbers |
 | `substitutes.js` | Substitutes on a recipe page, and what each ingredient adds |
 | `share.js` | Downloading and mailing |
+| `sharewith.js` | The dialog for sharing a collection |
 | `improve.js` | What AI suggests for a recipe, and its earlier versions |
 | `progress.js`, `timers.js` | What is checked off while cooking, and kitchen timers |
 | `pages/` | One file for each part of the site |
@@ -176,7 +208,10 @@ A page is a function that draws into the element it is given and may return a cl
 | Correct a food's nutrition, cup or piece weight | `app/nutrition_seed.txt`, then raise `VERSION` in `app/upkeep.py` |
 | Recognize another dish | `app/dish_seed.txt` |
 | Add a mail service to the list | `SERVICES` in `app/static/js/pages/mail.js` |
-| Count something else that recipes can miss | `GAPS` in `app/recipes.py`, and its name in `app/static/js/pages/browse.js` |
+| Count something else that recipes can miss | `GAPS` in `app/recipes.py`, its causes in `app/gaps.py`, and its name in `app/static/js/pages/browse.js` and `gaps.js` |
+| Add or change a pattern behind the pages | `docs/make_patterns.py` draws them, `app/static/app.css` near the top shows them, and `PREFERENCES` in `app/manage.py` and `settings.js` have the names |
+| Have another thing checked each night | `find_problems()` in `app/care.py` |
+| Correct something that sites often get wrong | `app/sense.py` |
 | Add another AI service | `_ASK`, `DEFAULT_URL` and `TIMEOUT` in `app/ai.py`, and `PROVIDERS` in `app/static/js/pages/settings.js` |
 | Add a column | The table in `SCHEMA`, and a line in `NEW_COLUMNS`, both in `app/db.py` |
 | Add a page | A function in `app/static/js/pages`, and a line in `ROUTES` in `app/static/js/app.js` |
@@ -191,7 +226,7 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_names.py` | Reading ingredient lines and standard names |
 | `tests/test_api.py` | Every feature, through the API |
 | `tests/test_photos.py` | Photos, author, date, and databases from an older version |
-| `tests/test_hundred.py` | A hundred recipes from pages in twenty formats, duplicates, details, and 575 ingredient lines |
+| `tests/test_hundred.py` | A hundred recipes from pages in twenty formats, duplicates, details, and 590 ingredient lines |
 | `tests/test_real_pages.py` | Small copies of what real sites do: notes, groups, amounts only on the page, other languages |
 | `tests/test_accounts.py` | People, invitations, forgotten passwords, and mail with a mail server of its own |
 | `tests/test_documents.py` | Downloads in every format, changing nutrition, following links |
@@ -207,6 +242,11 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_databases.py` | The sources, which table comes first, updates from a file, and going back |
 | `tests/test_remote_ui.py` | Opening a page of a difficult site inside Ladle, and answering it there |
 | `tests/test_households.py` | Who sees what, switching, managing, searching by household |
+| `tests/test_sharing.py` | Shared collections: every person, kind of recipe and way of sharing |
+| `tests/test_security.py` | Who can reach which address, thousands of nonsense requests, sessions, limits |
+| `tests/test_gaps.py` | Why something is missing, and filling it in |
+| `tests/test_sense.py` | What can't be right: servings, doubled lists, units, and the food for an amount |
+| `tests/test_care.py` | The nightly check, and what is thrown away |
 | `tests/test_steps.py` | The ingredients below each step |
 | `tests/test_combinations.py` | Features together: out in every format and back in, tags and foods with one name, filters combined |
 | `tests/test_offline.py` | That nothing is contacted unless somebody asks for it |
@@ -215,6 +255,9 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_regressions.py` | Bugs that were found, so they can't come back. Random input. Many people at once |
 | `tests/test_ui.py` | The interface in Chrome, on a server of its own: every page, six widths, light and dark |
 | `tests/test_ui_more.py` | The same for collections, typing, nutrition, pantry, files and tools |
+| `tests/test_ui_pattern.py` | The pattern behind the pages: choosing one, and the contrast of every text color on each of them |
+| `tests/test_ui_sharing.py` | The same for sharing, filling in gaps, and looking after the site |
+| `tests/test_about.py` | The page Settings, About, and that its version is the newest one in `app/changes.md` |
 | `tests/test_documented.py` | That everything has an explanation and `docs/API.md` is current |
 | `tests/units.test.mjs` | Amounts, temperatures and times in the interface |
 

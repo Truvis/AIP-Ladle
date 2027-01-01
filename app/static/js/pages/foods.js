@@ -85,6 +85,7 @@ export async function foodFactsPage(root) {
     unknown: (food) => !food.source,
   }
 
+  /** Shows the foods that fit what was typed and chosen above the table. */
   function draw() {
     const found = search(foods.filter(shown[view.show]), view.search)
     const rows = found
@@ -245,6 +246,7 @@ export async function substitutesPage(root) {
       ),
     )
 
+  /** Shows the foods with their substitutes, as chosen above the list. */
   function draw() {
     const wanted = view.show === 'changed' ? (sub) => sub.state : () => true
     const found = search(

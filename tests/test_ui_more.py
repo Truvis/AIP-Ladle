@@ -499,7 +499,8 @@ def test_the_tools_page(visit, add, people, model):  # noqa: F811
     history = page.locator(".setting", has_text="What ran before")
     expect(history).to_contain_text("2 recipes read again", timeout=20000)
     press(page, "Check now")
-    expect(history).to_contain_text("No damage found", timeout=20000)
+    expect(page.locator(".setting", has_text="Looking after the site")).to_contain_text("Free on the disk")
+    expect(page.locator("#toasts")).to_contain_text(re.compile("All is well|Something needs"), timeout=20000)
     # The second answer invents a number, so it needs a careful look
     model.reply = staticmethod(
         lambda recipe: (
@@ -567,7 +568,9 @@ def test_typing_goes_on_while_a_page_is_drawn_again(visit):  # noqa: F811
     search = page.get_by_label("Find a name or spelling")
     search.press_sequentially("salmn")
     page.keyboard.press("ArrowLeft")
-    page.evaluate("import('/static/js/router.js').then((router) => router.reload())")
+    page.evaluate(
+        "import(document.querySelector('[href$=\"/js/router.js\"]').href).then((router) => router.reload())"
+    )
     page.wait_for_timeout(500)
     page.keyboard.type("o")
     expect(search).to_have_value("salmon")

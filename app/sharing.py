@@ -7,12 +7,13 @@ from urllib.parse import quote
 
 from starlette.responses import Response
 
-from . import carried, documents, mail
+from . import auth, carried, collecting, documents, mail
 from .kitchen import _get_list
 from .recipes import as_schema, full, get_visible, visible
 from .web import Fail, as_id, as_number, route
 
 MOST_RECIPES = 500  # in one document
+GUEST_DOCUMENTS = 60  # in 15 minutes, from one address that isn't signed in
 MOST_PEOPLE = 20  # in one go
 MAILS_A_DAY = 200  # from one person, so that a stolen password can't be used to send junk
 MOST_ATTACHED = 15_000_000  # bytes. Many mail servers refuse more
@@ -55,6 +56,12 @@ def _document(kind, recipes, title, servings=None, pictures=True):
     return data, name, documents.FORMATS[kind][1]
 
 
+def _not_too_often(ctx):
+    """Making a document takes a while, so somebody who isn't signed in can't ask for hundreds of them."""
+    if not ctx.user and auth.too_many("document", ctx.ip, GUEST_DOCUMENTS):
+        raise Fail("That's a lot of downloads. Wait 15 minutes, then try again.", 429)
+
+
 def _download(data, name, kind):
     """The answer that makes a browser save a file, whatever letters its name has."""
     plain = name.encode("ascii", "ignore").decode().strip(" .") or "recipes"
@@ -68,6 +75,7 @@ def _download(data, name, kind):
 @route("/api/recipes/{id:int}/document", slow=True)
 def document(ctx):
     """One recipe as a file: ?format=pdf, docx, html, md, txt or json, ?servings=6 and ?pictures=0."""
+    _not_too_often(ctx)
     recipe = full(ctx, get_visible(ctx, ctx.path["id"]))
     servings = as_number(ctx.query.get("servings"), 10_000)
     pictures = ctx.query.get("pictures") != "0"
@@ -77,11 +85,21 @@ def document(ctx):
 @route("/api/shared/{token}/document", slow=True)
 def shared_document(ctx):
     """The same for a recipe opened with its secret link."""
+    _not_too_often(ctx)
     row = ctx.one("SELECT * FROM recipes WHERE share_token=?", ctx.path["token"])
     if not row:
         raise Fail("This link has been switched off.", 404)
     servings, pictures = as_number(ctx.query.get("servings"), 10_000), ctx.query.get("pictures") != "0"
     return _download(*_document(ctx.query.get("format", "pdf"), [full(ctx, row)], "", servings, pictures))
+
+
+@route("/api/shared-collections/{token}/recipes/{id:int}/document", slow=True)
+def collection_document(ctx):
+    """The same for a recipe out of a collection that was opened with its secret link."""
+    _not_too_often(ctx)
+    servings, pictures = as_number(ctx.query.get("servings"), 10_000), ctx.query.get("pictures") != "0"
+    recipe = full(ctx, collecting.recipe_by_link(ctx))
+    return _download(*_document(ctx.query.get("format", "pdf"), [recipe], "", servings, pictures))
 
 
 @route("/api/documents", "POST", "user", slow=True)
@@ -99,14 +117,14 @@ def document_of_many(ctx):
 
 
 def _chosen(ctx):
-    """The recipes a request is about, each from full()."""
+    """The recipes a request is about, each from full(). Data for other apps does without what is worked out for the steps."""
+    explained = ctx.data.get("format") != "json"
     if ctx.data.get("collection"):
         rows = ctx.all(
             "SELECT r.id FROM collection_recipes cr JOIN recipes r ON r.id=cr.recipe_id JOIN collections c "
-            "ON c.id=cr.collection_id WHERE cr.collection_id=? AND (c.owner_id=? OR c.visibility='public') "
+            f"ON c.id=cr.collection_id WHERE cr.collection_id=? AND {collecting.opens(ctx)} "
             f"AND {visible(ctx)} ORDER BY r.title COLLATE NOCASE",
             as_id(ctx.data["collection"]) or 0,
-            ctx.uid,
         )
         ids = [row["id"] for row in rows]
     elif ctx.data.get("all") is True:
@@ -118,7 +136,7 @@ def _chosen(ctx):
         raise Fail("Choose at least one recipe.")
     if len(ids) > MOST_RECIPES:
         raise Fail(f"One document can hold {MOST_RECIPES} recipes. Choose fewer, for example one collection.")
-    return [full(ctx, get_visible(ctx, rid)) for rid in ids]
+    return [full(ctx, get_visible(ctx, rid), explained) for rid in ids]
 
 
 # --- mail ----------------------------------------------------------------------------------------

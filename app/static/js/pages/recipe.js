@@ -3,7 +3,7 @@
  * step. Where it came from and what others thought are below that.
  */
 import { addToCollection, favoriteButton, planRecipes, recordMade, shareRecipe, shopFor } from '../actions.js'
-import { api, saved, state } from '../api.js'
+import { api, saved, sharedAddress, state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
 import { dayOf, plural, relativeDay, showDay, showMinutes } from '../format.js'
 import { progressOf } from '../progress.js'
@@ -38,7 +38,7 @@ import {
 } from '../widgets.js'
 
 /** Fetches a recipe by id, or by the secret part of a share link. */
-export const loadRecipe = (id, token) => api(token ? `/api/shared/${token}` : `/api/recipes/${id}`)
+export const loadRecipe = (id, token) => api(token ? sharedAddress(token) : `/api/recipes/${id}`)
 
 /** The servings to show: what the address asks for ("?servings=6"), or else what the recipe is written for. */
 export function wantedServings(params, recipe) {
@@ -108,15 +108,19 @@ function sourceLink(recipe) {
 }
 
 /** One quiet line under the buttons: the source, who can see it, and when it was made. */
-function summaryLine(recipe) {
+function summaryLine(recipe, token) {
   const site = sourceLink(recipe)
-  const names = { private: 'Only you can see this. ', members: 'Members only. ' }
+  const names = {
+    private: 'Only you can see this. ',
+    members: 'Members only. ',
+    shared: `Shared with you by ${recipe.owner}. `,
+  }
   const home = recipe.household ? `Only ${recipe.household.name} can see this. ` : 'Only a household can see this. '
   const seenBy = recipe.visibility === 'household' ? home : names[recipe.visibility]
   return h(
     'p.soft.small',
     site && ['From ', site, '. '],
-    seenBy,
+    !token && seenBy,
     recipe.made?.length > 0 && `Made ${plural(recipe.made.length, 'time')}, last ${relativeDay(recipe.made[0].day)}. `,
     recipe.planned?.length > 0 && `Planned for ${relativeDay(recipe.planned[0].day)}.`,
   )
@@ -296,6 +300,7 @@ export default async function recipePage(root, params, id, token) {
         stepAmounts(step, recipe, wanted / written, system, swaps),
       ),
     )
+    /** Shows whether a step is done. */
     function show() {
       row.classList.toggle('done', isDone())
       marker.setAttribute('aria-pressed', String(isDone()))
@@ -306,6 +311,7 @@ export default async function recipePage(root, params, id, token) {
     return row
   }
 
+  /** Shows the ingredients in the amounts and units that were chosen. */
   function draw() {
     let section = ''
     /** A heading whenever a new group starts. */
@@ -515,7 +521,7 @@ export default async function recipePage(root, params, id, token) {
             ),
           ),
           actions,
-          summaryLine(recipe),
+          summaryLine(recipe, token),
         ),
         gallery(recipe),
       ),

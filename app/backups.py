@@ -28,6 +28,7 @@ from starlette.responses import FileResponse
 
 from . import (
     VERSION,
+    collecting,
     config,
     data,
     db,
@@ -99,8 +100,7 @@ def _collections(ctx):
     """The collections this person can open, with their recipes."""
     found = ctx.all(
         "SELECT c.id, c.name, c.description, c.visibility, u.username AS owner FROM collections c "
-        "JOIN users u ON u.id=c.owner_id WHERE c.owner_id=? OR c.visibility='public' ORDER BY c.id",
-        ctx.uid,
+        f"JOIN users u ON u.id=c.owner_id WHERE {collecting.opens(ctx)} ORDER BY c.id"
     )
     for one in found:
         ids = ctx.all("SELECT recipe_id AS id FROM collection_recipes WHERE collection_id=?", one.pop("id"))
@@ -117,6 +117,7 @@ def _kitchen(ctx):
             "LEFT JOIN users u ON u.id=p.user_id WHERE p.household_id=? ORDER BY p.id",
             home["id"],
         )
+        # Ids mean nothing on another site, so a recipe is written down by its title and address
         for entry in plan:
             entry["recipe"] = _which(ctx, entry.pop("recipe_id"))
         lists = ctx.all(
@@ -291,6 +292,7 @@ def _opened(path, ctx):
         raise Fail("That file isn't a backup, or it is damaged.") from e
     with archive:
         names = set(archive.namelist())
+        # A backup of a part has everything in one file. One of the whole site has the database itself.
         if "part.json" in names:
             if archive.getinfo("part.json").file_size > MOST_JSON:
                 raise Fail("That backup is too large to read.")
@@ -321,6 +323,9 @@ def _database(archive, folder, ctx):
     archive.extract("ladle.db", folder)
     with closing(sqlite3.connect(Path(folder) / "ladle.db")) as con:
         con.row_factory = sqlite3.Row
+        con.execute(
+            "PRAGMA trusted_schema=OFF"
+        )  # the file could have been tampered with, so none of its code is trusted
         try:
             db.upgrade(con)
             user = con.execute(
@@ -576,8 +581,8 @@ def _put_collections(ctx, found):
         )
         for rid in filter(None, (_find(ctx, which) for which in one.get("recipes") or [])):
             ctx.con.execute(
-                "INSERT OR IGNORE INTO collection_recipes(collection_id, recipe_id) VALUES(?,?)",
-                (number, rid),
+                "INSERT OR IGNORE INTO collection_recipes(collection_id, recipe_id, added_by) VALUES(?,?,?)",
+                (number, rid, owner),
             )
 
 
@@ -587,11 +592,13 @@ def _put_kitchen(ctx, found, replace):
     food_id = lambda name: vocab.food_keys.get(key(str(name or "")))
     for one in found:
         name = str(one["name"])[:60]
+        # A household that this person isn't in may only have the same name, so it gets one of its own
         home = _home(ctx, one.get("id"), name)
         if not home or not households.is_member(ctx, home):
             home = households.make(ctx.con, name, ctx.uid)
         for entry in one.get("plan") or []:
             rid, title = _find(ctx, entry.get("recipe")), str(entry.get("title") or "")
+            # The recipe isn't here any more. Its name stays in the calendar.
             if not rid and entry.get("recipe"):
                 title = title or str(entry["recipe"]["title"])
             values = (home, str(entry["day"]), str(entry["meal"]), rid, title)
@@ -669,6 +676,7 @@ def _put_list(ctx, home, one, food_id, replace):
 def _put_names(ctx, found):
     """Make the dictionary say what it said in the backup. Names that came since stay."""
     con = ctx.con
+    # In this order, because foods refer to tags, and everything below to foods. Ids are those of this site.
     for tag in found.get("tags") or []:
         kind = tag["kind"] if tag["kind"] in manage.TAG_KINDS else "other"
         con.execute(
@@ -696,6 +704,7 @@ def _put_names(ctx, found):
                 "INSERT OR REPLACE INTO aliases(key, scope, food_id, tag_id, label) VALUES(?,?,?,?,?)",
                 (key(alias["label"]), alias["scope"], food, tag, str(alias["label"])[:80]),
             )
+    # What foods contain, as far as somebody changed it
     for table, more in (("food_facts", "source"), ("kind_facts", "words")):
         for row in found.get({"food_facts": "facts", "kind_facts": "kinds"}[table]) or []:
             if foods.get(str(row["food"]).lower()):
@@ -707,6 +716,7 @@ def _put_names(ctx, found):
         food = foods.get(str(row["food"]).lower())
         if not food:
             continue
+        # One that came with Ladle is known by its seed, and one that somebody added by what it says
         same = "seed=?" if row["seed"] else "seed='' AND instead=?"
         con.execute(
             f"DELETE FROM substitutes WHERE food_id=? AND {same}", (food, row["seed"] or row["instead"])
@@ -721,6 +731,7 @@ def _put_names(ctx, found):
             "INSERT OR REPLACE INTO settings(key, value) VALUES('nutrition_table', ?)",
             (found["table"]["value"],),
         )
+    # What is worked out from the tables above and kept in memory
     substitutes.name_main_foods(con)
     nutrition.load_own(con)
 

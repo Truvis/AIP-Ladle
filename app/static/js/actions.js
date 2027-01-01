@@ -59,7 +59,9 @@ export function seenByControl(value, onchange, label, more = []) {
     : segmented(choices, value, onchange, label)
 }
 
+/** The button that closes a dialog without doing anything. */
 const cancelButton = (close) => h('button.btn', { type: 'button', onclick: () => close() }, 'Cancel')
+/** The button a dialog is for. What goes wrong in `run` is shown as a message, and the dialog stays open. */
 const mainButton = (label, run) => h('button.btn.main', { type: 'button', onclick: guard(run) }, label)
 
 /**
@@ -101,6 +103,7 @@ export async function shopFor(recipes) {
     return null
   }
 
+  /** Shows what would go on the list, each with a tick to leave it out. */
   function drawItems() {
     const row = (item) =>
       h(
@@ -266,10 +269,16 @@ export async function addToCollection(ids) {
   const list = h('div')
   const name = h('input', { placeholder: 'Name of a new collection', 'aria-label': 'New collection name' })
   let changed = false
+  const whose = (collection) =>
+    collection.mine
+      ? (collection.shares > 0 || collection.link) &&
+        h('span.help', 'Shared. Whoever it is shared with can read it there.')
+      : h('span.help', `Shared by ${collection.owner}. Everybody in it can read what you add, also when it is private.`)
 
+  /** Shows the collections, with a tick at those that have the recipe. */
   async function draw() {
     const { collections } = await api(`/api/collections${one ? `?recipe=${one}` : ''}`)
-    const mine = collections.filter((collection) => collection.mine)
+    const mine = collections.filter((collection) => collection.can_edit)
     const row = (collection) => {
       const count = h('span.soft', plural(collection.count, 'recipe'))
       const box = h('input', {
@@ -289,7 +298,7 @@ export async function addToCollection(ids) {
           toast(wanted ? `Added to ${collection.name}` : `Taken out of ${collection.name}`)
         }),
       })
-      return h('label.line', box, h('b.grow', collection.name), count)
+      return h('label.line', box, h('span.grow', h('b', collection.name), whose(collection)), count)
     }
     fill(list, mine.length ? mine.map(row) : h('p.soft', 'You have no collections yet. Make the first one here.'))
   }
@@ -424,6 +433,7 @@ export function shareRecipe(recipe) {
         recipe.share_token = answer.token
         draw()
       })
+    /** Shows the secret link, or the button that makes one. */
     function draw() {
       const address = `${location.origin}/shared/${recipe.share_token}`
       fill(

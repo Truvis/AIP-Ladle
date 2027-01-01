@@ -68,6 +68,7 @@ class ImportProblem(Exception):
     """
 
     def __init__(self, message, code="unreadable"):
+        """message: what to tell people. code: the kind of problem, such as "refused", for the program."""
         super().__init__(message)
         self.code = code
 
@@ -103,6 +104,7 @@ def _checked(connection_class):
         """The connection with the check added."""
 
         def _new_conn(self):
+            """Connect, and hang up if that led to a computer in this home instead of one on the internet."""
             sock = super()._new_conn()
             if not is_public(sock.getpeername()[0]):
                 sock.close()
@@ -128,6 +130,7 @@ class _CheckedAdapter(HTTPAdapter):
     """Makes `requests` use the checked connections above."""
 
     def init_poolmanager(self, *args, **kwargs):
+        """Use the connections above, which look where they lead."""
         super().init_poolmanager(*args, **kwargs)
         self.poolmanager.pool_classes_by_scheme = {"http": _CheckedHTTPPool, "https": _CheckedHTTPSPool}
 

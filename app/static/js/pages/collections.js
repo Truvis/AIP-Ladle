@@ -1,11 +1,12 @@
 /** Collections: groups of recipes, such as holiday baking. */
 import { api, state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
-import { plural } from '../format.js'
+import { plural, showMinutes } from '../format.js'
 import { go, reload } from '../router.js'
 import { download, emailRecipes } from '../share.js'
 import { chooseRecipes } from '../actions.js'
-import { confirmAction, dialog, field, guard, menu, menuItem, segmented, toast } from '../widgets.js'
+import { shareCollection } from '../sharewith.js'
+import { confirmAction, dialog, field, guard, menu, menuItem, picture, segmented, toast } from '../widgets.js'
 import { drawSelectionBar, recipeCard, selectButton } from './browse.js'
 
 /**
@@ -62,11 +63,14 @@ export default async function collectionsPage(root) {
       const id = collection.images[index]
       return id ? h('img', { src: `/img/${id}/card`, alt: '', loading: 'lazy' }) : h('span')
     }
+    const isShared = collection.shares > 0 || collection.link
     const owner = collection.mine
-      ? collection.visibility === 'private'
-        ? '. Only you'
-        : ''
-      : `. By ${collection.owner}`
+      ? isShared
+        ? '. Shared'
+        : collection.visibility === 'private'
+          ? '. Only you'
+          : ''
+      : `. ${collection.shared ? 'Shared by' : 'By'} ${collection.owner}`
     return h(
       'a.collection',
       { href: `/collections/${collection.id}` },
@@ -117,7 +121,7 @@ export async function collectionPage(root, params, id) {
     reload()
   })
   const addButton = (style = '') =>
-    collection.mine &&
+    collection.can_edit &&
     h('button.btn', { type: 'button', class: style, onclick: addRecipes }, icon('plus'), 'Add recipes')
   const removeSelected = guard(async () => {
     await api(`/api/collections/${id}`, 'PATCH', { remove: [...state.selected.keys()] })
@@ -128,6 +132,17 @@ export async function collectionPage(root, params, id) {
   const removeCollection = guard(async () => {
     if (!(await confirmAction('Delete this collection?', 'The recipes in it are kept.', 'Delete'))) return
     await api(`/api/collections/${id}`, 'DELETE')
+    go('/collections')
+  })
+  const share = guard(async () => (await shareCollection(collection)) && reload())
+  const leaveCollection = guard(async () => {
+    const question = [
+      `Take ${collection.name} off your list?`,
+      `It stays with ${collection.owner}. You no longer see the private recipes in it. If it was shared with your household and you manage that, it is gone for everybody there.`,
+      'Take off my list',
+    ]
+    if (!(await confirmAction(...question))) return
+    await api(`/api/collections/${id}/leave`, 'POST')
     go('/collections')
   })
   const actions = () => [
@@ -149,7 +164,11 @@ export async function collectionPage(root, params, id) {
         'Change',
         guard(async () => (await editCollection(collection)) && reload()),
       ),
-    collection.mine && state.selected.size > 0 && menuItem('x', 'Remove selected recipes', removeSelected),
+    collection.mine && menuItem('people', 'Share', share),
+    (collection.mine || collection.shared) &&
+      state.selected.size > 0 &&
+      menuItem('x', 'Remove selected recipes', removeSelected),
+    collection.shared && menuItem('x', 'Take off my list', leaveCollection, true),
     collection.mine && menuItem('trash', 'Delete', removeCollection, true),
   ]
   const empty = h(
@@ -163,9 +182,27 @@ export async function collectionPage(root, params, id) {
     root,
     h(
       'div.page-head',
-      h('div', h('h1', collection.name), collection.description && h('p.soft', collection.description)),
+      h(
+        'div',
+        h('h1', collection.name),
+        collection.description && h('p.soft', collection.description),
+        !collection.mine && h('p.soft.small', `${collection.shared ? 'Shared by' : 'By'} ${collection.owner}.`),
+        collection.mine &&
+          (collection.shares > 0 || collection.link) &&
+          h(
+            'p.soft.small',
+            [
+              collection.shares > 0 &&
+                `Shared with ${plural(collection.shares, 'person or household', 'people or households')}.`,
+              collection.link && 'Anyone with its link can read it.',
+            ]
+              .filter(Boolean)
+              .join(' '),
+          ),
+      ),
       h(
         'div.row',
+        collection.mine && h('button.btn', { type: 'button', onclick: share }, icon('people'), 'Share'),
         recipes.length > 0 && addButton(),
         state.user && recipes.length > 0 && selectButton(reload),
         state.user && menu(actions),
@@ -183,4 +220,36 @@ export async function collectionPage(root, params, id) {
     document.body.classList.remove('selecting')
     fill(document.getElementById('selection'))
   }
+}
+
+/** /shared/c/:token, a collection that was opened with its secret link. Works without an account. */
+export async function sharedCollectionPage(root, params, token) {
+  const collection = await api(`/api/shared-collections/${token}`)
+  document.title = collection.name
+  const card = (recipe) =>
+    h(
+      'article.card',
+      picture(recipe),
+      h('h3', h('a', { href: `/shared/c/${token}/${recipe.id}` }, recipe.title)),
+      h(
+        'p.facts',
+        recipe.total_min && h('span', showMinutes(recipe.total_min)),
+        recipe.servings && h('span', `Serves ${recipe.servings}`),
+      ),
+    )
+  fill(
+    root,
+    h(
+      'div.page-head',
+      h(
+        'div',
+        h('h1', collection.name),
+        collection.description && h('p.soft', collection.description),
+        h('p.soft.small', `Shared by ${collection.owner}. ${plural(collection.recipes.length, 'recipe')}.`),
+      ),
+    ),
+    collection.recipes.length
+      ? h('div.grid', collection.recipes.map(card))
+      : h('div.empty', icon('book'), h('p', 'There are no recipes in this collection yet.')),
+  )
 }

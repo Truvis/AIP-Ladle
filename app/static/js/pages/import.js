@@ -415,7 +415,7 @@ export default async function importPage(root, params) {
   /** What goes for everything that is added at once. */
   const options = { visibility: '', collection_id: '' }
   const { collections } = await api('/api/collections')
-  const mine = collections.filter((collection) => collection.mine)
+  const mine = collections.filter((collection) => collection.can_edit)
 
   /** Sends something to be read. Photos and files travel as they are, everything else as JSON. */
   function send(what) {
@@ -427,6 +427,7 @@ export default async function importPage(root, params) {
     return api(what.photos ? '/api/import/photo' : '/api/import/file', 'POST', form)
   }
 
+  /** Reads a link, a text or a file and shows what was found, to check before it is saved. */
   async function read(what) {
     const mine = ++request
     last = what
@@ -702,6 +703,7 @@ export default async function importPage(root, params) {
       const button = h('button.btn.main', 'Get recipe')
       const more = h('div.stack')
       const one = checkbox('Let me check it before it is saved', true, (on) => ((checkFirst = on), update()))
+      /** Says on the button what it is going to do: one recipe or several, to check first or to save at once. */
       function update() {
         const count = links().length
         const saves = count > 1 || !checkFirst
@@ -812,6 +814,7 @@ export default async function importPage(root, params) {
         }
         fill(pages, allPhotos() && files.length <= 12 && files.map(page))
       }
+      /** Shows which files were chosen, and how large they are together. */
       function update() {
         const megabytes = files.reduce((sum, file) => sum + file.size, 0) / 1_048_576
         const size = megabytes >= 0.1 ? `, ${megabytes < 10 ? megabytes.toFixed(1) : Math.round(megabytes)} MB` : ''
@@ -902,6 +905,7 @@ export default async function importPage(root, params) {
     },
   }
 
+  /** Changes to another way of adding: a link, a file, a photo, text, or typing it in. */
   function choose(name) {
     source = name
     request++ // forget anything still being read

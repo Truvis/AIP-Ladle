@@ -9,7 +9,7 @@ Anybody can start a household. Its managers name it, add and remove people, invi
 so can an admin of the site, for every household. Nobody is ever without one: whoever is taken out of their last household gets a new one of their own.
 """
 
-from . import mail
+from . import auth, mail
 from .web import Fail, as_id, route
 
 MOST = 20  # households that one person can be in
@@ -121,6 +121,19 @@ def _invites(ctx, household_id):
     )
 
 
+def find_person(ctx):
+    """The id and name of whoever has the user name or email address in {"login"}."""
+    login = ctx.text("login", 200, "Type their user name or email address.")
+    person = ctx.one(
+        "SELECT id, display_name FROM users WHERE active=1 AND (username=? OR (email<>'' AND email=? COLLATE NOCASE))",
+        login,
+        mail.address(login) if "@" in login else "",
+    )
+    if not person:
+        raise Fail("Nobody on this site has that user name or email address. An admin can invite them.", 404)
+    return person
+
+
 @route("/api/households", need="user")
 def mine(ctx):
     """The households you are in, each with its people and how many recipes are only for it. "here" is the current one."""
@@ -185,14 +198,9 @@ def delete(ctx):
 def person_add(ctx):
     """Add somebody who has an account here: {"login": their user name or email address}. {"manager": true} as a manager."""
     household = managed(ctx)
-    login = ctx.text("login", 200, "Type their user name or email address.")
-    person = ctx.one(
-        "SELECT id, display_name FROM users WHERE active=1 AND (username=? OR (email<>'' AND email=? COLLATE NOCASE))",
-        login,
-        mail.address(login) if "@" in login else "",
-    )
-    if not person:
-        raise Fail("Nobody on this site has that user name or email address. An admin can invite them.", 404)
+    if auth.too_many("find", ctx.uid, 40):
+        raise Fail("That's a lot of people to look for. Wait 15 minutes, then try again.", 429)
+    person = find_person(ctx)
     if len(of_person(ctx.con, person["id"])) >= MOST:
         raise Fail(f"{person['display_name']} is in {MOST} households already.")
     join(ctx.con, household["id"], person["id"], ctx.data.get("manager") is True)

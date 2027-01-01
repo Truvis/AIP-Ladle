@@ -1,3 +1,8 @@
+"""What the tests share: the site, people who use it, and a small web server that stands in for recipe sites and AI services.
+
+Each run has a data folder of its own, which is made and forgotten here.
+"""
+
 import json
 import os
 import sys
@@ -53,9 +58,11 @@ class Site(BaseHTTPRequestHandler):
     seen = []
 
     def log_message(self, *a):
+        """Say nothing about each request."""
         pass
 
     def out(self, code, body, ctype="text/html; charset=utf-8", **h):
+        """Send an answer."""
         body = body if isinstance(body, bytes) else body.encode()
         self.send_response(code)
         for k, v in {"Content-Type": ctype, "Content-Length": len(body), **h}.items():
@@ -64,6 +71,7 @@ class Site(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        """Pages and pictures, and what a few services answer. What is asked for is kept in "seen"."""
         Site.seen.append((self.path, dict(self.headers), None))
         if self.path.split("?")[0] in make.PAGES:
             self.out(200, make.PAGES[self.path.split("?")[0]])
@@ -107,6 +115,7 @@ class Site(BaseHTTPRequestHandler):
             self.out(404, "missing")
 
     def do_POST(self):
+        """What the three kinds of AI services answer."""
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         Site.seen.append((self.path, dict(self.headers), body))
         text = json.dumps(AI_RECIPE)
@@ -135,6 +144,7 @@ class Site(BaseHTTPRequestHandler):
 
 @pytest.fixture(scope="session")
 def web():
+    """The address of the stand-in for recipe sites and AI services."""
     s = ThreadingHTTPServer(("127.0.0.1", 0), Site)
     threading.Thread(target=s.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{s.server_port}"
@@ -143,6 +153,7 @@ def web():
 
 @pytest.fixture(scope="session")
 def server():
+    """The address of the site itself, running in this process, so that tests can also look into it."""
     import time
     import requests
     import uvicorn
@@ -160,12 +171,16 @@ def server():
 
 
 class Client:
+    """Somebody with a browser: keeps cookies, and fails the test when an answer isn't what was expected."""
+
     def __init__(self, base):
+        """base: the address of the site"""
         import requests
 
         self.base, self.s = base, requests.Session()
 
     def raw(self, method, path, body=None, files=None, data=None, headers=None):
+        """Send a request and return the whole answer, whatever it is."""
         kw = (
             {"files": files, "data": data}
             if files
@@ -174,11 +189,13 @@ class Client:
         return self.s.request(method, self.base + path, headers={"X-Ladle": "1", **(headers or {})}, **kw)
 
     def __call__(self, method, path, body=None, status=200, **kw):
+        """Send a request that should be answered with this status, and return what it says."""
         r = self.raw(method, path, body, **kw)
         assert r.status_code == status, (method, path, r.status_code, r.text[:400])
         return r.json()
 
     def get(self, path, status=200):
+        """The same for reading something."""
         return self("GET", path, status=status)
 
     def upload(self, name, content, status=200, **query):

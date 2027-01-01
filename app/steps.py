@@ -39,6 +39,7 @@ MIXTURE = (
     r"|seasoning mix(?:ture)?|spice blend|brine|slaw|salsa|salad|crema|aioli|pesto|syrup|streusel|crumble|crumb topping|gravy"
     r"|dip|mayo|relish|breading|coating|filling|soup|stew|custard|ganache|cream"
 )
+A_MIXTURE = set(re.findall(r"[a-z]+", MIXTURE)) - {"mix", "ture"}
 NAMED = re.compile(
     rf"\b(?:the |all |all the |all of the )?((?:[a-z-]+ ){{0,2}}?(?:{MIXTURE}|[a-z-]+))s? ingredients\b"
     rf"|\bingredients (?:for|of) (?:the |your )?((?:[a-z-]+ ){{0,2}}(?:{MIXTURE}))\b",
@@ -63,7 +64,7 @@ OTHERWISE = re.compile(
     r"\bbaking (?=(?:sheet|pan|dish|tray|paper|parchment|tin|rack|stone|mat)s?\b)"
     r"|(?:^|(?<=[.:;,]\s)|(?<=\bto\s)|(?<=\band\s))cream(?:ing)? (?=(?:the|together|butter|your|in)\b)"
     r"|\bmeat (?=(?:sauce|mixture|filling)\b)"
-    r"|\b(?:while|when|before|until|as) (?:you |you're |you are |I )?(?:make|making|made|prepare|preparing) (?:the|your)\b[^.;,]*"
+    r"|\b(?:while|when|before|until|as) (?:you |you're |you are |I )?(?:(?:begin|start)(?:ning)? to )?(?:make|making|made|prepare|preparing) (?:the|your)\b[^.;,]*"
     r"|\buntil (?:all )?(?:of )?(?:the )?(?:other |dry |wet )?ingredients\b|\bice bath\b|\bwater bath\b",
     re.I,
 )
@@ -151,6 +152,7 @@ class _Line:
     """One ingredient, with its words ready for comparing."""
 
     def __init__(self, place, item):
+        """place: where it is in the list. item: the ingredient as recipes.full() has it"""
         self.place, self.section = place, item.get("section") or ""
         self.name = tokens(item.get("food") or item.get("name") or "")
         self.tag, self.aisle = key(item.get("tag") or ""), item.get("aisle") or ""
@@ -251,11 +253,31 @@ NOT_A_NAME = set(
 )
 
 
+# And words that are never in one. What stands before them isn't either: "sauce over these ingredients" names nothing.
+NEVER_IN_A_NAME = set(
+    "a an these those this that both all any some each your other remaining rest following next last first added simple same "
+    "one two three four five six seven eight nine ten then until once after before while when if so to of over onto into in on "
+    "with and or through except let have bring recommend slowly gently thoroughly well alternatively together amount minutes "
+    "work process divide prep skewer measuring mixing adding combining tucking incorporate few raw fresh main dry wet "
+    "individual various additional necessary needed basic".split()
+)
+
+
 def _clean_name(text):
-    """The name of a mixture without the words around it: "mix the lime sauce" gives "lime sauce"."""
+    """The name of a mixture without the words around it: "mix the lime sauce" gives "lime sauce".
+
+    Nothing is left of what isn't a name at all, such as "stir to combine the" in "stir to combine the ingredients".
+    """
     words = (text or "").lower().split()
     while words and words[0] in NOT_A_NAME:
         words.pop(0)
+    for place in range(len(words) - 1, -1, -1):
+        word = words[place]
+        is_verb = word not in A_MIXTURE and tokens(word) and tokens(word)[0] in VERBS
+        if word in NEVER_IN_A_NAME or word in NOT_A_NAME or is_verb:
+            return " ".join(words[place + 1 :])
+        if place == len(words) - 1 and re.search(r"(?:ed|ly)$", word):  # "the pan-roasted ingredients"
+            return ""
     return " ".join(words)
 
 
@@ -443,6 +465,7 @@ class _Said:
     """
 
     def __init__(self, lines, many=False):
+        """lines: the places in the list that are meant. many: whether the words stand for several of them, like "spices" does"""
         self.lines, self.many = lines, many
         self.amount, self.ready, self.puts, self.greasing = ("all",), False, True, False
 
@@ -451,6 +474,7 @@ class _Text:
     """The words of a step, each with its place in the text, so that what stands around them can be looked at."""
 
     def __init__(self, text):
+        """Take a sentence apart into words that can be compared."""
         self.text = text = normalise_fractions(text)
         self.words: list[tuple[str, int, int]] = (
             []
@@ -676,6 +700,7 @@ class _Reader:
     """Goes through the steps of a recipe in order and keeps track of what has gone in."""
 
     def __init__(self, lines, split=()):
+        """split: the places of ingredients that the list itself divides up"""
         self.lines = lines
         self.state = dict.fromkeys(range(len(lines)), 0)  # 0: not seen yet, 1: made ready, 2: it is in
         self.left = dict.fromkeys(range(len(lines)), 1.0)  # what is left, as a share. None: nobody can tell.
@@ -819,6 +844,7 @@ def _amount_here(line, parts):
     """How much of a line a step uses, from what _Reader noted: None for all of it, {} when that can't be told."""
     if parts in (["ready"], [1.0]):
         return None
+    # "Half of the remaining butter", after a step that didn't say how much it took
     if "?" in parts:
         return {}
     qty, _ = line.amounts()[0] if line.amounts() else (None, "")
@@ -837,6 +863,7 @@ def _amount_here(line, parts):
             total = None if total is None else total + part
         else:
             return {}
+    # Thirds don't quite add up to one
     if total is not None and 0.98 < total < 1.02:
         return None
     if len(amounts) != 1:
@@ -859,6 +886,7 @@ def _once(now, lines, named):
         amount = _amount_here(lines[place], parts)
         if amount is not None:
             own[place] = amount
+    # The list may have a food in several lines: butter for the pan, and butter for the dough
     by_food: dict[str, list[int]] = {}
     for place in sorted(now):
         by_food.setdefault(lines[place].food_key or str(place), []).append(place)
@@ -870,6 +898,7 @@ def _once(now, lines, named):
             for place in with_amount:
                 item = own.get(place) or lines[place].item
                 add_amounts(amounts, item["qty"], item["unit"])
+            # "1 to 2 tbsp" and "1 cup" can't be added up to something that is easy to read
             ranges = any((own.get(place) or lines[place].item).get("qty_max") for place in with_amount)
             if (
                 len(amounts) == 1
@@ -881,6 +910,7 @@ def _once(now, lines, named):
                 with_amount = with_amount[:1]
         out += with_amount or same[:1]
     for place in out:
+        # Salt without an amount. Whether the step names it decides how it is shown.
         if place not in own and not lines[place].amounts():
             own[place] = {}
         if own.get(place) == {}:
@@ -913,12 +943,13 @@ def _tidy(text):
     return EACH_OF.sub(one_by_one, normalise_fractions(text))
 
 
-def explain(steps, ingredients, notes=""):
+def explain(steps, ingredients, notes="", title=""):
     """What each step is about.
 
     steps:       [{"section", "text"}]
     ingredients: lines in the shape of recipes.full(), or from parse_block()
     notes:       the recipe's notes, for steps that say "see notes"
+    title:       its name. "The salad ingredients" of a salad aren't a mixture that somebody has to guess at.
 
     Returns for each step:
         uses     places in the list of ingredients, in order. No food is in it twice.
@@ -933,11 +964,12 @@ def explain(steps, ingredients, notes=""):
     said = [_find(_without_title(text, lines), lines) for text in texts]
     # Read once to see what is used in several steps, and then again knowing that
     first = _Reader(lines)
-    _read(first, steps, texts, said, lines, notes)
-    return _read(_Reader(lines, first.found_split), steps, texts, said, lines, notes)
+    dish = set(tokens(re.split(r"\b(?:with|and|in|on)\b|[,(|]", title)[0]))
+    _read(first, steps, texts, said, lines, notes, dish)
+    return _read(_Reader(lines, first.found_split), steps, texts, said, lines, notes, dish)
 
 
-def _read(reader, steps, texts, all_said, lines, notes):
+def _read(reader, steps, texts, all_said, lines, notes, dish):
     """The work of explain(), with a new _Reader. texts, all_said: the words of each step, and what _find() found in them."""
     everything = {line.place for line in lines if line.section is not None}
     serving = {line.place for line in lines if SERVING.search(f"{line.original} {line.section}")}
@@ -1021,7 +1053,8 @@ def _read(reader, steps, texts, all_said, lines, notes):
             elif group_named or re.search(rf"\b(?:{MIXTURE})\b", name):
                 if here:  # "Make the glaze" in the part of the method called "Glaze"
                     reader.add(here)
-                elif group_named:
+                # Not when the step goes on to name them, or when it is the dish itself
+                elif group_named and len(mentioned) < 3 and not _is_dish(name, dish):
                     unclear = name
         greens = _greens(lines)
         doing = _meant(GREENS, text)
@@ -1129,6 +1162,11 @@ def _means_everything(text, said, used, count):
         return True
     # "Toss everything together" at the end is about what is in the pan already. So it is after "add the pecans and".
     return used * 2 < count and not said
+
+
+def _is_dish(name, dish):
+    """Whether the name of a mixture is the dish itself: "the cake ingredients" of cupcakes. dish: the words of its title"""
+    return all(any(word.endswith(part) for word in dish) for part in tokens(name))
 
 
 def _greens(lines):

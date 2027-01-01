@@ -382,6 +382,7 @@ def improve(settings, recipe, tag_names):
     """
     system = IMPROVE.format(tags=", ".join(tag_names), facts=", ".join(FACTS))
     found = _ask(settings, system, json.dumps(recipe, ensure_ascii=False)[:40_000], IMPROVED)
+    # Models answer in the shape that was asked for most of the time. Whatever isn't counts as not answered.
     sections = found.get("sections") if isinstance(found.get("sections"), list) else []
     nutrition = found.get("nutrition") if isinstance(found.get("nutrition"), dict) else {}
     texts = {

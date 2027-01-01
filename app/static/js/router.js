@@ -27,6 +27,7 @@ let currentAddress = location.pathname + location.search
 const places = new Map()
 let entry = 0 // the history entry on screen
 let lastEntry = 0
+/** What is remembered for a page in the history, by its number: how far it was scrolled, and notes of its own. */
 const placeOf = (number) => places.get(number) || places.set(number, { scroll: 0, notes: {} }).get(number)
 /** Notes how far the page is scrolled, before leaving it. */
 const notePlace = () => (placeOf(entry).scroll = scrollY)
@@ -86,6 +87,7 @@ export function guardLeaving(isDirty) {
   }
 }
 
+/** Whether the page can be left: nothing is unsaved, or the answer was yes. */
 const mayLeave = () => !hasUnsavedChanges?.() || confirm('Leave without saving your changes?')
 
 /** Opens links to our own pages without a full page load. Everything else is left to the browser. */

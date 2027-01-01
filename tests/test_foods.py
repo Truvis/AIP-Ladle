@@ -869,3 +869,43 @@ def test_the_rest_of_one_part(v):
 def test_a_sprinkle_is_an_amount(v):
     item = parse_block(["Cumin, a sprinkle"], v)[0]
     assert item["food"] == "cumin" and item["more"] == []
+
+
+def test_a_changed_name_reaches_every_recipe_it_should(people):
+    """Only the recipes that a change can matter to are read again. That has to give the same as reading all of them."""
+    boss, made = people["admin"], []
+    for title, lines in {
+        "Names one": ["2 cups quillberries", "1 cup milk"],
+        "Names two": ["1 tbsp dried quillberries, chopped", "salt"],
+        "Names three": ["1 lb glimmerroot", "1 cup milk"],
+    }.items():
+        made.append(
+            boss("POST", "/api/recipes", {"title": title, "ingredients": lines, "steps": ["Cook."]})["id"]
+        )
+
+    def left():
+        """How many recipes a full reading would still change."""
+        with db.session() as con:
+            return upkeep.rebuild(con)["changed"]
+
+    left()
+    names = lambda rid: [line["food"] for line in boss.get(f"/api/recipes/{rid}")["ingredients"]]
+    boss(
+        "POST",
+        "/api/names/food",
+        {"name": "moonberries", "aisle": "Produce", "tag": "fruit", "aliases": ["quillberry"]},
+    )
+    assert names(made[0])[0] == names(made[1])[0] == "moonberries" and left() == 0
+    food = next(one for one in boss.get("/api/names")["foods"] if one["name"] == "moonberries")
+    boss(
+        "POST",
+        "/api/names/food",
+        {"id": food["id"], "name": "moon fruit", "aisle": "Produce", "tag": "berry"},
+    )
+    assert names(made[0])[0] == "moon fruit" and left() == 0
+    boss("POST", "/api/names/alias", {"text": "glimmerroot", "food": "moon fruit"})
+    assert names(made[2])[0] == "moon fruit" and left() == 0
+    boss("DELETE", f"/api/names/food/{food['id']}")
+    assert "moon fruit" not in names(made[0]) + names(made[2]) and left() == 0
+    for rid in made:
+        boss("DELETE", f"/api/recipes/{rid}")

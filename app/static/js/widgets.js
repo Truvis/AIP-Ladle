@@ -198,6 +198,7 @@ export function stepper(value, onchange, label = 'Servings') {
     'aria-label': label,
     onchange: () => set(parseFloat(input.value.replace(',', '.'))),
   })
+  /** Changes the number, and tells whoever uses it. What isn't a number is ignored. */
   function set(next) {
     if (!(next > 0)) next = value // not a number, or zero: go back to what it was
     value = Math.min(999, Math.max(0.01, Math.round(next * 100) / 100))
@@ -249,6 +250,7 @@ export function popover(label, build, options = {}) {
     button.focus()
   }
 
+  /** Opens or closes the menu. A click anywhere else, or Escape, closes it again. */
   function show(open) {
     panel.hidden = !open
     button.setAttribute('aria-expanded', String(open))
@@ -329,6 +331,7 @@ export function suggestBox({ placeholder, label, kind = 'tag', source, onpick, f
     return answer.names
   }
 
+  /** Asks for suggestions. Only the answer to the latest question counts, since answers can overtake each other. */
   async function lookUp() {
     const text = input.value.trim()
     const mine = ++request
@@ -339,6 +342,7 @@ export function suggestBox({ placeholder, label, kind = 'tag', source, onpick, f
     if (mine === request) show(found)
   }
 
+  /** Shows suggestions, or nothing for an empty list. */
   function show(items) {
     suggestions = items
     highlighted = -1
@@ -354,6 +358,7 @@ export function suggestBox({ placeholder, label, kind = 'tag', source, onpick, f
     )
   }
 
+  /** The arrow keys go through the suggestions, Enter takes one, and Escape closes them. */
   function onKey(event) {
     const text = input.value.trim()
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -375,6 +380,7 @@ export function suggestBox({ placeholder, label, kind = 'tag', source, onpick, f
     }
   }
 
+  /** Takes a suggestion and empties the box for the next one. */
   function pick(item) {
     request++
     input.value = ''
@@ -416,6 +422,7 @@ export function completing(input, source, onpick) {
     return value.slice(value.lastIndexOf('\n', end - 1) + 1, end)
   }
 
+  /** Asks which food names go on from what was typed in this line. */
   async function lookUp() {
     const mine = ++request
     const line = lineSoFar()
@@ -427,6 +434,7 @@ export function completing(input, source, onpick) {
     if (mine === request) show(isDone ? { typed: '', names: [] } : answer)
   }
 
+  /** Shows the names, or nothing. */
   function show(answer) {
     found = answer
     highlighted = -1
@@ -442,6 +450,7 @@ export function completing(input, source, onpick) {
     return list.scrollIntoView({ block: 'nearest' }) // it may open below the edge of the window
   }
 
+  /** Puts a name in place of what was typed of it. */
   function take(name) {
     const end = input.selectionStart
     const start = end - (input.value.slice(0, end).match(/\s*$/)[0].length + found.typed.length)

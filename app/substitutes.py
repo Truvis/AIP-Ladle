@@ -13,7 +13,7 @@ import json
 import re
 import zlib
 from functools import cache
-from . import data, nutrition
+from . import collecting, data, nutrition
 from .facts import origin
 from .ingredients import VOL, WEIGHT, parse_block, read_line
 from .recipes import fits, get_visible
@@ -339,6 +339,12 @@ def ingredients(ctx):
     the amount in the recipe can't be compared with it.
     """
     return _answer(ctx, get_visible(ctx, ctx.path["id"]))
+
+
+@route("/api/shared-collections/{token}/recipes/{id:int}/ingredients")
+def collection_list(ctx):
+    """The same for a recipe out of a collection that was opened with its secret link."""
+    return _answer(ctx, collecting.recipe_by_link(ctx))
 
 
 @route("/api/shared/{token}/ingredients")

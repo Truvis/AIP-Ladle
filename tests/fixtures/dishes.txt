@@ -168,9 +168,9 @@ Quiche Lorraine | breakfast | french
 Cassoulet | main dish | french
 Wiener Schnitzel | main dish | german
 Beef Stroganoff | main dish | -
-Chicken Paprikash | main dish | -
+Chicken Paprikash | main dish | hungarian
 Swedish Meatballs | main dish | -
-Pierogi | main dish | -
+Pierogi | main dish | polish
 Shepherd's Pie | main dish | british
 Fish and Chips | main dish | british
 Beef Wellington | main dish | british
@@ -411,7 +411,7 @@ Crab Cakes | main dish | american
 Lobster Roll | sandwich | american
 Red Beans and Rice | side dish | cajun
 Blackened Catfish | main dish | cajun
-Chicken Adobo | main dish | -
+Chicken Adobo | main dish | filipino
 Swedish Meatballs with Gravy | main dish | -
 Teriyaki Salmon Bowls | main dish | japanese
 Garlic Parmesan Wings | appetizer | -

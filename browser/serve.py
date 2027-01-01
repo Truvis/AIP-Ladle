@@ -86,6 +86,7 @@ class Problem(Exception):
     """A page couldn't be opened. The codes are those of Ladle's download.py."""
 
     def __init__(self, message, code):
+        """message: what went wrong, in words. code: the same for the program"""
         super().__init__(message)
         self.code = code
 
@@ -125,11 +126,13 @@ class Proxy:
     """Passes the browser's connections on. Understands CONNECT (https) and ordinary requests (http)."""
 
     def __init__(self):
+        """Listen on a free port that only this computer can reach."""
         self.listener = socket.create_server(("127.0.0.1", 0), backlog=128)
         self.port = self.listener.getsockname()[1]
         threading.Thread(target=self._accept, daemon=True).start()
 
     def _accept(self):
+        """Give everyone who calls a thread of their own."""
         while True:
             client, _ = self.listener.accept()
             threading.Thread(target=self._serve, args=(client,), daemon=True).start()
@@ -198,6 +201,7 @@ class Screen:
     """A screen that exists only in memory, for a browser with a window."""
 
     def __init__(self):
+        """Start the screen that nobody sees, if there is a program for it."""
         self.name, self.process = "", None
         program = shutil.which("Xvfb") if WINDOW else None
         if not program:
@@ -249,6 +253,7 @@ class Chrome:
     """One running Chromium, and the pipe to talk to it."""
 
     def __init__(self, proxy_port, screen=None):
+        """Start Chrome. proxy_port: where the connections go through, so that they stay out of the home network"""
         program = os.environ.get("CHROME") or next(
             filter(None, map(shutil.which, ("chromium", "google-chrome", "chromium-browser"))), None
         )
@@ -470,6 +475,7 @@ class Tab:
     """One tab of the browser."""
 
     def __init__(self, chrome, context=None):
+        """Open an empty tab. context: a profile of its own, without the cookies of the others"""
         self.chrome = chrome
         where = {"browserContextId": context} if context else {}
         self.target = chrome.call("Target.createTarget", url="about:blank", **where)["targetId"]
@@ -477,6 +483,7 @@ class Tab:
         self.events = chrome._events[self.session] = []
 
     def __enter__(self):
+        """Get the tab ready to open a page."""
         self.call("Page.enable")
         self.call("Network.enable", maxTotalBufferSize=60_000_000, maxResourceBufferSize=30_000_000)
         if self.chrome.agent:
@@ -485,6 +492,7 @@ class Tab:
         return self
 
     def __exit__(self, *_):
+        """Close the tab. One that is gone already is fine."""
         self.chrome._events.pop(self.session, None)
         try:
             self.chrome.call("Target.closeTarget", targetId=self.target, timeout=5)
@@ -538,6 +546,7 @@ class Browser:
     """Keeps a browser running and hands out tabs, a few at a time."""
 
     def __init__(self):
+        """Nothing is started yet: the browser starts with the first page somebody asks for."""
         self.proxy = Proxy()
         self.screen = Screen()
         self.places = threading.BoundedSemaphore(TABS)
@@ -575,6 +584,7 @@ class Browser:
             log.warning("Some cookies couldn't be put back: %s", e)
 
     def _done(self):
+        """One page less is being read."""
         with self.lock:
             self.busy -= 1
 
@@ -774,6 +784,7 @@ class Visit:
     """A page that a person is looking at from Ladle, and clicks and types in."""
 
     def __init__(self, tab, who, width, height):
+        """Show a tab to a person. tab: the one to show. who: whose it is"""
         self.id, self.who, self.used = secrets.token_urlsafe(16), who, time.monotonic()
         self.tab = tab.__enter__()
         self.is_held = False  # the mouse button

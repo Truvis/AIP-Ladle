@@ -46,6 +46,7 @@ const AISLES = [
   'Snacks',
   'Frozen',
 ]
+/** Where an aisle comes on the way through the shop. Unknown ones come last. */
 const aisleOrder = (aisle) => AISLES.indexOf(aisle) + 1 || AISLES.length + 1
 
 /* ---------------------------------------------------------------- all lists */
@@ -162,6 +163,7 @@ export async function listPage(root, params, id) {
     }
   }
 
+  /** Sends the ticks that were made without a connection. Each leaves the queue once the server has it. */
   async function sendQueue() {
     for (const [itemId, checked] of Object.entries(queue)) {
       try {
@@ -175,6 +177,7 @@ export async function listPage(root, params, id) {
     saved.set(queueKey, queue)
   }
 
+  /** Gets the list again if somebody changed it since. Ticks of ours that aren't sent yet stay on. */
   async function fetchList() {
     const answer = await api(`/api/lists/${id}${list ? `?version=${list.version}` : ''}`)
     const wasOffline = offline
@@ -187,6 +190,7 @@ export async function listPage(root, params, id) {
     if (!answer.unchanged || wasOffline) draw()
   }
 
+  /** Ticks something off, or back on. It shows at once, and is sent when there is a connection. */
   function check(item, on) {
     item.checked = Number(on)
     queue[item.id] = on
@@ -259,6 +263,7 @@ export async function listPage(root, params, id) {
 
   /* drawing */
 
+  /** Shows the list by aisle, with what is in the cart at the end. */
   function draw() {
     const focused = document.activeElement?.closest?.('[data-item]')?.dataset.item
     const waiting = list.items.filter((item) => !item.checked)
@@ -423,6 +428,7 @@ export async function pantryPage(root) {
   const filterBox = h('div', { hidden: true }, filter)
   let foods = []
 
+  /** Gets what is in the pantry and shows it. */
   async function load() {
     foods = (await api('/api/pantry')).foods
     filterBox.hidden = foods.length < 15
@@ -450,6 +456,7 @@ export async function pantryPage(root) {
     ].filter(Boolean)
   }
 
+  /** Shows the foods in the pantry that fit what was typed. */
   function draw() {
     const wanted = filter.value.trim().toLowerCase()
     const shown = foods.filter((food) => food.name.includes(wanted))
@@ -503,6 +510,7 @@ export async function pantryPage(root) {
     const note = h('input', { value: food.note, placeholder: 'Top shelf' })
     const amounts = h('div.stack')
     const packField = h('div')
+    /** Shows the boxes that go with the chosen unit. */
     function update() {
       const isPackage = PACKAGES.includes(unit.value)
       amounts.hidden = always

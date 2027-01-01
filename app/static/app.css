@@ -22,11 +22,13 @@
   font-weight: 100 1000;
   font-display: swap;
 }
-/* DM Sans has no ⅓, ⅔ or ⅛, so all cooking fractions come from Source Sans 3 to match each other. */
+/* DM Sans has no ⅓, ⅔ or ⅛, so all cooking fractions come from Source Sans 3 to match each other.
+   The weights must be the same as above. A browser looks for the closest weight first and for the letter after that, so with
+   other limits it finds this font too late or not at all, and ½ falls back to another one. */
 @font-face {
   font-family: 'DM Sans';
   src: url(fonts/fractions.woff) format('woff');
-  font-weight: 200 900;
+  font-weight: 100 1000;
   font-display: swap;
   unicode-range: U+00BC-00BE, U+2150-215E;
 }
@@ -40,6 +42,7 @@
   --stone: #5b675f; /* secondary text */
   --green: #1b7a43; /* cilantro */
   --green-dark: #14602f;
+  --green-ink: var(--green); /* links and other text */
   --on-green: #ffffff;
   --leaf: #e6f3ea; /* pale green behind things that are on */
   --amber: #9a6200; /* stars and warnings */
@@ -94,6 +97,106 @@
   }
 }
 
+/* The pattern behind the pages. The files are only shapes, drawn by docs/make_patterns.py. The green comes from here, and --shows
+   is how much of it there is: small text has to stay easy to read on it, which tests/test_ui_pattern.py measures. A browser
+   only loads the one that is used. */
+:root {
+  --pattern: none;
+  --repeat: 300px; /* how large one piece of it is */
+  --shows: 0.075;
+}
+[data-pattern='herbs'] {
+  --pattern: url(patterns/herbs.svg);
+}
+[data-pattern='gingham'] {
+  --pattern: url(patterns/gingham.svg);
+  --repeat: 40px;
+}
+[data-pattern='tiles'] {
+  --pattern: url(patterns/tiles.svg);
+  --repeat: 72px;
+}
+[data-strength='soft'] {
+  --shows: 0.045;
+}
+[data-strength='strong'] {
+  --shows: 0.13;
+}
+/* The page itself is white with a little green. Text on it is a little darker than on plain white. Buttons keep their green. */
+:root:not([data-pattern='plain']) {
+  --page: #f6fbf7;
+  --side-color: #eaf4ec;
+  --stone: #4f5c54;
+  --green-ink: #14602f;
+  --amber: #7d4f00;
+  --line: #d6e4d9;
+}
+:root[data-theme='dark']:not([data-pattern='plain']) {
+  --page: #101713;
+  --side-color: #17211b;
+  --stone: #b0bdb4;
+  --green-ink: var(--green);
+  --amber: #e5b04a;
+  --line: #2b382f;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto']:not([data-pattern='plain']) {
+    --page: #101713;
+    --side-color: #17211b;
+    --stone: #b0bdb4;
+    --green-ink: var(--green);
+    --amber: #e5b04a;
+    --line: #2b382f;
+  }
+}
+
+/* The side menu is greener with a pattern, so the page that is open needs a stronger green there */
+:root:not([data-pattern='plain']) #side {
+  --leaf: #d5eadb;
+  --mist-2: #e0efe4;
+}
+:root[data-theme='dark']:not([data-pattern='plain']) #side {
+  --leaf: #1f3c2b;
+  --mist-2: #22302a;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto']:not([data-pattern='plain']) #side {
+    --leaf: #1f3c2b;
+    --mist-2: #22302a;
+  }
+}
+/* Buttons and fields stand out from the pattern: really white in light mode, and a bit lighter in dark mode */
+:root:not([data-pattern='plain']) main {
+  --mist: #ffffff;
+  --mist-2: #e0eee4;
+}
+:root[data-theme='dark']:not([data-pattern='plain']) main {
+  --mist: #2a322d;
+  --mist-2: #3a443d;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto']:not([data-pattern='plain']) main {
+    --mist: #2a322d;
+    --mist-2: #3a443d;
+  }
+}
+
+/* What is white itself keeps the gray ones, or nobody would see a button on it */
+:root:not([data-pattern='plain']) main :is(.cook, .save-bar, .panel, .suggest ul, dialog) {
+  --mist: #f4f6f3;
+  --mist-2: #e9ede8;
+}
+:root[data-theme='dark']:not([data-pattern='plain']) main :is(.cook, .save-bar, .panel, .suggest ul, dialog) {
+  --mist: #1a211d;
+  --mist-2: #252e28;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto']:not([data-pattern='plain']) main :is(.cook, .save-bar, .panel, .suggest ul, dialog) {
+    --mist: #1a211d;
+    --mist-2: #252e28;
+  }
+}
+
 /* --------------------------------------------------------------------- 2. Base */
 
 *,
@@ -108,7 +211,7 @@ html {
 body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--ground);
+  background: var(--page, var(--ground));
   color: var(--ink);
   font:
     400 1rem/1.5 'DM Sans',
@@ -116,6 +219,21 @@ body {
     sans-serif;
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
+}
+/* The pattern. It stays where it is while the page moves over it. lvh: the height without the address bar of a phone, so it doesn't jump. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 100lvh;
+  background: var(--green);
+  mask: var(--pattern) 0 0 / var(--repeat);
+  opacity: var(--shows);
+  pointer-events: none;
+}
+[data-pattern='plain'] body::before {
+  display: none; /* without a mask it would be all green */
 }
 h1,
 h2,
@@ -151,7 +269,7 @@ b {
   font-weight: 600;
 }
 a {
-  color: var(--green);
+  color: var(--green-ink);
   text-underline-offset: 3px;
 }
 img {
@@ -354,7 +472,7 @@ main:focus {
 .empty > .icon {
   width: 44px;
   height: 44px;
-  color: var(--green);
+  color: var(--green-ink);
   stroke-width: 1.25;
 }
 .empty p {
@@ -378,7 +496,7 @@ main:focus {
   gap: 4px;
   width: var(--side);
   padding: 22px 14px 16px;
-  background: var(--mist);
+  background: var(--side-color, var(--mist));
   overflow-y: auto;
 }
 #side a {
@@ -403,7 +521,7 @@ main:focus {
 #side nav a[aria-current],
 #side .account[aria-current] {
   background: var(--leaf);
-  color: var(--green);
+  color: var(--green-ink);
   font-weight: 600;
 }
 .brand {
@@ -416,7 +534,7 @@ main:focus {
 .brand .icon {
   width: 1.6rem;
   height: 1.6rem;
-  color: var(--green);
+  color: var(--green-ink);
   stroke-width: 2;
 }
 #side .brand {
@@ -470,7 +588,7 @@ main:focus {
 .menu > .menu-now,
 .menu > .menu-now:hover {
   background: none;
-  color: var(--green);
+  color: var(--green-ink);
   font-weight: 600;
 }
 .initial {
@@ -579,7 +697,7 @@ main {
 }
 .btn.on {
   background: var(--leaf);
-  color: var(--green);
+  color: var(--green-ink);
 }
 .btn:disabled {
   opacity: 0.45;
@@ -589,7 +707,7 @@ main {
   padding: 4px 0;
   border: 0;
   background: none;
-  color: var(--green);
+  color: var(--green-ink);
   font-weight: 600;
   text-align: left;
 }
@@ -767,7 +885,7 @@ input.switch:checked::after {
   border: 0;
   border-radius: var(--radius);
   background: none;
-  color: var(--green);
+  color: var(--green-ink);
   font-size: 1.25rem;
 }
 .stepper button:hover {
@@ -803,7 +921,7 @@ input.switch:checked::after {
 }
 span.chip {
   background: var(--leaf);
-  color: var(--green);
+  color: var(--green-ink);
 }
 span.chip.plain {
   background: var(--mist);
@@ -1016,7 +1134,7 @@ dialog > footer {
   color: var(--red);
 }
 .menu > [aria-pressed='true'] {
-  color: var(--green);
+  color: var(--green-ink);
   font-weight: 600;
 }
 
@@ -1194,7 +1312,7 @@ dialog > footer {
   width: 34%;
   max-width: 110px;
   height: auto;
-  color: var(--green);
+  color: var(--green-ink);
   opacity: 0.55;
   stroke-width: 1;
 }
@@ -1238,7 +1356,7 @@ dialog > footer {
   display: flex;
   align-items: center;
   gap: 5px;
-  color: var(--green);
+  color: var(--green-ink);
   font-size: 0.92rem;
   font-weight: 600;
 }
@@ -1505,7 +1623,7 @@ dialog > footer {
   display: flex;
   gap: 6px;
   align-items: center;
-  color: var(--green);
+  color: var(--green-ink);
   font-size: 0.92rem;
 }
 .instead .icon {
@@ -1549,7 +1667,7 @@ dialog > footer {
 .swap:hover,
 .swap[aria-expanded='true'] {
   background: var(--leaf);
-  color: var(--green);
+  color: var(--green-ink);
 }
 .subs {
   margin-bottom: 10px;
@@ -1619,7 +1737,7 @@ dialog > footer {
   display: flex;
   gap: 12px;
   align-items: baseline;
-  color: var(--green);
+  color: var(--green-ink);
   font-size: 0.92rem;
   font-weight: 600;
 }
@@ -1650,7 +1768,7 @@ dialog > footer {
   border: 0;
   border-radius: 50%;
   background: var(--leaf);
-  color: var(--green);
+  color: var(--green-ink);
   font-weight: 700;
 }
 .step-number:hover {
@@ -1677,7 +1795,7 @@ ul.uses {
   list-style: disc;
 }
 ul.uses ::marker {
-  color: var(--green);
+  color: var(--green-ink);
 }
 .uses b {
   color: var(--ink);
@@ -1697,7 +1815,7 @@ ul.uses ::marker {
   border: 0;
   border-radius: 7px;
   background: var(--leaf);
-  color: var(--green);
+  color: var(--green-ink);
   font-weight: 600;
   line-height: inherit;
 }
@@ -1970,6 +2088,22 @@ details > .changes {
   border-top: 1px solid var(--line);
   background: var(--ground);
 }
+/* The chosen one of several, where white on white wouldn't show it */
+:root:not([data-pattern='plain']) main .segmented button[aria-pressed='true'] {
+  background: var(--mist-2);
+}
+/* A full-width bar would look like a sheet of white on the pattern, so there it is a small one that floats */
+:root:not([data-pattern='plain']) .save-bar {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  transform: translateY(-12px);
+}
+:root:not([data-pattern='plain']) .outside .date {
+  opacity: 0.9;
+}
 details > summary {
   color: var(--stone);
   font-weight: 500;
@@ -1997,7 +2131,7 @@ details > * + * {
   min-height: 56px;
   justify-content: center;
   background: var(--leaf);
-  color: var(--green);
+  color: var(--green-ink);
 }
 .take-photo:has(:focus-visible),
 .take-file:has(:focus-visible) {
@@ -2320,7 +2454,7 @@ textarea.link-box {
   border: 0;
   border-radius: 7px;
   background: var(--leaf);
-  color: var(--green);
+  color: var(--green-ink);
   font-size: 0.88rem;
   font-weight: 600;
   line-height: 1.3;
@@ -2415,7 +2549,7 @@ textarea.link-box {
 }
 .made-button[aria-pressed='true'] {
   background: var(--leaf);
-  color: var(--green);
+  color: var(--green-ink);
 }
 .foot {
   margin-top: 24px;
@@ -2657,6 +2791,34 @@ input.round:checked::after {
 .count-number {
   min-width: 64px;
   font-size: 1.15rem;
+}
+.trouble {
+  padding: 18px;
+  border: 1px solid var(--red);
+  border-radius: var(--radius);
+}
+.cause {
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
+.gap-title {
+  font-size: 1.4rem;
+}
+.gap-line input.number {
+  width: 92px;
+}
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+@media (max-width: 760px) {
+  .gap-line {
+    flex-wrap: wrap;
+  }
+  .gap-line > .grow {
+    flex-basis: 100%;
+  }
 }
 .job {
   padding: 18px;
@@ -3007,7 +3169,7 @@ td select {
     text-decoration: none;
   }
   #tabs a[aria-current] {
-    color: var(--green);
+    color: var(--green-ink);
   }
   #tabs .icon {
     width: 1.5rem;
@@ -3074,12 +3236,17 @@ td select {
     right: 10px;
     bottom: calc(78px + env(safe-area-inset-bottom));
     left: 10px;
+    gap: 4px;
     justify-content: space-between;
-    padding-left: 16px;
+    padding: 6px 6px 6px 14px;
     transform: none;
   }
+  /* Words without pictures: with both, the bar was wider than a small phone and the last button fell off. */
   .selection .btn {
-    padding: 0 10px;
+    padding: 0 8px;
+  }
+  .selection .btn:not(.square) .icon {
+    display: none;
   }
   .selection .btn.square {
     width: 38px;
@@ -3132,7 +3299,7 @@ td select {
     gap: 32px;
   }
   .save-bar {
-    bottom: calc(67px + env(safe-area-inset-bottom));
+    bottom: calc(63px + env(safe-area-inset-bottom)); /* the menu is 64 high, so nothing shows between them */
     margin-top: 0;
   }
   .save-bar .main {
@@ -3267,6 +3434,9 @@ td select {
     padding: 0;
     font-size: 11pt;
   }
+  body::before {
+    display: none; /* paper is a fine background */
+  }
   main {
     margin: 0;
   }
@@ -3347,5 +3517,23 @@ td select {
   .item label {
     min-height: 0;
     padding: 4px 0;
+  }
+}
+
+/* The smallest phones, 360 pixels wide */
+@media (max-width: 380px) {
+  .selection {
+    gap: 1px;
+    padding-left: 10px;
+  }
+  .selection b {
+    margin-right: 2px;
+  }
+  .selection .btn {
+    padding: 0 5px;
+    font-size: 0.9rem;
+  }
+  .selection .btn.square {
+    width: 32px;
   }
 }

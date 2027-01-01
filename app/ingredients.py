@@ -627,7 +627,8 @@ def read_line(line, vocab):
 def _with_food(item, vocab, part):
     """Add which food a parsed line is."""
     food = vocab.food_for(item["about"] or item["rest"], item["unit"])
-    name = food["name"] if food else vocab.clean_name(item["about"] or item["rest"])
+    text = item["about"] or item["rest"]
+    name = food["name"] if food else vocab.name_for(text, item["qty"])
     return {
         **item,
         "part": part,
@@ -646,6 +647,7 @@ def _several(item, vocab):
     of items like _with_food() makes, or None when the line has one food.
     """
     text = PURPOSE.sub("", item["rest"])
+    # "1 tsp each salt and pepper": the amount is for every one of them
     for_each = EACH.search(text) if item["qty"] is not None else None
     if for_each:
         text = EACH.sub("", text, count=1)
@@ -657,6 +659,7 @@ def _several(item, vocab):
         flags=re.I,
     )
     joined = r"\s*,\s*(?:and\s+|&\s*)?|\s+(?:and|&|\+)\s+"
+    # "Salt and pepper" is an entry of its own in the dictionary. Anything else is cut at commas and "and".
     foods = vocab.exactly(text)
     if foods is None:
         pieces = [piece for piece in re.split(joined, text) if piece.strip()]
@@ -666,6 +669,7 @@ def _several(item, vocab):
         if any(one is None for one in found):
             return None
         foods = [food for one in found for food in one]
+    # The same food twice is one food said in two ways
     if len(foods) < 2 or len({food["id"] for food in foods}) < len(foods):
         return None
     out = []

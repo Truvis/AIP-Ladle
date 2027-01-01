@@ -430,16 +430,22 @@ TIMES = [
         re.compile(
             rf"^(?:total(?:e|zeit)?|ready|takes|gesamtzeit|gesamt|dauer|zubereitungszeit|arbeitszeit|temps(?: total)?|"
             rf"tiempo(?: total)?|tempo(?: total[e]?| di preparazione| de preparo)?|bereidingstijd|(?:totale )?tijd|tid|"
-            rf"tidsforbrug){_LABEL_END}(\d.*)$",
+            rf"tidsforbrug|time|prep(?:aration)? ?(?:&|and|\+) ?cook(?:ing)?){_LABEL_END}(\d.*)$",
             re.I,
         ),
     ),
 ]
 LABELLED = re.compile(r"^(?:course|cuisine|category|diet)\s*:?\s+(.+)$", re.I)
+# "Serving size: 4-6", where somebody meant how many it serves. With a measure behind it, "1 cup", it is what it says.
+SIZE_AS_NUMBER = re.compile(
+    r"^serving size\s*[:=\-]?\s*(\d{1,2}(?:\s*(?:-|–|to)\s*\d{1,2})?)(?:\s*(?:people|servings?|persons?))?$",
+    re.I,
+)
 _EATERS = (
     r"servings?|serves|people|persons?|personen|personnes?|personas|pessoas|persone|portions?|portionen|porties|por[çc][õo]es|"
     r"porciones|porzioni|porcj[ei]|porsjoner|portioner|personer|adag|ki[şs]ilik|porcí|порци[ийя]|pers"
 )
+_PIECES = r"(?:\w+ )?(?:cookies|bars|muffins|cupcakes|rolls|buns|pancakes|waffles|balls|bites|pieces|slices|loa(?:f|ves)|cakes?|pies?|cups)\b"
 MAKES = re.compile(
     rf"^(?:serves|servings|yields?|makes|portions|portionen|porties|porciones|por[çc][õo]es|rendimento|dosi per)\s*[:=\-]?\s*(.*\d.*)$|"
     rf"^\W*(?:(?:ingredients |zutaten |ingr[ée]dients )?(?:for|f[üu]r|pour|para|per|voor|till|til|f[öo]r)\s+)?(\d+(?:\s*(?:-|–|to|bis|à|a|of|tot)\s*\d+)?\s*(?:\(\w+\)\s*)?(?:{_EATERS}))\b\W*$",
@@ -455,7 +461,9 @@ def page_facts(soup):
     card = next((found for box, *_ in LAYOUTS if (found := soup.select_one(box))), None)
     out: dict = {"keywords": []}
     for root in (card, soup.find("article") or soup.find("main"), soup.body):
-        lines = [clean(line) for line in root.get_text("\n").splitlines()] if root else []
+        # "Serves 4 | Prep 10 min | Cook 25 min" is three of them
+        pieces = re.split(r"\n|\s[|•·]\s|\|", root.get_text("\n")) if root else []
+        lines = [clean(line) for line in pieces]
         lines = [line for line in lines if line]
         for place, line in enumerate(lines):
             if len(line) > 60:
@@ -463,8 +471,14 @@ def page_facts(soup):
             joined = line
             if re.fullmatch(r"\W*[^\W\d][^\d:=]{2,22}\W{0,2}", line):  # a bare label: its value comes next
                 value = lines[place + 1 : place + 3]
-                number_and_unit = (
-                    len(value) == 2 and re.fullmatch(r"\d+", value[0]) and re.match(r"[^\W\d]", value[1])
+                number_and_unit = (  # "20", "minutes", but not "4", "Total time: 1 hour"
+                    len(value) == 2
+                    and re.fullmatch(r"\d+", value[0])
+                    and re.match(r"[^\W\d]", value[1])
+                    and not any(pattern.match(f"{value[1]} 1") for _, pattern in TIMES)
+                    and (
+                        value[1][0].islower() or re.match(rf"{_EATERS}|{_PIECES}", value[1], re.I)
+                    )  # nor "Most popular"
                 )
                 joined = " ".join([line, *(value if number_and_unit else value[:1])])
             joined = joined.lstrip("| ")[:60]
@@ -474,6 +488,8 @@ def page_facts(soup):
                     out[name] = minutes(found[1])
             found = MAKES.match(joined)
             said = found and (found[1] or found[2])
+            size = SIZE_AS_NUMBER.match(joined)
+            said = size[1] if size else said
             if said and "servings" not in out and servings(said)[0] and not minutes(said):
                 out["servings"], out["yield_text"] = servings(said)
             found = LABELLED.match(joined)

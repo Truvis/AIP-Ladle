@@ -127,6 +127,7 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
   let found = [] // tags from the ingredients as they are typed now
   const foundBox = h('div.stack.tight')
 
+  /** Shows which tags the recipe gets by itself from its ingredients. One can be hidden, and brought back. */
   function drawFound() {
     const hide = (name) => () => ((hidden = [...hidden, name]), touch(), drawFound())
     const restore = (name) => () => ((hidden = hidden.filter((other) => other !== name)), touch(), drawFound())
@@ -153,6 +154,7 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
   const recognized = h('details.recognized', { hidden: true })
   let typing
   let request = 0
+  /** Asks the server which foods were typed, a moment after the last key. */
   function recognize() {
     clearTimeout(typing)
     typing = setTimeout(
@@ -227,6 +229,7 @@ export function recipeForm(recipe, { onsave, saveLabel = 'Save recipe' }) {
     touch()
     drawShots()
   })
+  /** Shows the photos. The first one is the main one. */
   function drawShots() {
     const makeMain = (id) => () => (images.splice(images.indexOf(id), 1), images.unshift(id), touch(), drawShots())
     const remove = (id) => () => {

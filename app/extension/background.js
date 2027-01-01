@@ -13,6 +13,7 @@ if (typeof LADLE === 'undefined' && typeof importScripts === 'function') importS
 const TAB_SECONDS = 30 // to load a page and find a recipe in it
 const PERSON_SECONDS = 180 // when the page first wants to see that somebody is there
 const BETWEEN = 1500 // milliseconds between two pages
+/** Waits this many milliseconds. */
 const pause = (time) => new Promise((resolve) => setTimeout(resolve, time))
 
 /** Asks the site something. Returns its answer, or throws an Error with the reason in words. */
@@ -93,7 +94,9 @@ async function save(tabId, anyway) {
 
 /* ------------------------------------------------------------- the list */
 
+/** What is being worked on, or null. It is kept in the browser, because this script is stopped whenever it has nothing to do. */
 const work = () => chrome.storage.session.get('work').then((found) => found.work || null)
+/** Writes down how far the work is, for the small window to show. */
 const note = async (change) => chrome.storage.session.set({ work: { ...(await work()), ...change } })
 let running = false
 

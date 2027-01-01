@@ -23,6 +23,7 @@ const ROLES = [
   ['manager', 'Household manager: also adds, invites and takes out people there'],
   ['admin', 'Site admin: everything, for the whole site'],
 ]
+/** What the server wants to hear for a role. */
 const roleValues = (role) => ({ admin: role === 'admin', manager: role === 'manager' })
 /** Asks what a new person can do. Returns [the control, a function that gives what to send]. */
 function askRole() {

@@ -63,7 +63,7 @@ Only the first build needs a connection. To run Ladle on a machine that has none
 ```sh
 # on a computer with internet
 docker compose build ladle
-docker save ladle:1.9.0 | gzip > ladle-image.tar.gz
+docker save ladle:1.13.1 | gzip > ladle-image.tar.gz
 # on the server, in the folder with docker-compose.yml and an .env with OFFLINE=true
 docker load < ladle-image.tar.gz
 docker compose up -d --no-build ladle
@@ -179,6 +179,22 @@ The people in a household share a calendar, shopping lists and a pantry, and can
 - The **Household** filter shows the recipes of one household, or only the public ones.
 - Leaving a household takes its recipes out of sight. Those you added for it stay with it.
 
+## The pattern behind the pages
+
+The pages are white with a little green, and have a faint pattern of herbs. Under **Settings, You, Preferences** everybody chooses their own: herbs, checks like a tablecloth, kitchen tiles, or plain white as it was before, and how strongly it shows. The cooking view and printed recipes stay plain, because those are for reading from a distance and for paper.
+
+## Sharing collections
+
+Make a collection, open it, and press **Share**.
+
+- **With a person.** Type their user name or email address. Ladle doesn't list the people of the site to anybody, so you need to know it.
+- **With a household.** Everybody in it gets the collection, also people who join later. You can choose your own households from a list. For another one, find somebody who lives there, and choose the household instead of the person.
+- **With a link.** Anyone who has it can read the recipes, without an account. Switch it off and it stops working at once.
+
+Each person or household can look, or also add and take out recipes. Nobody can change or delete a recipe because it was shared with them; they can save a copy of their own.
+
+**Private recipes** in a collection can be read by those you share it with, as long as they are in it. That only goes for your own. When somebody else adds a private one of theirs, it is theirs to pass on, and the dialog says how many of those others don't see. Whoever a collection was shared with can take it off their list.
+
 ## Downloading and mailing
 
 **Download** in the menu of a recipe gives a PDF, Word file, web page, text, Markdown, or data for another recipe app. Select several recipes, open a collection, or go to **Settings, Download as a book** for one file with a cover and a list of contents.
@@ -216,15 +232,39 @@ Under **Settings, People**, for admins:
 
 Under **Settings, Tools**, for admins. It starts with a list of what could be better, such as recipes without servings. **Look** opens those recipes, and **Fill in what is missing** gets what their pages have and then has AI go over the rest, if it is on.
 
+**Why, and what helps** says what caused it, for each recipe, and has the button that fixes that cause:
+
+| What it says | What happened | What to do |
+|---|---|---|
+| Their page hasn’t been opened since they were added | An older version of Ladle added them, and read less from a page than this one | **Read … pages again** |
+| The site turned Ladle away | It only lets people in | **Open the page here**, and answer what the site asks |
+| The page couldn’t be opened | It was removed, or the site is gone | Type it in, or let AI estimate it |
+| Their page doesn’t say | Many blogs leave out servings and times | Type it in. Ladle suggests a number from the steps or the amount of food |
+| It isn’t known how many they serve | So the nutrition can't be divided | Fill in the servings, and the nutrition follows |
+| Nothing is known about some of the foods | The food tables don't have them | Fill in what 100 g contains, once for all recipes |
+| A step names a mixture, and the list doesn’t say what is in it | "Add the sauce", without a heading "Sauce" | Put the heading in, or let AI write the step out |
+| One serving would have over 1,400 calories | The site counts a whole cake as one serving | Say how many it serves |
+| The site gave no numbers | The nutrition was added up from the ingredients | Nothing. That is fine as it is |
+
 | Tool | What it does |
 |---|---|
 | Read everything again | Applies newer tags, names, nutrition and hints to everything you have. This also happens by itself after an update that needs it |
 | Fill gaps from the web | Gets what is missing, such as notes, a photo or nutrition, from each recipe's own page. Each page is read once, unless you ask for it again. Afterwards **Which ones, and why** lists the pages that didn't work; those that ask for a person can be opened there |
 | Let AI go over everything | Goes through all recipes, fills gaps and writes unclear steps out in full. Changes with a warning, such as a new number, always wait for your approval |
-| Check for damage | Looks for damage in the database and for missing pictures |
 | Put back from a backup | Started under Settings, Backup |
 
 The version from before every change is kept, up to 20 for each recipe, under **Earlier versions** on its page.
+
+### Looking after the site
+
+This happens by itself. Every hour Ladle throws away what has run out: old sign-ins, links, unused pictures. Every night it also makes a backup and **opens it again to see whether it works**, looks for damage in the database and for lost pictures, gives back unused space, and checks that the disk isn't nearly full. An older backup is only removed once the new one has proved good.
+
+**Settings, Tools, Looking after the site** shows when that was last done and what it found. When something is wrong, admins see it there and next to Settings in the menu, and get a mail if **Mail admins when something is wrong** is on.
+
+What is left for you:
+
+- **Once a month**, `docker compose build --pull && docker compose up -d`. That brings the security updates of the system and of Chromium, which Ladle can't get by itself.
+- **Now and then**, copy a backup to another machine.
 
 ## Standard names
 
@@ -243,6 +283,8 @@ The version from before every change is kept, up to 20 for each recipe, under **
 | Delete a recipe, share it, choose who sees it | no | their own | any they can see |
 | Add, invite and take out people of a household | no | if they manage it | every household |
 | Settings, accounts, backups | no | no | yes |
+
+A collection that was shared with somebody lets them read the recipes in it, and nothing more: see Sharing collections.
 
 The AI and web tools leave recipes alone that the admin who starts them can't see. Anyone who can open the server's data folder can read everything in it, private recipes included.
 
@@ -266,6 +308,24 @@ recipes.example.com {
   reverse_proxy localhost:8080
 }
 ```
+
+## Security
+
+What Ladle does by itself:
+
+- Passwords are stored as scrypt hashes, and sign-ins, links and extension keys as hashes too. Wrong passwords are limited, for each account and for each address. A new password signs out every device and browser extension.
+- Each request is checked on the server, whatever the interface shows. Somebody who may not see a recipe gets the same answer as for one that doesn't exist.
+- The browser is told to run nothing but Ladle's own files. What a recipe page or file contains is shown as text, never as code.
+- Links are only opened when they lead to the public internet, which is checked again at the moment of connecting, so a link can't be used to look around your home network.
+- Files and pictures are opened with limits on size and on what they unpack to. PDFs are read by a program of its own.
+- Both containers run without rights of the system, on a read-only disk. The browser container has no access to your data.
+
+What is up to you:
+
+- **Use HTTPS** if anybody opens the site from outside your home, see above. Without it, passwords can be read on the way.
+- **Switch off reading without an account** under **Settings, Site and AI, Access**, if the recipes aren't for everybody who finds the address.
+- **Keep the data folder and its backups to yourself.** Whoever has them can read everything.
+- **Update once a month**, see Looking after the site.
 
 ## Backups
 

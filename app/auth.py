@@ -21,18 +21,23 @@ _COST = {"n": 2**15, "r": 8, "p": 1, "maxmem": 2**26 + 2**20}
 
 # --- passwords -----------------------------------------------------------------------------------
 
+# Each try takes 32 MB, so only a few are worked out at a time. Otherwise a flood of sign-ins could use up all memory.
+_working = threading.BoundedSemaphore(4)
+
 
 def hash_password(password):
     """Turn a password into text that can be stored: "scrypt$<salt>$<hash>"."""
     salt = secrets.token_bytes(16)
-    hashed = hashlib.scrypt(password.encode("utf-8", "replace"), salt=salt, **_COST)
+    with _working:
+        hashed = hashlib.scrypt(password.encode("utf-8", "replace"), salt=salt, **_COST)
     return "scrypt$" + base64.b64encode(salt).decode() + "$" + base64.b64encode(hashed).decode()
 
 
 def check_password(password, stored):
     """Whether a password matches what hash_password() returned."""
     _, salt, expected = stored.split("$")
-    hashed = hashlib.scrypt(password.encode("utf-8", "replace"), salt=base64.b64decode(salt), **_COST)
+    with _working:
+        hashed = hashlib.scrypt(password.encode("utf-8", "replace"), salt=base64.b64decode(salt), **_COST)
     return hmac.compare_digest(hashed, base64.b64decode(expected))
 
 
@@ -58,6 +63,15 @@ def start_session(con, user_id):
         (_digest(token), user_id, now + SESSION_DAYS * DAY),
     )
     return token
+
+
+def end_all(con, user_id):
+    """Sign somebody out everywhere, and take back the keys of their browser extensions.
+
+    For when a password changes or somebody is switched off: whoever knew the old password is out, whichever way they came.
+    """
+    for table in ("sessions", "companions"):
+        con.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
 
 
 def end_session(con, token):

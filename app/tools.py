@@ -15,7 +15,7 @@ import json
 import logging
 import threading
 
-from . import ai, browser, config, db, download, images, importer, nutrition, upkeep
+from . import ai, browser, care, config, db, download, importer, nutrition, upkeep
 from .importing import _copy_pictures, _dish_tags, _read_link, _who
 from .recipes import GAPS, get_editable, get_visible, remember, visible, write
 from .vocab import FOOD_KINDS, Vocab
@@ -52,9 +52,9 @@ def overview(ctx):
         "not_looked": f"r.looked_at='' AND {ON_PAGE}",  # what "refetch" would open now
     }
     sums = ", ".join(f"COALESCE(SUM({condition}),0) AS {name}" for name, condition in counts.items())
-    out = ctx.one(f"SELECT {sums} FROM recipes r WHERE {visible(ctx)}")
+    out = ctx.one(f"SELECT {sums} FROM recipes r WHERE {visible(ctx, shared=False)}")
     out["suggestions"] = ctx.one(
-        f"SELECT COUNT(*) AS n FROM suggestions s JOIN recipes r ON r.id=s.recipe_id WHERE {visible(ctx)}"
+        f"SELECT COUNT(*) AS n FROM suggestions s JOIN recipes r ON r.id=s.recipe_id WHERE {visible(ctx, shared=False)}"
     )["n"]
     out["learned"] = ctx.one("SELECT COUNT(*) AS n FROM foods WHERE needs_review=1")["n"]
     return {
@@ -125,7 +125,7 @@ def job_problems(ctx):
     """The recipes that a job couldn't do anything for, each with the reason, by site."""
     rows = ctx.all(
         "SELECT p.recipe_id AS id, p.code, p.note, r.title, r.source_url, r.source_name FROM job_problems p "
-        f"JOIN recipes r ON r.id=p.recipe_id WHERE p.job_id=? AND {visible(ctx)} "
+        f"JOIN recipes r ON r.id=p.recipe_id WHERE p.job_id=? AND {visible(ctx, shared=False)} "
         "ORDER BY p.code<>'blocked', p.code, r.source_name COLLATE NOCASE, r.id",
         ctx.path["id"],
     )
@@ -164,11 +164,11 @@ def suggestions(ctx):
     """What AI would change, 20 recipes at a time: ?offset=20."""
     offset = int(ctx.query.get("offset") or 0) if str(ctx.query.get("offset") or "0").isdigit() else 0
     rows = ctx.all(
-        f"SELECT s.recipe_id FROM suggestions s JOIN recipes r ON r.id=s.recipe_id WHERE {visible(ctx)} "
+        f"SELECT s.recipe_id FROM suggestions s JOIN recipes r ON r.id=s.recipe_id WHERE {visible(ctx, shared=False)} "
         "ORDER BY s.warnings<>'[]', s.recipe_id LIMIT 20 OFFSET ?",
         offset,
     )
-    total = f"SELECT COUNT(*) AS n FROM suggestions s JOIN recipes r ON r.id=s.recipe_id WHERE {visible(ctx)}"
+    total = f"SELECT COUNT(*) AS n FROM suggestions s JOIN recipes r ON r.id=s.recipe_id WHERE {visible(ctx, shared=False)}"
     return {
         "total": ctx.one(total)["n"],
         "suggestions": [_with_original(ctx, row["recipe_id"]) for row in rows],
@@ -180,7 +180,7 @@ def suggestions_all(ctx):
     """Use every suggestion that passed the checks, {"apply": true}, or drop all of them, {"apply": false}."""
     done = 0
     for row in ctx.all(
-        f"SELECT s.* FROM suggestions s JOIN recipes r ON r.id=s.recipe_id WHERE {visible(ctx)} ORDER BY s.recipe_id"
+        f"SELECT s.* FROM suggestions s JOIN recipes r ON r.id=s.recipe_id WHERE {visible(ctx, shared=False)} ORDER BY s.recipe_id"
     ):
         if ctx.data.get("apply") is True and row["warnings"] != "[]":
             continue
@@ -329,7 +329,7 @@ def _each_recipe(job, stop, condition, work, wait=0.0):
     """
     with db.session() as con:
         ctx = context(con, job)
-        where = f"{visible(ctx)} AND ({condition})"
+        where = f"{visible(ctx, shared=False)} AND ({condition})"
         ids = [
             row["id"]
             for row in ctx.all(
@@ -407,18 +407,8 @@ def _rebuild(job, stop):
 def _check(job, stop):
     """Look for damage: in the database file, in the links between its tables, and pictures without a file."""
     with db.session() as con:
-        problems = [row[0] for row in con.execute("PRAGMA integrity_check(20)") if row[0] != "ok"]
-        problems += [
-            f"{row[0]}: row {row[1]} points at something that is gone"
-            for row in con.execute("PRAGMA foreign_key_check")
-        ]
-        lost = [
-            row["id"]
-            for row in con.execute("SELECT id FROM images").fetchall()
-            if not all(images.path(row["id"], size).exists() for size in images.SIZES)
-        ]
+        problems, lost = care.check_database(con), care.lost_pictures(con)
         con.execute("INSERT INTO recipe_fts(recipe_fts) VALUES('optimize')")
-        con.execute("PRAGMA optimize")
         pictures = con.execute("SELECT COUNT(*) FROM images").fetchone()[0]
         recipes = con.execute("SELECT COUNT(*) FROM recipes").fetchone()[0]
         step(con, job, stop, total=recipes, done=recipes, failed=len(problems) + len(lost))

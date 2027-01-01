@@ -19,9 +19,11 @@ database once. After that admins change it in the app. When a new version of Lad
 those and leaves the rest alone.
 """
 
+import copy
 import difflib
 import re
 import unicodedata
+from functools import lru_cache
 from pathlib import Path
 
 from . import data
@@ -138,11 +140,17 @@ def _singular(word):
 
 def tokens(text):
     """The words of a text, simplified for comparing: lower case, without accents, and singular."""
-    text = unicodedata.normalize("NFKD", str(text).lower())  # splits "é" into "e" and an accent
+    return list(_tokens(str(text)))
+
+
+@lru_cache(maxsize=50_000)
+def _tokens(text):
+    """The work of tokens(). Remembered, because the same names and lines are looked at over and over."""
+    text = unicodedata.normalize("NFKD", text.lower())  # splits "é" into "e" and an accent
     text = "".join(char for char in text if not unicodedata.combining(char))
     text = re.sub(r"['`’]s\b", "s", text).replace("'", "").replace("’", "")  # "confectioners' sugar"
     text = text.replace("&", " and ")
-    return [_singular(word) for word in re.findall(r"[^\W_]+%?", text)]
+    return tuple(_singular(word) for word in re.findall(r"[^\W_]+%?", text))
 
 
 def key(text):
@@ -254,7 +262,7 @@ def seed(con):
     con.execute("INSERT INTO settings(key, value) VALUES('vocab_version', ?)", (str(newest()),))
 
 
-VERSION = 7  # of the dictionary. Goes up when foods marked with a newer version are added to vocab_seed.txt.
+VERSION = 8  # of the dictionary. Goes up when foods marked with a newer version are added to vocab_seed.txt.
 FOOD_KINDS = ("ingredient", "staple")  # the kinds of tags that come from the ingredients
 STAPLE, UNTAGGED = "-", "none"  # what a line in vocab_seed.txt can have in place of a tag
 
@@ -345,6 +353,11 @@ def upgrade(con):
                 "AND tag_id=(SELECT id FROM tags WHERE name='baking') AND EXISTS(SELECT 1 FROM tags WHERE name='dessert')",
                 (key(label),),
             )
+    if had < 8:  # lunch and dinner were one tag
+        con.execute(
+            "DELETE FROM aliases WHERE scope='tag' AND key=? AND tag_id=(SELECT id FROM tags WHERE name='main dish')",
+            (key("lunch"),),
+        )
     for kind, line in _sections("tag_seed.txt"):
         for signed, others in split_foods(line):
             name, since = known_since(signed)
@@ -414,7 +427,12 @@ LABEL_NOISE = re.compile(
 HEAD_ENDS = re.compile(
     r",|\(|;|\+|\bor\b|\bfor\b|\bsuch as\b|\bwith\b|\bplus\b|\bto taste\b|\bcut\b|\bpreferably\b"
     # "tuna in water" is tuna, but "chipotle in adobo" and "sun-dried tomatoes in oil" are foods of their own
+    r"|(?<=[a-z ])/(?=[a-z ])|\bon top\b|\bto (?:add|grease|dust|coat|fry|brush|roll|drizzle|finish|garnish|serve|sprinkle)\b"
     r"|(?<=\s)in(?<!dried tomatoes in)(?=\s+(?!adobo))"
+)
+# Diced or chopped tomatoes that come out of a can
+CANNED = re.compile(
+    r"\b(?:can(?:ned|s)?|tin(?:ned|s)?|jar|juices?|undrained|drained|sauce|fire[- ]roasted|petite|stewed|crushed|no[- ]salt|rotel|chiles?|chilies)\b"
 )
 HERB_WORDS = re.compile(
     r"\b(fresh|chopped|leaf|leaves|stems?|stalks?|torn|bunch(es)?|handfuls?|sprigs?|roughly|garnish)\b"
@@ -424,7 +442,7 @@ NOT_FOOD = set("""
 see note recipe above below use using used if you your ingredient following instruction step optional topping
 serving choice any other favorite equipment method time minute hour oven pan bowl skewer foil paper toothpick
 parchment twine total each such like it this that these those same item click here link processor saucepan
-thermometer mandoline knife assembly
+thermometer mandoline knife assembly portion when entering mode metric imperial adjust side
 """.split())
 # What a line ends with when it is about something to cook with: "12 paper muffin cup liners", "a meat thermometer"
 TOOLS = re.compile(
@@ -456,6 +474,32 @@ sandwich waffle to finish serve mix-in in each
 SPICE_WORDS = re.compile(r"\b(ground|seeds?|powder)\b")
 
 
+# Lines that give an instruction or point elsewhere: "Preheat the oven to 220°C", "See notes below", "Step 2 Press start"
+INSTRUCTION = re.compile(
+    r"^\W*(?:pre-?heat|prepare your|adjust|serve with|serve over|see (?:the )?(?:notes?|recipe|above|below|post)|step \d+|optional"
+    r"|not included|total weight|for serving|to serve|click|when entering|note:|notes?$|makes \d|yields? )",
+    re.I,
+)
+
+
+def is_remark(text, qty=None):
+    """Whether a line in which no food was found isn't about one: a tool, a heading, an instruction or a picture's size.
+
+    There is nothing to look up for those, so nobody has to be asked what they are. With an amount only tools count, because
+    "200 g dough" is something to eat.
+    """
+    text = str(text).strip().lower()
+    words = tokens(re.sub(r"\([^)]*\)|,.*$", " ", text))
+    if TOOLS.search(TOOL_ENDS.split(text, maxsplit=1)[0]) or INSTRUCTION.match(text) or not words:
+        return True
+    if all(len(word) < 3 or word in ("each", "inch") for word in words):  # "x", "kg", "cm"
+        return True
+    kept = {word for word in words if word not in DESCRIPTORS}
+    return not qty and (
+        kept <= TOO_GENERAL | NOT_FOOD or words[-1] in ("bowl", "pan", "dish", "assembly", "processor")
+    )
+
+
 def is_worth_learning(name):
     """Whether something the dictionary doesn't have looks like a food, going by its name."""
     words = set(tokens(name))
@@ -465,7 +509,11 @@ def is_worth_learning(name):
 
 
 class Vocab:
-    """The dictionary, read into memory for one request. That takes a few milliseconds.
+    """The dictionary in memory, for one request.
+
+    Reading all of it takes longer than most of what is done with it, so the last one is kept. The database gives the three
+    tables it comes from a new mark at every change (see STAMP in db.py), which tells whether that one still holds. Every
+    request gets lists of its own, because learning a food adds to them before anything is saved.
 
     foods      id -> {"id", "name", "aisle", "tag_id", "tag", "kind"}, kind being that of its tag
     tags       id -> {"id", "name", "kind"}
@@ -474,7 +522,25 @@ class Vocab:
     tag_names  only the standard names of tags -> their id
     """
 
+    _kept: tuple = ("", None)  # the mark of the tables, and the Vocab that was read from them
+
     def __init__(self, con):
+        """Read the dictionary, or use the one in memory if nothing was changed since. See db.STAMP."""
+        row = con.execute("SELECT value FROM settings WHERE key='vocab_stamp'").fetchone()
+        stamp, kept = Vocab._kept
+        if row and row[0] == stamp:
+            for name in ("foods", "tags", "food_keys", "tag_keys", "tag_names", "food_ids", "not_foods"):
+                setattr(self, name, getattr(kept, name).copy())
+            self.longest_name = kept.longest_name
+            return
+        self._read(con)
+        if row:
+            Vocab._kept = (row[0], copy.copy(self))
+            for name in ("foods", "tags", "food_keys", "tag_keys", "tag_names", "food_ids", "not_foods"):
+                setattr(self, name, getattr(self, name).copy())
+
+    def _read(self, con):
+        """Read everything from the database."""
         foods = con.execute(
             "SELECT f.id, f.name, f.aisle, f.tag_id, t.name AS tag, COALESCE(t.kind, 'staple') AS kind "
             "FROM foods f LEFT JOIN tags t ON t.id=f.tag_id"
@@ -555,8 +621,28 @@ class Vocab:
         """The standard food an ingredient refers to, or None if the dictionary doesn't have it.
 
         text: what comes after the amount, "organic cilantro, chopped"
-        unit: the unit in front of it, which helps with "coriander" (see below)
+        unit: the unit in front of it. It tells a can of diced tomatoes from three spoons of them, and the spice from the root.
         """
+        food, said = self._food_for(text, unit), str(text).lower()
+        instead = ""
+        if not food:
+            return None
+        if (
+            food["name"] == "canned tomatoes"
+            and unit in ("tsp", "tbsp", "cup", "")
+            and not CANNED.search(said)
+        ):
+            instead = "tomatoes"
+        elif food["name"] == "ginger" and unit == "tsp" and key(said) == "ginger":
+            instead = "ground ginger"
+        elif food["name"] == "whole cloves" and unit in ("tsp", "tbsp", "pinch") and "whole" not in said:
+            instead = "ground cloves"
+        elif food["name"] == "black pepper" and re.search(r"(?<!black )(?<!white )\bpeppers\b", said):
+            instead = "bell pepper"  # the spice has no plural
+        return self.foods.get(self.food_ids.get(instead)) or food
+
+    def _food_for(self, text, unit):
+        """The work of food_for(), by the words alone."""
         text = re.sub(
             r"^\s*(?:(?:crisp|tart|crisp-tart),\s+)+(?=\w)", "", str(text), flags=re.I
         )  # "crisp, sweet apples"
@@ -667,6 +753,10 @@ class Vocab:
         food = self.foods[food_id]
         item.update(food_id=food_id, food=food["name"], name=food["name"], tag=food["tag"])
 
+    def name_for(self, text, qty=None):
+        """The name for a line that no food was found in: clean_name(), or "" when it isn't about food at all."""
+        return "" if is_remark(text, qty) else self.clean_name(text)
+
     def clean_name(self, text):
         """A tidy name for a food that isn't in the dictionary: "fresh gochugaru, sifted" gives "gochugaru"."""
         text = TEMPERATURE.sub(" ", COLORS.sub(" ", str(text).lower()))
@@ -704,20 +794,32 @@ class Vocab:
                 return (self.tags[food["tag_id"]], "alias") if food["tag_id"] else (None, "staple")
         return None, "unknown"
 
+    def _dish_tag(self, label):
+        """The tag for a label that says what kind of dish something is, or None.
+
+        Foods don't count. Otherwise a word that was learned from one recipe, such as "side" from "a side of beef", would
+        hide that "Sides" are side dishes.
+        """
+        spelling = key(label)
+        for tag_id in (self.tag_keys.get(spelling), self.tag_names.get(spelling)):
+            if tag_id and self.tags[tag_id]["kind"] not in FOOD_KINDS:
+                return self.tags[tag_id]
+        return None
+
     def tags_for_label(self, label):
-        """The standard tags for a label of a site, which can be two in one: "Soups & Stews", "Indian Inspired"."""
-        tag, _ = self.tag_for(label)
-        if tag:
-            return [tag]
+        """The standard tags for a label of a site, which can be two in one: "Soups & Stews", "Lunch & Dinner".
+
+        Of two that don't go together only the first counts: "Salads & Dressings" is a shelf, not a salad that is a dressing.
+        """
         plain = LABEL_NOISE.sub(" ", str(label))
-        for piece in (
-            plain,
-            *re.split(r"\s*(?:&|/|>|\||,|-|\band\b)\s*", plain),
-            *re.split(r"[\s-]+american\b", plain, flags=re.I),
-        ):
-            if piece.strip() and (tag := self.tag_for(piece)[0]) and tag["kind"] not in FOOD_KINDS:
+        for whole in (str(label), plain):
+            if tag := self._dish_tag(whole):
                 return [tag]
-        return []
+        pieces = re.split(r"\s*(?:&|/|>|\||,|-|\b(?:and|or)\b)\s*", plain)
+        pieces += re.split(r"[\s-]+american\b", plain, flags=re.I)
+        found = [tag for piece in pieces if piece.strip() and (tag := self._dish_tag(piece))]
+        both = {tag["name"] for tag in found} <= {"lunch", "main dish", "breakfast"}
+        return list({tag["id"]: tag for tag in found}.values()) if both else found[:1]
 
     def suggest(self, text, most=3):
         """Standard tags that look like a misspelled word: "cilanto" gives ["cilantro"]."""

@@ -17,9 +17,23 @@ from pathlib import Path
 from starlette.background import BackgroundTask
 from starlette.responses import FileResponse
 
-from . import VERSION, ai, auth, browser, config, data, databases, db, download, households, images, mail
+from . import (
+    VERSION,
+    ai,
+    auth,
+    browser,
+    care,
+    config,
+    data,
+    databases,
+    db,
+    download,
+    households,
+    images,
+    mail,
+    upkeep,
+)
 from .recipes import UNREAD, VISIBILITIES, remove, visible
-from .upkeep import rebuild
 from .ingredients import UNIT_WORDS, UNITS, parse
 from .vocab import FOOD_KINDS, Vocab, add_alias, key
 from .web import Fail, as_id, route
@@ -61,6 +75,7 @@ def boot(ctx):
         out["household_id"], out["households"] = ctx.hid, households.of_person(ctx.con, ctx.uid)
     if ctx.admin:
         out["to_review"] = ctx.one("SELECT COUNT(*) AS n FROM tags WHERE needs_review=1")["n"]
+        out["problems"] = len(care.problems(ctx.con))  # that the daily check found
     return out
 
 
@@ -164,6 +179,8 @@ PREFERENCES = {
     "visibility": VISIBILITIES,  # for new recipes
     "units": ("original", "us", "metric"),
     "theme": ("auto", "light", "dark"),
+    "pattern": ("herbs", "gingham", "tiles", "plain"),  # what lies behind the pages
+    "strength": ("soft", "medium", "strong"),  # and how strongly it shows
 }
 
 
@@ -171,13 +188,15 @@ PREFERENCES = {
 def me(ctx):
     """Change your own name, preferences, email address or password. The last two need the current password.
 
-    A new password signs out your other devices. {"sign_out_others": true} does that by itself.
+    A new password signs out your other devices and browser extensions. {"sign_out_others": true} signs out devices by itself.
     """
     email = _email(ctx, ctx.uid) if "email" in ctx.data else ctx.user["email"]
     if (
         ctx.data.get("new_password") or email != ctx.user["email"]
     ):  # with either, somebody could take over the account
         current = ctx.data.get("password")
+        if auth.too_many("password", ctx.uid, 15):  # somebody at a computer that was left signed in
+            raise Fail("Too many wrong passwords. Wait 15 minutes, then try again.", 429)
         if not auth.check_password(current if isinstance(current, str) else "", ctx.user["password"]):
             raise Fail("Your current password isn't right.")
         ctx.con.execute("UPDATE users SET email=? WHERE id=?", (email, ctx.uid))
@@ -187,7 +206,7 @@ def me(ctx):
     if ctx.data.get("new_password"):
         password = _password(ctx.data["new_password"])
         ctx.con.execute("UPDATE users SET password=? WHERE id=?", (password, ctx.uid))
-        ctx.con.execute("DELETE FROM sessions WHERE user_id=?", (ctx.uid,))
+        auth.end_all(ctx.con, ctx.uid)
         _sign_in(ctx, ctx.uid)
     preferences = json.loads(ctx.user["prefs"] or "{}")
     sent = ctx.data.get("prefs")
@@ -296,7 +315,7 @@ def user_edit(ctx):
     if data.get("password"):
         ctx.con.execute("UPDATE users SET password=? WHERE id=?", (_password(data["password"]), user["id"]))
     if data.get("password") or not active or data.get("sign_out") is True:
-        ctx.con.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
+        auth.end_all(ctx.con, user["id"])
 
 
 @route("/api/users/{id:int}", "DELETE", "admin")
@@ -631,6 +650,7 @@ def names(ctx):
         "FROM ingredients i JOIN recipes r ON r.id=i.recipe_id "
         f"WHERE {UNREAD} AND {visible(ctx)} GROUP BY i.name ORDER BY uses DESC, i.name LIMIT 300"
     )
+    # A line from a recipe for each learned food, since "side" alone doesn't tell what it came from
     examples = {
         row["food_id"]: row["example"]
         for row in ctx.all(
@@ -707,6 +727,7 @@ def food_save(ctx):
     Every recipe is updated. If "aliases" is sent, it replaces all the spellings the food had. Without a tag, it is a
     staple. Saving a food that was learned from a recipe also approves it.
     """
+    before = upkeep.names_now(ctx.con)
     name = ctx.text("name", 60, "Give the food a name.").lower()
     old = ctx.one("SELECT id, name FROM foods WHERE id=?", as_id(ctx.data.get("id")))
     if ctx.data.get("id") and not old:
@@ -744,13 +765,14 @@ def food_save(ctx):
     if old and old["name"] != name:
         add_alias(ctx.con, old["name"], food_id=food_id)  # recipes that use the old name still match
     add_alias(ctx.con, name, food_id=food_id, replace=True)
-    rebuild(ctx.con)
+    upkeep.catch_up(ctx.con, before)
     return {"id": food_id}
 
 
 @route("/api/names/alias", "POST", "admin")
 def alias_add(ctx):
     """Teach another way of writing a food: {"text": "gochugaru", "food": "red pepper flakes"}."""
+    before = upkeep.names_now(ctx.con)
     food = ctx.one("SELECT id FROM foods WHERE name=?", ctx.text("food", 60))
     if not food:
         raise Fail("Choose a food from the list.")
@@ -759,7 +781,7 @@ def alias_add(ctx):
         raise Fail("Use a name with letters in it.")
     _take_over(ctx, text, food["id"])
     add_alias(ctx.con, text, food_id=food["id"], replace=True)
-    rebuild(ctx.con)
+    upkeep.catch_up(ctx.con, before)
 
 
 @route("/api/names/learned", "POST", "admin")
@@ -794,6 +816,7 @@ def food_delete(ctx):
     Removing one that was learned from a recipe says that it isn't a food, so it isn't learned again. Any other name
     is, as soon as a recipe has it.
     """
+    before = upkeep.names_now(ctx.con)
     food = ctx.one("SELECT name, needs_review FROM foods WHERE id=?", ctx.path["id"])
     ctx.con.execute("DELETE FROM foods WHERE id=?", (ctx.path["id"],))
     if food and food["needs_review"]:
@@ -801,7 +824,7 @@ def food_delete(ctx):
             "INSERT OR REPLACE INTO aliases(key, scope, food_id, tag_id, label) VALUES(?, 'food', NULL, NULL, ?)",
             (key(food["name"]), food["name"]),
         )
-    rebuild(ctx.con)
+    upkeep.catch_up(ctx.con, before)
 
 
 TAG_KINDS = (*FOOD_KINDS, "course", "cuisine", "diet", "method", "occasion", "other")
@@ -813,12 +836,13 @@ def tag_save(ctx):
 
     Saving a tag also approves it, if a member made it. The old word always keeps leading to the tag.
     """
+    before = upkeep.names_now(ctx.con)
     tag = ctx.one("SELECT * FROM tags WHERE id=?", as_id(ctx.data.get("id")))
     if ctx.data.get("id") and not tag:
         raise Fail("That tag was already removed.", 404)
     if ctx.data.get("merge_into"):
         _merge_tag(ctx, tag, ctx.one("SELECT * FROM tags WHERE name=?", ctx.text("merge_into", 50)))
-        rebuild(ctx.con)
+        upkeep.catch_up(ctx.con, before)
         return {"ok": True}
 
     name = ctx.text("name", 50, "Give the tag a name.").lower()
@@ -833,7 +857,7 @@ def tag_save(ctx):
             add_alias(ctx.con, tag["name"], tag_id=tag_id, replace=True)
     else:
         tag_id = ctx.con.execute("INSERT INTO tags(name, kind) VALUES(?,?)", (name, kind)).lastrowid
-    rebuild(ctx.con)
+    upkeep.catch_up(ctx.con, before)
     return {"id": tag_id}
 
 
@@ -855,8 +879,9 @@ def _merge_tag(ctx, tag, into):
 @route("/api/names/tag/{id:int}", "DELETE", "admin")
 def tag_delete(ctx):
     """Remove a tag from everything."""
+    before = upkeep.names_now(ctx.con)
     ctx.con.execute("DELETE FROM tags WHERE id=?", (ctx.path["id"],))
-    rebuild(ctx.con)
+    upkeep.catch_up(ctx.con, before)
 
 
 # --- backups -------------------------------------------------------------------------------------
@@ -933,11 +958,12 @@ def restore_backup(source: Path):
                 current.mkdir(parents=True, exist_ok=True)
                 (current / name).write_bytes(archive.read(f"databases/{name}"))
         about = json.loads(archive.read("about.json")) if "about.json" in files else {}
-    return _forget_lost_pictures() if about.get("pictures") is False else 0
+    return forget_lost_pictures() if about.get("pictures") is False else 0
 
 
-def _forget_lost_pictures():
-    """After a backup without pictures: forget those that aren't here, so that they can be fetched from the web again."""
+def forget_lost_pictures():
+    """Forget pictures of which the files aren't here, so that they can be fetched from the web again. For after a backup
+    without pictures was put back, and for files that were lost. Returns how many of them were on a recipe."""
     with contextlib.closing(sqlite3.connect(config.DB_PATH)) as con, con:
         rows = con.execute("SELECT id, recipe_id FROM images").fetchall()
         lost = [row for row in rows if not images.path(row[0]).exists()]
@@ -963,17 +989,38 @@ DAY = 86400  # seconds
 
 
 def housekeeping():
-    """Daily upkeep: a backup, and removing what was left behind. Called every hour; does no harm if repeated."""
+    """Daily upkeep: a backup, and removing what was left behind. Called every hour; does no harm if repeated.
+
+    Each part goes on when another one fails. A full disk must not also keep the site from saying so.
+    """
+    for part in (nightly_backup, databases.tidy, _remove_leftovers, care.daily):
+        try:
+            part()
+        except Exception:
+            log.exception("Part of the daily upkeep failed")
+
+
+def nightly_backup():
+    """Make today's backup, try it out, and remove the ones that are older than what is kept.
+
+    If the new one turns out to be damaged, the older ones stay, because one of them may be needed.
+    """
     file = config.BACKUP_DIR / f"ladle-{datetime.now():%Y-%m-%d}.zip"
     if config.KEEP_BACKUPS > 0 and not file.exists():
         with db.session() as con:
             pictures = db.get_settings(con)["backup_pictures"]
         make_backup(file, pictures)
+        try:
+            care.check_backup(file)
+        except Fail as e:
+            log.error("Tonight's backup can't be used: %s", e)
+            return
         for old in sorted(config.BACKUP_DIR.glob("ladle-*.zip"))[: -config.KEEP_BACKUPS]:
             old.unlink()
 
-    databases.tidy()
 
+def _remove_leftovers():
+    """Remove files that nothing uses any more, a day after they were made."""
     # Pictures that were uploaded or imported, but never saved with a recipe
     with db.session() as con:
         forgotten = "SELECT id FROM images WHERE recipe_id IS NULL AND created_at<datetime('now','-1 day')"

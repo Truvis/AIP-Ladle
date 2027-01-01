@@ -6,13 +6,14 @@ import { loadSession, saved, state, useSession } from './api.js'
 import { fill, h, icon } from './dom.js'
 import browsePage from './pages/browse.js'
 import calendarPage from './pages/calendar.js'
-import collectionsPage, { collectionPage } from './pages/collections.js'
+import collectionsPage, { collectionPage, sharedCollectionPage } from './pages/collections.js'
 import cookPage from './pages/cook.js'
 import duplicatesPage from './pages/duplicates.js'
 import { editRecipePage, newRecipePage } from './pages/edit.js'
 import householdsPage, { householdSwitch } from './pages/households.js'
 import importPage from './pages/import.js'
 import recipePage from './pages/recipe.js'
+import gapsPage from './pages/gaps.js'
 import toolsPage from './pages/tools.js'
 import peoplePage from './pages/people.js'
 import aboutPage from './pages/about.js'
@@ -44,6 +45,17 @@ const ROUTES = [
     page: (root, params, token) => cookPage(root, params, null, token),
     open: true,
   },
+  { pattern: /^\/shared\/c\/([\w-]+)$/, page: sharedCollectionPage, open: true },
+  {
+    pattern: /^\/shared\/(c\/[\w-]+\/\d+)$/,
+    page: (root, params, token) => recipePage(root, params, null, token),
+    open: true,
+  },
+  {
+    pattern: /^\/shared\/(c\/[\w-]+\/\d+)\/cook$/,
+    page: (root, params, token) => cookPage(root, params, null, token),
+    open: true,
+  },
   { pattern: /^\/calendar$/, page: calendarPage, need: 'user' },
   { pattern: /^\/shopping$/, page: listsPage, need: 'user' },
   { pattern: /^\/shopping\/(\d+)$/, page: listPage, need: 'user' },
@@ -60,6 +72,7 @@ const ROUTES = [
   { pattern: /^\/settings\/substitutes$/, page: substitutesPage, need: 'admin' },
   { pattern: /^\/settings\/databases$/, page: databasesPage, need: 'admin' },
   { pattern: /^\/settings\/tools$/, page: toolsPage, need: 'admin' },
+  { pattern: /^\/settings\/tools\/why\/(\w+)$/, page: gapsPage, need: 'admin' },
   { pattern: /^\/settings\/backup$/, page: backupPage, need: 'admin' },
   { pattern: /^\/settings\/about$/, page: aboutPage, need: 'user' },
   { pattern: /^\/login$/, page: signInPage, open: true },

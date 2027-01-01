@@ -87,6 +87,36 @@ def _from_ingredients(main, staples):
     return "side dish" if main and SAVORY & everything else None
 
 
+# What sites call their own shelves, when that isn't a standard name. Only for those: as a word in a title "bread" says less.
+LABELS = {
+    "main dish": "main meal, main meals, main entree, main entrees, main plates, large plates, meat dish, fish dish, pasta dish, "
+    "pasta dishes, chicken dishes, rice dishes, noodle dishes, hoofdgerecht, hoofdgerechten",
+    "side dish": "veggie dishes, vegetable dishes, vegetable side, vegetable sides",
+    "baking": "bread, breads, sourdough, sourdough bread, pastry, pastries, biscuits, bakes, rolls, bread rolls, muffins, loaves",
+    "dessert": "cheesecake, cheesecakes, cupcakes, mini cakes, sweet pie, sweet pastry, ice cream, frozen dessert, frozen treats, "
+    "cookies + bars, bars, brownies, frosting, icing, confectionery, chocolates",
+    "sauce": "salsa, salsas, jam, jams, jellies, jams and jellies, jams & marmalades, relish, chutney, pesto, gravy, spice mix, "
+    "spice mixes, seasoning, seasonings, dry rubs and seasonings, syrup, syrups, spreads, dips",
+    "snack": "crackers, crackers and chips, chips, munchies, nibbles",
+    "appetizer": "small plates, small bites, canapes, antipasti, tapas",
+    "drink": "tea, coffee, beer, wine, juice, juices, shakes, milkshakes, mocktails, hot drinks",
+    "soup": "chili, chilis, broth",
+    "sandwich": "wraps, toasties, subs",
+    "breakfast": "pancakes, waffles, oatmeal, granola, brekkie",
+}
+
+
+@cache
+def _labels():
+    """LABELS as {simplified label: tag}."""
+    return {key(label): tag for tag, labels in LABELS.items() for label in labels.split(",")}
+
+
+def from_label(label):
+    """The course that a site means by one of its own shelves, such as "Main Meals", or None."""
+    return _labels().get(key(label))
+
+
 # Words that make a side dish on their own, but not next to meat
 VEGETABLES = set(
     "potato bean broccoli cauliflower carrot sprout corn zucchini squash spinach kale cabbage beet mushroom pea parsnip turnip "
@@ -99,6 +129,7 @@ SPECIFIC = (
     "breakfast",
     "dessert",
     "drink",
+    "sauce",
 )  # that can also be somebody's dinner
 
 
@@ -117,11 +148,29 @@ def _words():
     return out
 
 
+# What a title can't be about when it only comes after "with": "rissoles with curry sauce" isn't a sauce
+ON_THE_SIDE = {"sauce", "side dish", "appetizer", "drink", "salad", "soup", "baking", "snack"}
+# Meat in a title, as the title says it
+MEAT = MAIN_INGREDIENTS | {"fish", "meat", "ham", "steak", "prawn", "meatball", "poulet"}
+# With one of these, a tart or a crumble is no dessert
+NOT_SWEET = set(
+    "onion leek tomato spinach mushroom asparagus broccoli kale cabbage feta cheddar gruyere bacon".split()
+)
+
+
 def _from_title(title, words):
     """The tag for the most telling word in a title: the longest one, and among those the last.
 
-    "Taco soup" is a soup and "soup dumplings" are dumplings, because the thing itself comes last in English.
+    "Taco soup" is a soup and "soup dumplings" are dumplings, because the thing itself comes last in English. What is in
+    brackets only counts when the rest says nothing: "Chicken costoletta (Cheesecake Factory copycat)".
     """
+    plain = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", title)
+    found = _from_words(plain, words)
+    return found or (_from_words(title, words) if plain != title else None)
+
+
+def _from_words(title, words):
+    """The work of _from_title(), for a title without what is in brackets."""
     text = f" {key(title)} "
     # "Chicken soup with dumplings" is about soup: what follows "with" says little.
     start = min(
@@ -135,11 +184,27 @@ def _from_title(title, words):
         found = [
             (part.rfind(f" {word} ") + len(word), len(word), words[word]) for word in phrases if word in words
         ]
+        if part == text and start < len(
+            text
+        ):  # a sauce on the side says nothing: "salmon with pesto" isn't Italian
+            sauces = {word for word, tag in _words()["course"].items() if tag == "sauce"}
+            found = [one for one in found if not any(part.endswith(f" {sauce} ") for sauce in sauces)]
         if found:
             _, _, tag = max(found)
-            # "Beef and broccoli" ends in a vegetable, but isn't a side dish
-            meat = MAIN_INGREDIENTS & set(part.split())
-            return "main dish" if tag == "side dish" and meat and part.split()[-1] in VEGETABLES else tag
+            if part == text and start < len(text) and tag in ON_THE_SIDE:
+                return None
+            first, joined, _ = part.rpartition(" and ")
+            if (
+                tag == "sauce"
+                and joined
+                and (MEAT | {"main dish"}) & {*first.split(), _from_words(first, words)}
+            ):
+                return "main dish"  # "beef tips and gravy", but not "honey and mustard sauce"
+            # "Beef and broccoli" ends in a vegetable, but isn't a side dish, and "salmon loaf" isn't bread
+            meat = MEAT & set(part.split())
+            if tag == "side dish" and meat and part.split()[-1] in VEGETABLES:
+                return "main dish"
+            return "main dish" if tag in ("baking", "dessert") and meat and "dough" not in part else tag
     return None
 
 
@@ -204,6 +269,11 @@ def _from_steps(title, steps):
     return out
 
 
+def _is_savory(title, main, staples):
+    """Whether a tart, crumble or the like is no dessert, going by its name and by what goes in."""
+    return bool(NOT_SWEET & set(key(title).split()) and SAVORY & {*main, *staples})
+
+
 def suggest(title, given, ingredient_tags, total_min, steps="", staples=()):
     """Tags for a dish, on top of the ones its site gave.
 
@@ -221,13 +291,17 @@ def suggest(title, given, ingredient_tags, total_min, steps="", staples=()):
         if kind == "cuisine" and kind in kinds:
             continue
         tag = _from_title(title, words)
+        if kind == "course" and tag == "dessert" and _is_savory(title, ingredient_tags, staples):
+            tag = "main dish"  # "caramelized onion tart"
         if kind == "course" and kind in kinds:
             # "Dinner" says little about a chicken soup, so it becomes both. Any other course of the site stands.
             said = {name for name, its_kind in given.items() if its_kind == "course"}
-            if said - {"main dish", "side dish"} or tag not in SPECIFIC:
+            if said - {"main dish", "side dish", "lunch"} or tag not in SPECIFIC:
                 continue
         if tag and tag != "none" and tag not in given:
             out.append(tag)
+    if {"salad", "side dish"} & set(given) and re.search(r"\b(?:dressing|vinaigrette)$", title.strip(), re.I):
+        out.append("sauce")  # sites put a dressing with the salads
     out += [tag for tag in _from_steps(title, steps) if tag not in given and tag not in out]
     for said, ruled_out in IMPLIED.items():
         if said in out or said in given:
@@ -235,6 +309,10 @@ def suggest(title, given, ingredient_tags, total_min, steps="", staples=()):
     has_course = "course" in kinds or any(tag in _words()["course"].values() for tag in out)
     if not has_course and (course := _from_ingredients(ingredient_tags, staples)):
         out.append(course)
+    # What sites that tell lunch from dinner put under lunch most. Anything else is as likely to be somebody's dinner.
+    filling = (MAIN_INGREDIENTS | HEARTY) & set(ingredient_tags)
+    if "course" not in kinds and ("sandwich" in out or "salad" in out and filling):  # not coleslaw
+        out.append("lunch")
     if total_min and total_min <= QUICK and "quick" not in given:
         out.append("quick")
     return out

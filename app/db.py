@@ -182,16 +182,34 @@ CREATE TABLE IF NOT EXISTS reviews(
   PRIMARY KEY(user_id, recipe_id));
 
 -- visibility: private or public. A public one still leaves out recipes the visitor may not see.
+-- share_token: the secret part of its link, or NULL while there is none (see collecting.py)
 CREATE TABLE IF NOT EXISTS collections(
   id INTEGER PRIMARY KEY,
   owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
-  visibility TEXT NOT NULL DEFAULT 'private');
+  visibility TEXT NOT NULL DEFAULT 'private',
+  share_token TEXT);
+-- added_by: who put it in. A private recipe is only passed on when that is the person whose recipe it is.
 CREATE TABLE IF NOT EXISTS collection_recipes(
   collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
   recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+  added_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   PRIMARY KEY(collection_id, recipe_id));
+CREATE INDEX IF NOT EXISTS ix_cr_recipe ON collection_recipes(recipe_id);
+
+-- Whom a collection is shared with: a person, or everybody in a household. can_edit: they can put recipes in too.
+CREATE TABLE IF NOT EXISTS collection_shares(
+  id INTEGER PRIMARY KEY,
+  collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  household_id INTEGER REFERENCES households(id) ON DELETE CASCADE,
+  can_edit INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(collection_id, user_id), UNIQUE(collection_id, household_id),
+  CHECK((user_id IS NULL)<>(household_id IS NULL)));
+CREATE INDEX IF NOT EXISTS ix_shares_user ON collection_shares(user_id);
+CREATE INDEX IF NOT EXISTS ix_shares_household ON collection_shares(household_id);
 
 -- The calendar, past and future. day is YYYY-MM-DD. meal: breakfast, lunch, dinner or snack.
 -- title is used when there is no recipe ("Leftovers"), and keeps the name of a deleted one.
@@ -401,6 +419,15 @@ CREATE TABLE IF NOT EXISTS different(
   PRIMARY KEY(one, other));
 """
 
+# A mark that changes with every change to the dictionary, so that it only has to be read again then (see vocab.Vocab).
+# It is random rather than a count: a change that is undone afterwards must not leave a mark that comes up again later.
+STAMP = "".join(
+    f"CREATE TRIGGER IF NOT EXISTS stamp_{table}_{event} AFTER {event} ON {table} BEGIN "
+    "UPDATE settings SET value=hex(randomblob(12)) WHERE key='vocab_stamp'; END;\n"
+    for table in ("foods", "tags", "aliases")
+    for event in ("INSERT", "UPDATE", "DELETE")
+)
+
 # Columns added after the first version, for databases made before then: (table, column, definition)
 NEW_COLUMNS = [
     ("recipes", "author", "TEXT NOT NULL DEFAULT ''"),  # 1.1
@@ -433,6 +460,8 @@ NEW_COLUMNS = [
     ("kind_facts", "origin", "TEXT NOT NULL DEFAULT ''"),  # 1.7
     ("substitutes", "main_food_id", "INTEGER REFERENCES foods(id) ON DELETE SET NULL"),  # 1.7
     ("recipes", "looked_at", "TEXT NOT NULL DEFAULT ''"),  # 1.9
+    ("collections", "share_token", "TEXT"),  # 1.12
+    ("collection_recipes", "added_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),  # 1.12
 ]
 
 # Settings an admin can change, and what they are until then. The type of the default decides the type kept.
@@ -460,6 +489,7 @@ DEFAULTS = {
     "mail_from": "",  # the address mail comes from
     "site_url": "",  # where people open this site, for links in mail
     "backup_pictures": True,  # whether the nightly backup has the pictures in it
+    "mail_problems": True,  # mail admins when the daily check finds something wrong (see care.py)
 }
 SECRETS = ("ai_key", "smtp_password", "ms_client_secret")  # never sent to a browser, and left out of backups
 # These can also be set in the environment, which then wins and locks them in the app.
@@ -534,8 +564,22 @@ def init():
 
 def upgrade(con):
     """Give a database everything that this version expects, whichever one made it."""
-    con.executescript(SCHEMA)
+    con.executescript(SCHEMA + STAMP)
+    con.execute("INSERT OR IGNORE INTO settings(key, value) VALUES('vocab_stamp', hex(randomblob(12)))")
     _add_new_columns(con)
+    _read_again(con)
+
+
+def _read_again(con):
+    """Forget that pages were read, for recipes that still miss something, when this version reads pages better."""
+    from .importer import READER  # here, because importing it is slow
+
+    row = con.execute("SELECT value FROM settings WHERE key='reader_version'").fetchone()
+    if not row or int(row["value"]) < READER:
+        con.execute(
+            "UPDATE recipes SET looked_at='' WHERE source_url<>'' AND (servings IS NULL OR total_min IS NULL OR steps='[]')"
+        )
+        con.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('reader_version', ?)", (str(READER),))
 
 
 def _add_new_columns(con):
@@ -550,6 +594,10 @@ def _add_new_columns(con):
             ):  # until then somebody was in one household, and every recipe is from there
                 con.execute(
                     "UPDATE recipes SET household_id=(SELECT household_id FROM users WHERE id=owner_id)"
+                )
+            if column == "added_by":  # until then, only whoever made a collection could put recipes in
+                con.execute(
+                    "UPDATE collection_recipes SET added_by=(SELECT owner_id FROM collections WHERE id=collection_id)"
                 )
             if column == "source_key":
                 from .importer import same_page  # here, because importing it is slow and this happens once
@@ -566,6 +614,7 @@ def _add_new_columns(con):
     # Here rather than in SCHEMA, because the column may only have been added just now.
     con.execute("CREATE INDEX IF NOT EXISTS ix_recipes_household ON recipes(household_id)")
     con.execute("CREATE INDEX IF NOT EXISTS ix_recipes_source ON recipes(source_key)")
+    con.execute("CREATE UNIQUE INDEX IF NOT EXISTS ix_collections_token ON collections(share_token)")
     con.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email COLLATE NOCASE) WHERE email<>''"
     )

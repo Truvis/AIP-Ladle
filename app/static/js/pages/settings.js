@@ -1,5 +1,5 @@
 /** Settings: your own (every member), and the site, people and standard names (admins). */
-import { api, forgetPerson, loadSession, setTheme, state } from '../api.js'
+import { api, forgetPerson, loadSession, LOOK, setLook, state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
 import { capital, plural } from '../format.js'
 import { reload } from '../router.js'
@@ -38,13 +38,13 @@ export function layout(root, current, ...sections) {
       ['/settings/backup', 'Backup'],
     )
   tabs.push(['/settings/about', 'About'])
-  const waiting = state.site.to_review
+  const waiting = { '/settings/names': state.site.to_review, '/settings/tools': state.site.problems }
   const tab = ([address, label]) =>
     h(
       'a',
       { href: address, 'aria-current': address === current && 'page' },
       label,
-      address === '/settings/names' && waiting > 0 && h('span.count', String(waiting)),
+      waiting[address] > 0 && h('span.count', String(waiting[address])),
     )
   root.classList.add('settings')
   fill(
@@ -79,7 +79,8 @@ export default async function yourSettingsPage(root) {
     guard(async (value) => {
       await api('/api/me', 'PATCH', { prefs: { [name]: value } })
       user.prefs[name] = value
-      if (name === 'theme') setTheme(value)
+      if (name in LOOK) setLook(name, value)
+      if (name === 'pattern') strength.hidden = value === 'plain'
       toast('Saved')
     })
 
@@ -127,6 +128,7 @@ export default async function yourSettingsPage(root) {
   })
 
   const feed = h('div.stack')
+  /** Shows the address with which other calendars follow this one, or the button that makes it. */
   function drawFeed() {
     const address = `${location.origin}/calendar/${state.site.feed}.ics`
     const turn = (on) =>
@@ -159,6 +161,23 @@ export default async function yourSettingsPage(root) {
     ['light', 'Light'],
     ['dark', 'Dark'],
   ]
+  const patterns = [
+    ['herbs', 'Herbs'],
+    ['gingham', 'Checks'],
+    ['tiles', 'Tiles'],
+    ['plain', 'Plain'],
+  ]
+  const strengths = [
+    ['soft', 'Soft'],
+    ['medium', 'Medium'],
+    ['strong', 'Strong'],
+  ]
+  const look = (name) => user.prefs[name] || LOOK[name]
+  const strength = labelled(
+    'How strongly it shows',
+    segmented(strengths, look('strength'), setPreference('strength'), 'How strongly it shows'),
+  )
+  strength.hidden = look('pattern') === 'plain'
   const systems = [
     ['original', 'As written'],
     ['us', 'US'],
@@ -203,7 +222,9 @@ export default async function yourSettingsPage(root) {
     section(
       'Preferences',
       null,
-      labelled('Colors', segmented(themes, user.prefs.theme || 'auto', setPreference('theme'), 'Colors')),
+      labelled('Colors', segmented(themes, look('theme'), setPreference('theme'), 'Colors')),
+      labelled('Background', segmented(patterns, look('pattern'), setPreference('pattern'), 'Background')),
+      strength,
       labelled('Amounts', segmented(systems, user.prefs.units || 'original', setPreference('units'), 'Amounts')),
       labelled(
         'New recipes can be seen by',
@@ -405,6 +426,7 @@ export async function siteSettingsPage(root) {
   for (const input of [address, key]) input.addEventListener('change', () => loadModels(true))
 
   const aiForm = h('div.stack')
+  /** Shows what the chosen AI service needs to know: an address, a key, a model. */
   function drawAi() {
     const chosen = PROVIDERS[provider]
     address.placeholder = chosen?.address || ''
@@ -668,6 +690,7 @@ export async function namesPage(root, params) {
     if (message) finished(message)
   })
 
+  /** Shows the names that fit what was typed into the search box. */
   function draw() {
     const matches = (item) =>
       !search || [item.name, item.tag, ...(item.aliases || [])].some((text) => text?.toLowerCase().includes(search))

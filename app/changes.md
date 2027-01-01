@@ -1,5 +1,23 @@
 # What changed in each version, newest first. The interface shows this under Settings, About.
 
+## 1.13.1, 2027-01-01
+- The pages are white with a little green, and have a faint pattern of herbs. Under Settings, Preferences you can take checks or tiles instead, choose how strongly it shows, or go back to plain white. The wood, butcher block and stone of 1.13.0 are gone again.
+- On a phone, text no longer peeks out below the bar with the Save button.
+
+## 1.12.0, 2027-01-01
+- This is the look of 1.9.0. The other looks that 1.10 and 1.11 tried out are not in it.
+- A collection can be shared with people, with whole households, and by a link with people who have no account. They can only look, or also add and take out recipes. Private recipes in it can be read there, but only if whoever added them is the one who shares them.
+- Settings, Tools: “Why, and what helps”, next to each count, says what caused it, and offers what fixes that cause. Missing servings and times can be typed in for many recipes at once, with a suggestion for each.
+- Pages that were added by an older version are read again when somebody fills in what is missing. That version read less from them. Pages that write "Serves 4 | Total time: 35 min" on one line, glue their steps together or keep their recipe in a script are read in full now.
+- A new count: recipes with servings that can't be right, where one serving would have over 1,400 calories. "1 loaf" is now taken as ten slices, and "2 cups" of a sauce as unknown, where it used to say that it serves one or two.
+- Steps were often called unclear when they weren't. In a test with 920 recipes, 10 are left of 54. Kitchen tools and remarks in a list of ingredients no longer count as an unknown food.
+- Dinner, lunch, sauce, drink and the rest are picked better, and lunch is a tag of its own. Five more cuisines are recognized.
+- A spoon of diced tomatoes puts tomatoes on the shopping list, and no longer a can. Ground cloves, fig and blueberry jam, tonic water and a few others are foods of their own.
+- Every night Ladle tries out its backup, looks for damage and lost pictures, and throws away what has run out. Settings, Tools shows the result, and admins can get a mail when something is wrong.
+- Security: a new password also signs out browser extensions, guessing the password on a computer that was left signed in is limited, a flood of sign-ins can't use up the memory, and large pictures and endless documents are refused. The container can't run anything from its temporary folder.
+- Speed: opening the site again takes half as long, the recipe list is four times faster, duplicates are found in half a second instead of 17, and a library is exported in one second instead of 18. Changing or removing a standard name takes a moment, where it used to keep everybody waiting for ten seconds or more.
+- Fractions such as ½ always have the same letters as the text next to them, and on a small phone all buttons for selected recipes are on the screen.
+
 ## 1.9.0, 2026-12-31
 - Mail through Exchange Online and Microsoft 365, which stop taking passwords from programs. Ladle signs in as an app instead. Other mail services can be picked from a list.
 - Whoever manages a household can invite people who have no account yet, and make them managers too. Site admins can do that for every household, and choose between member, household manager and site admin for a new person.

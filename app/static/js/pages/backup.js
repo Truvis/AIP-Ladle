@@ -1,7 +1,7 @@
 /** /settings/backup: backups of everything or of a part, and putting a part back. See app/backups.py. */
 import { api } from '../api.js'
 import { append, fill, h, icon } from '../dom.js'
-import { plural, showDay } from '../format.js'
+import { plural, showDay, showSize } from '../format.js'
 import { go } from '../router.js'
 import { checkbox, copyText, field, guard, segmented, select, suggestBox, toast, toggle } from '../widgets.js'
 import { GAP_NAMES } from './browse.js'
@@ -11,7 +11,7 @@ import { layout, section } from './settings.js'
 /** What a part can hold: the name the server knows, what it is called, and what is in it. */
 const AREAS = {
   recipes: ['Recipes', 'With their notes, tags, nutrition, ratings and who can see them.'],
-  collections: ['Collections', 'Yours, and the public ones.'],
+  collections: ['Collections', 'Yours, the public ones, and those shared with you.'],
   kitchen: ['Calendar, lists and pantry', 'Of the households you are in.'],
   names: [
     'Standard names and nutrition',
@@ -25,13 +25,6 @@ const KINDS = [
   ['cuisine', 'Cuisine'],
   ['diet', 'Diet'],
 ]
-/** A size in words: "3.2 MB". */
-const showSize = (bytes) =>
-  bytes < 1_048_576
-    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-    : bytes < 1_073_741_824
-      ? `${(bytes / 1_048_576).toFixed(bytes < 10_485_760 ? 1 : 0)} MB`
-      : `${(bytes / 1_073_741_824).toFixed(1)} GB`
 
 /** /settings/backup. Filters in the address, as the recipe list has them, choose the recipes. */
 export default async function backupPage(root, params) {
@@ -129,6 +122,7 @@ export default async function backupPage(root, params) {
     never_made: () => 'Not made yet',
     gap: (value) => GAP_NAMES[value] || value,
   }
+  /** Shows by which filters recipes are chosen, in words. */
   function drawFilters() {
     const words = ([name, value]) =>
       saying[name]?.(value) ??
@@ -230,6 +224,7 @@ export default async function backupPage(root, params) {
       input.value = ''
     }
   })
+  /** Shows what is in an opened backup, with a tick at each part that can be put back. */
   function drawInside(found) {
     const names = Object.keys(found.areas)
     // From a backup of everything somebody mostly wants the recipes, and not the settings of that day

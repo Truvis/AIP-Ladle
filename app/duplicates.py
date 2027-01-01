@@ -24,6 +24,9 @@ FILLER = set(
 )
 
 
+MOST_GROUPS = 100  # in one answer. The others follow once these are dealt with.
+
+
 def _title_words(title):
     """The words of a title that matter for comparing."""
     words = {word for word in tokens(title) if word not in FILLER and not word.isdigit()}
@@ -155,11 +158,8 @@ def duplicates(ctx):
         for rid in merged:
             group_of[rid] = merged
     groups = {min(group): sorted(group) for group in group_of.values()}
-    return {
-        "groups": [[_summary(ctx, rid) for rid in groups[first]] for first in sorted(groups, reverse=True)][
-            :100
-        ]
-    }
+    newest = sorted(groups, reverse=True)[:MOST_GROUPS]
+    return {"groups": [[_summary(ctx, rid) for rid in groups[first]] for first in newest]}
 
 
 def _summary(ctx, rid):
@@ -170,6 +170,7 @@ def _summary(ctx, rid):
             "SELECT r.*, u.display_name AS owner FROM recipes r JOIN users u ON u.id=r.owner_id WHERE r.id=?",
             rid,
         ),
+        explained=False,
     )
     keep = (
         "id",

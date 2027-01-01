@@ -1,10 +1,10 @@
 /** /settings/tools: work on the whole library. See app/tools.py for what each job does. */
 import { api, state } from '../api.js'
 import { fill, h, icon } from '../dom.js'
-import { dayOf, plural, showDay } from '../format.js'
+import { dayOf, plural, showDay, showSize } from '../format.js'
 import { suggestionView } from '../improve.js'
 import { openRemote } from '../remote.js'
-import { checkbox, confirmAction, guard, segmented, toast } from '../widgets.js'
+import { checkbox, confirmAction, guard, segmented, toast, toggle } from '../widgets.js'
 import { layout, section } from './settings.js'
 
 const LOOK_AGAIN = 1000 // milliseconds between looking how far a job is
@@ -17,6 +17,7 @@ const JOBS = {
   restore: 'Put back from a backup',
 }
 const CHECK_NAMES = '/settings/names?show=check'
+/** Whether there is anything that a job could fill in. */
 const hasGaps = (found) => ['unclear', 'no_nutrition', 'no_servings', 'no_time'].some((name) => found[name] > 0)
 const STATES = { running: 'Running', done: 'Done', stopped: 'Stopped', failed: 'Failed' }
 
@@ -73,15 +74,16 @@ export default async function toolsPage(root, params) {
 
   /** The counts of what could be better. Each opens the recipes it is about, and says what fixes it. */
   function drawCounts({ counts: found, size }) {
-    const line = (count, text, help, href) =>
+    const line = (count, text, help, href, why) =>
       count > 0 &&
       h(
         'div.line',
         h('b.count-number', count.toLocaleString()),
         h('span.grow', text, help && h('span.help', help)),
+        why && h('a', { href: why }, 'Why, and what helps'),
         href && h('a', { href }, 'Look'),
       )
-    const gap = (name, text, help) => line(found[name], text, help, `/?gap=${name}`)
+    const gap = (name, text, help) => line(found[name], text, help, `/?gap=${name}`, `/settings/tools/why/${name}`)
     const online = !state.site.offline
     fill(
       counts,
@@ -99,6 +101,7 @@ export default async function toolsPage(root, params) {
         'Mostly because the servings or the amounts are missing. Once those are there, it is worked out by itself.',
       ),
       gap('no_servings', 'don’t say how many they serve'),
+      gap('odd_servings', 'probably say the wrong servings', 'One of them would have over 1,400 calories.'),
       gap('no_time', 'don’t say how long they take'),
       gap('no_picture', 'have no picture'),
       gap('no_steps', 'have no steps'),
@@ -129,6 +132,7 @@ export default async function toolsPage(root, params) {
       : byAi
   }
 
+  /** Shows the job that is running and those before it. Returns the id of the one that is running. */
   function drawJobs({ jobs }) {
     const now = jobs.find((job) => job.state === 'running')
     const stop = (job) => guard(async () => (await api(`/api/tools/jobs/${job.id}`, 'DELETE'), load()))
@@ -272,6 +276,7 @@ export default async function toolsPage(root, params) {
     )
   })
 
+  /** Gets the counts and jobs again, unless another page was opened meanwhile. */
   async function load() {
     const answer = await api('/api/tools')
     if (!params.isOpen()) return
@@ -293,12 +298,81 @@ export default async function toolsPage(root, params) {
     () => browser.remove(),
   )
 
+  /* how the site itself is doing */
+
+  const trouble = h('div')
+  const careBox = h('div')
+  const drawCare = (care) => {
+    fill(
+      trouble,
+      care.problems.length > 0 &&
+        h(
+          'section.stack.trouble',
+          { role: 'alert' },
+          h('h2', 'Needs your attention'),
+          care.problems.map((one) => h('p', one)),
+          care.problems.some((one) => one.includes('lost their file')) &&
+            !state.site.offline &&
+            h('div', h('button.btn', { type: 'button', onclick: getPictures }, 'Get them from the web again')),
+        ),
+    )
+    const line = (label, text) => h('div.line', h('span.grow', label), h('span.soft', text))
+    fill(
+      careBox,
+      line(
+        'Last check',
+        care.at ? `${showDay(care.at.slice(0, 10))}, ${care.problems.length ? 'see above' : 'all is well'}` : 'Not yet',
+      ),
+      line(
+        'Latest backup',
+        care.backup
+          ? `${showDay(care.backup.day)}, ${showSize(care.backup.size)}`
+          : care.keep
+            ? 'None yet'
+            : 'Switched off',
+      ),
+      line('Database', showSize(care.size)),
+      line('Free on the disk', showSize(care.free)),
+    )
+  }
+  const getPictures = guard(async () => {
+    const { forgotten } = await api('/api/care/pictures', 'POST')
+    drawCare(await api('/api/care'))
+    await api('/api/tools/jobs', 'POST', { kind: 'refetch', gap: 'no_picture' })
+    toast(`Looking for ${plural(forgotten, 'picture')} on the pages they came from`)
+    await load()
+  })
+  const lookNow = guard(async (event) => {
+    const button = event.currentTarget
+    button.disabled = true // with many pictures this takes a moment
+    try {
+      const care = await api('/api/care', 'POST')
+      drawCare(care)
+      toast(care.problems.length ? 'Something needs your attention' : 'All is well')
+    } finally {
+      button.disabled = false
+    }
+  })
+  const [care, { settings }] = await Promise.all([api('/api/care'), api('/api/settings')])
+  drawCare(care)
+  const mailToggle = toggle(
+    'Mail admins when something is wrong',
+    'Once for each problem.',
+    settings.mail_problems,
+    (on) =>
+      guard(async () => {
+        await api('/api/settings', 'PUT', { mail_problems: on })
+        toast('Saved')
+      })(),
+  )
+
   const jobButton = (kind, label, options) =>
     h('button.btn', { type: 'button', 'data-job': kind, onclick: (event) => start(kind, options?.())(event) }, label)
   layout(
     root,
     '/settings/tools',
     running,
+    trouble,
     suggestions,
     section('Your library', 'What could be better, and what helps.', counts, fillButton),
     section(
@@ -352,10 +426,15 @@ export default async function toolsPage(root, params) {
       ),
     ),
     section(
-      'Check for damage',
-      null,
-      h('p', 'Looks for damage in the database and for pictures that have lost their file.'),
-      h('div', jobButton('check', 'Check now')),
+      'Looking after the site',
+      'This happens by itself every night.',
+      h(
+        'p',
+        'Ladle makes a backup and tries it out, looks for damage and lost pictures, keeps the database quick, and throws away what has run out, such as old sign-ins.',
+      ),
+      careBox,
+      h('div', h('button.btn', { type: 'button', onclick: lookNow }, 'Check now')),
+      state.site.mail && mailToggle,
     ),
     section('What ran before', null, history),
   )

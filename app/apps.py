@@ -158,6 +158,7 @@ class _Zip:
     """A zip file whose parts are read with care."""
 
     def __init__(self, source):
+        """source: the file, or something to read it from"""
         self.archive = zipfile.ZipFile(source)
         self.names = [
             info.filename
@@ -414,6 +415,7 @@ def _mealie_backup(archive, tables):
     """Every recipe in a Mealie backup, which is a copy of its database."""
 
     def rows(name):
+        """The rows of a table, without anything that isn't one."""
         return [row for row in tables.get(name) or [] if isinstance(row, dict)]
 
     def by_recipe(name):
@@ -502,17 +504,21 @@ def _recipe_keeper(archive, name):
     for card in soup.select("div.recipe-details"):
 
         def text(prop, card=card):
+            """What a card says for a property, on one line."""
             tag = card.find(attrs={"itemprop": prop})
             return importer.clean(tag.get("content") or tag.get_text(" ")) if tag else ""
 
         def block(prop, card=card):
+            """The same for a longer text, with a line for each paragraph."""
             tag = card.find(attrs={"itemprop": prop})
             return "\n".join(p.get_text(" ", strip=True) for p in tag.find_all("p")) if tag else ""
 
         def time(kind, card=card):
+            """A time of a card in minutes: "prepTime" or "cookTime"."""
             tag = card.find("meta", attrs={"itemprop": kind}) or card.find(attrs={"meta": kind})
             return importer.minutes(tag.get("content") or tag.get_text()) if tag else None
 
+        # The same photo is often named twice: as the main one and in the list.
         photos = [img.get("src", "") for img in card.select("img.recipe-photo, .recipe-photos-div img")]
         places = [photo if folder == "." else f"{folder}/{photo}" for photo in dict.fromkeys(photos) if photo]
         source = card.find(attrs={"itemprop": "recipeSource"})
@@ -586,6 +592,7 @@ def _table(text):
     for row in reader:
 
         def first(field, row=row):
+            """The first column with this meaning that has something in it."""
             return next((row[i] for i in places[field] if i < len(row) and row[i].strip()), "")
 
         if first("title"):
@@ -640,6 +647,7 @@ def _plan_to_eat(text):
     for block in re.split(r"^-{10,}.*$", text.replace("\r", ""), flags=re.M):
         found: dict = {"ingredients": "", "directions": ""}
         part = None
+        # "Ingredients:" and "Directions:" stand on a line of their own, and everything below belongs to them
         for line in block.split("\n"):
             label, colon, rest = line.partition(":")
             label = label.strip().lower()

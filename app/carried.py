@@ -123,6 +123,7 @@ def _in_pdf(data, recipes):
     size = re.findall(rb"/Size\s+(\d+)", data)
     root = re.findall(rb"/Root\s+(\d+\s+\d+\s+R)", data)
     before = re.findall(rb"startxref\s+(\d+)", data)
+    # Not a PDF with a plain table at the end. Better without the recipe than damaged.
     if not size or not root or not before:
         return data
     number, start = int(size[-1]), len(data) + 1

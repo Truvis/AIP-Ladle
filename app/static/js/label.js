@@ -32,6 +32,7 @@ const LINES = [
 /** Every fact with its name and unit, for forms and filters. */
 export const FACTS = [['calories', 'Calories', ''], ...LINES.map(([name, text, unit]) => [name, text, unit])]
 
+/** Rounds to a multiple of `step`. */
 const nearest = (value, step) => Math.round(value / step) * step
 
 /** A number the way the label rounds it. */

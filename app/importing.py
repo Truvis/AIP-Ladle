@@ -61,7 +61,10 @@ def _automatic(vocab, recipe, found, chosen):
     chosen: names of the tags its site gave
     """
     ids = [vocab.tag_names[key(name)] for name in chosen]
-    tags = upkeep.automatic_tags(vocab, found, recipe["title"], recipe["steps"], recipe["total_min"], ids)
+    labels = (recipe.get("details") or {}).get("category") or ()
+    tags = upkeep.automatic_tags(
+        vocab, found, recipe["title"], recipe["steps"], recipe["total_min"], ids, labels
+    )
     foods = [
         item["tag"] for item in every_food(found) if item["tag"]
     ]  # with the ones that are yet to be learned

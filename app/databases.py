@@ -207,6 +207,7 @@ def _differences(text, entries, known):
     now, new = nutrition.in_use(), nutrition.read_table(text)
     tables.put_first(nutrition.chosen, new[0], new[3], entries, known)
     rows = [(food, now[0].get(food), row) for food, row in new[0].items()]
+    # The same for kinds, such as the yolk of an egg
     for food, kinds in new[1].items():
         old = {", ".join(words): row for words, row in now[1].get(food, ())}
         rows += [(f"{food}: {', '.join(words)}", old.get(", ".join(words)), row) for words, row in kinds]
@@ -226,6 +227,7 @@ def _differences(text, entries, known):
             for place, least in parts
         )
 
+    # Largest changes first, because those are what somebody should look at
     listed = [
         {
             "food": name,

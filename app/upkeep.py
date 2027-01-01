@@ -9,11 +9,12 @@ import json
 
 from . import dishes, nutrition, steps
 from .ingredients import every_food, is_heading, read_line
-from .vocab import Vocab
+from .sense import servings_of
+from .vocab import FOOD_KINDS, Vocab, key, tokens
 
 # Goes up when a new version of the code would read the same recipe differently. Every recipe is then read again
 # once, when the app starts (see db.init).
-VERSION = 6
+VERSION = 7
 
 COLUMNS = (
     "pos",
@@ -65,18 +66,23 @@ def _put_ingredients(con, rid, rows):
     )
 
 
-def automatic_tags(vocab, items, title, method, total_min, chosen=()):
+def automatic_tags(vocab, items, title, method, total_min, chosen=(), labels=()):
     """The tags a recipe gets by itself: one for every ingredient, and what kind of dish it is.
 
     items:  its lines from parse_block()
     method: its steps, [{"text"}]
     chosen: ids of the tags a person or site gave. The course and cuisine aren't guessed when they are among them.
+    labels: what the site itself calls the kind of dish, such as "Main Meals". It counts when it wasn't understood before.
 
     Returns their ids, ingredients first.
     """
     foods = [vocab.foods[food["food_id"]] for food in every_food(items) if food["food_id"]]
     ids = dict.fromkeys(food["tag_id"] for food in foods if food["tag_id"])
     given = {vocab.tags[tag_id]["name"]: vocab.tags[tag_id]["kind"] for tag_id in chosen}
+    for name in _courses(vocab, labels):
+        if name not in given and ("course" not in given.values() or name == "lunch"):
+            ids[vocab.tag_names[key(name)]] = None
+    given |= {name: "course" for name in _courses(vocab, labels)}
     main = [food["tag"] for food in foods if food["kind"] == "ingredient"]
     staples = [food["tag"] or food["name"] for food in foods if food["kind"] != "ingredient"]
     text = " ".join(step["text"] for step in method)
@@ -85,6 +91,15 @@ def automatic_tags(vocab, items, title, method, total_min, chosen=()):
         if tag:
             ids[tag["id"]] = None
     return list(ids)
+
+
+def _courses(vocab, labels):
+    """The standard courses that a site's own labels stand for."""
+    found = [
+        tag["name"] for label in labels for tag in vocab.tags_for_label(label) if tag["kind"] == "course"
+    ]
+    found += [name for label in labels if (name := dishes.from_label(label)) and key(name) in vocab.tag_names]
+    return list(dict.fromkeys(found))
 
 
 def store(con, vocab, rid, recipe, items, chosen, hidden):
@@ -98,11 +113,15 @@ def store(con, vocab, rid, recipe, items, chosen, hidden):
     for food in every_food(items):
         vocab.learn(con, food)
     _put_ingredients(con, rid, _rows(items))
-    automatic = automatic_tags(vocab, items, recipe["title"], recipe["steps"], recipe["total_min"], chosen)
+    details = recipe.get("details") or {}
+    labels = (json.loads(details) if isinstance(details, str) else details).get("category") or ()
+    automatic = automatic_tags(
+        vocab, items, recipe["title"], recipe["steps"], recipe["total_min"], chosen, labels
+    )
     _put_tags(con, rid, automatic, chosen, hidden)
     nutrition.store(con, vocab, rid, recipe["nutrition"], items, recipe["servings"])
     lines = [with_aisle(vocab, item) for item in items]
-    unclear = steps.count_unclear(steps.explain(recipe["steps"], lines, recipe["notes"]))
+    unclear = steps.count_unclear(steps.explain(recipe["steps"], lines, recipe["notes"], recipe["title"]))
     con.execute("UPDATE recipes SET unclear=? WHERE id=?", (unclear, rid))
     index(con, rid)
 
@@ -182,6 +201,14 @@ def reread(con, rid, vocab=None, known=None):
     chosen = [tag["tag_id"] for tag in tags if tag["source"] == "manual"]
     hidden = [tag["tag_id"] for tag in tags if tag["source"] == "hidden"]
     recipe = {**row, "steps": json.loads(row["steps"]), "nutrition": json.loads(row["nutrition"])}
+    if (
+        row["source_url"] and '"read_by"' in row["details"]
+    ):  # "1 loaf" was taken for one serving until version 1.12
+        number, text = servings_of(row["servings"], row["yield_text"], row["title"])
+        if (number, text) != (row["servings"], row["yield_text"]):
+            remember(con, rid, None, "Counted the slices")
+            con.execute("UPDATE recipes SET servings=?, yield_text=? WHERE id=?", (number, text, rid))
+            recipe["servings"] = number
     store(con, vocab, rid, recipe, items, chosen, hidden)
     link = same_page(row["source_url"])
     if link != row["source_key"]:
@@ -213,6 +240,70 @@ def rebuild(con, progress=lambda done, total: None):
     con.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('data_version', ?)", (str(VERSION),))
     progress(len(ids), len(ids))
     return {"recipes": len(ids), "changed": changed, "learned": learned}
+
+
+def names_now(con):
+    """The dictionary, and which recipes use what in it. Take this before changing a name, for catch_up() afterwards."""
+    vocab = Vocab(con)
+    uses = con.execute(
+        "SELECT DISTINCT recipe_id, food_id FROM ingredients WHERE food_id IS NOT NULL"
+    ).fetchall()
+    tagged = con.execute("SELECT DISTINCT recipe_id, tag_id FROM recipe_tags").fetchall()
+    return {**_names(vocab), "uses": [tuple(row) for row in uses], "tagged": [tuple(row) for row in tagged]}
+
+
+def _names(vocab):
+    """Copies of what the dictionary says, for comparing."""
+    return {
+        "foods": {number: dict(food) for number, food in vocab.foods.items()},
+        "tags": {number: dict(tag) for number, tag in vocab.tags.items()},
+        "food_keys": dict(vocab.food_keys),
+        "tag_keys": dict(vocab.tag_keys),
+    }
+
+
+def catch_up(con, before):
+    """Read the recipes again that a change to the dictionary can make a difference to. Returns how many were read.
+
+    before: from names_now(), before the change
+
+    That gives the same as rebuild(), which reads all of them, and takes a fraction of a second instead of many. Those are
+    the recipes with a food or tag that was changed or is gone, and those with a line that has all the words of a new spelling.
+    """
+    from .substitutes import name_main_foods  # here, because that module needs this one
+
+    name_main_foods(con)
+    vocab = Vocab(con)
+    now = _names(vocab)
+    differs = lambda kind: {
+        one for one in {*before[kind], *now[kind]} if before[kind].get(one) != now[kind].get(one)
+    }
+    foods, tags, spellings = differs("foods"), differs("tags"), differs("food_keys")
+    new_words = {word for word in differs("tag_keys") if word in now["tag_keys"]}
+    if any(now["tags"][now["tag_keys"][word]]["kind"] not in FOOD_KINDS for word in new_words):
+        return rebuild(con)["recipes"]  # a new word for a course or a cuisine can be in any title
+    foods |= {
+        book["food_keys"][one] for book in (before, now) for one in spellings if one in book["food_keys"]
+    }
+    # Foods without values of their own are counted as the one their tag is named after
+    names = {book["foods"][one]["name"] for book in (before, now) for one in foods if one in book["foods"]}
+    foods |= {one for one, food in now["foods"].items() if food["tag"] in names}
+    tags |= {now["tag_keys"][word] for word in new_words}
+    wanted = {rid for rid, food in before["uses"] if food in foods} | {
+        rid for rid, tag in before["tagged"] if tag in tags
+    }
+    words = [set(spelling.split()) for spelling in spellings if spelling in now["food_keys"]]
+    if words:
+        for row in con.execute("SELECT DISTINCT recipe_id, original FROM ingredients"):
+            if row["recipe_id"] not in wanted:
+                there = set(tokens(row["original"]))
+                if any(spelling <= there for spelling in words):
+                    wanted.add(row["recipe_id"])
+    known: dict[str, dict] = {}
+    for rid in sorted(wanted):
+        reread(con, rid, vocab, known)
+    forget_unused(con)
+    return len(wanted)
 
 
 def _snapshot(con, rid):

@@ -66,6 +66,7 @@ def recipe_link(page, base):
     found: dict[str, float] = {}
 
     def add(address, points):
+        """Note an address with its points. Of two links to one page, the better one counts."""
         if address:
             found[address] = max(found.get(address, 0), points)
 

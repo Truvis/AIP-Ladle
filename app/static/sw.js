@@ -1,8 +1,9 @@
 /**
  * Service worker: keeps the interface and recently opened pages on the device, so they open without a connection.
  *
- * The network always comes first, so nobody is stuck with an old version. The saved copy is only used when the
- * network fails. Pictures are the exception: they never change once saved, so the copy is used straight away.
+ * The network comes first for the page itself and for everything in it, so nobody is stuck with something old. The saved copy is
+ * only used when the network fails. Pictures and the files of the interface are the exception: what is at their address never
+ * changes, so the copy is used straight away.
  *
  * __VERSION__ and __FILES__ are filled in by the server (see service_worker() in app/main.py).
  */
@@ -58,9 +59,9 @@ async function networkFirst(cacheName, request) {
   }
 }
 
-/** The saved copy if there is one, otherwise the network. For pictures, which never change. */
-async function savedFirst(request) {
-  return (await caches.match(request)) || keep(DATA, request, await fetch(request))
+/** The saved copy if there is one, otherwise the network. For what never changes. */
+async function savedFirst(cacheName, request) {
+  return (await caches.match(request)) || keep(cacheName, request, await fetch(request))
 }
 
 /** Every page is the same HTML file, so the saved front page stands in for any address. */
@@ -70,7 +71,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
   if (request.method !== 'GET' || url.origin !== location.origin || SKIP.test(url.pathname)) return
-  if (url.pathname.startsWith('/img/')) event.respondWith(savedFirst(request))
+  if (url.pathname.startsWith('/img/')) event.respondWith(savedFirst(DATA, request))
+  else if (FILES.includes(url.pathname) && url.pathname !== '/') event.respondWith(savedFirst(SHELL, request))
   else if (request.mode === 'navigate') event.respondWith(openPage(request))
   else event.respondWith(networkFirst(url.pathname.startsWith('/api/') ? DATA : SHELL, request))
 })

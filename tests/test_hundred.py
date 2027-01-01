@@ -6,7 +6,7 @@ import pytest
 
 import hundred
 from conftest import ROOT, Site
-from app import batch, db, dishes, importer, vocab
+from app import batch, db, dishes, importer, upkeep, vocab
 from app.ingredients import parse_block
 
 
@@ -74,7 +74,7 @@ def test_a_hundred_recipes_from_twenty_kinds_of_pages(ana, web, quick):
             "photos": len(saved["images"]),
             "source": saved["source_url"],
             "tags": {name for name in tags if names[name] == "ingredient"},
-            "course": kinds["course"],
+            "course": kinds["course"] - {"lunch"},  # that comes on top, see test_lunch()
             "cuisine": kinds["cuisine"],
             "quick": "quick" in tags,
         }
@@ -355,7 +355,9 @@ def test_hundreds_of_dishes_by_name():
         dishes_seen += 1
         got = dishes.suggest(title, {}, foods, None)
         for kind, wanted in (("course", course), ("cuisine", cuisine)):
-            found = [tag for tag in got if kinds.get(tag) == kind] or ["-"]
+            found = [tag for tag in got if kinds.get(tag) == kind and tag != "lunch"] or [
+                "-"
+            ]  # that comes on top
             if found != [wanted]:
                 wrong[kind].append(f"{title}: {found[0]} instead of {wanted}")
     assert dishes_seen > 450
@@ -480,3 +482,85 @@ def test_an_older_library_learns_better_names(ana):
         ("For the sauce", "linguica"),
         ("For the sauce", "eggs"),
     ]
+
+
+def test_what_a_title_is_about():
+    """Mistakes that turned up when nearly a thousand real recipes were compared with what their own sites call them."""
+    course = lambda title, *foods, others=(): dishes.suggest(title, {}, foods, None, "", others)[:1]
+    for title, wanted in {
+        "Rissoles with Curry Sauce": "main dish",  # the sauce is on the side
+        "Make Tender Beef Tips and Gravy": "main dish",
+        "BBQ Cauliflower Steaks and Herb Sauce": "main dish",
+        "Honey and Mustard Sauce": "sauce",
+        "Easy Taco Seasoning Recipe": "sauce",
+        "Mexican Chicken Marinade": "sauce",
+        "Sriracha Mayo": "sauce",
+        "Salmon Loaf": "main dish",
+        "Keto Lemon Loaf": "baking",
+        "Slow Cooker Chicken & Biscuits": "main dish",
+        "Easy Homemade Pizza Dough": "baking",
+        "Easy Strawberry Bread (One Bowl)": "baking",  # what is in brackets says less
+        "Chicken Costoletta (Cheesecake Factory Copycat)": "main dish",
+        "Vanilla Cream Ale": "drink",
+        "Pistachio Coquito": "drink",
+        "Chinese Scallion Pancakes": "appetizer",
+        "Gingerbread Pancakes": "breakfast",
+        "Breakfast Frittata Muffins": "breakfast",
+        "Ramen Eggs": "snack",
+        "Homemade Ice Cream Sandwich": "dessert",
+        "Caramel Apple Dip": "dessert",
+        "Spinach Dip": "appetizer",
+        "Side Dishes for Swordfish": "side dish",
+        "Irish Cheddar and Beer Fondue": "appetizer",
+    }.items():
+        assert wanted in course(title), (title, course(title))
+    assert course("Caramelized Onion Tart", "onion", others=["sugar", "black pepper"]) == ["main dish"]
+    assert course("Rhubarb Tart", "rhubarb", others=["sugar"]) == ["dessert"]
+    cuisine = lambda title: {"italian", "mexican", "greek"} & set(dishes.suggest(title, {}, [], None))
+    assert not cuisine("Grilled Salmon with Pesto") and not cuisine("Pork Chops with Peach Salsa")
+    assert cuisine("Pesto Pasta") == {"italian"} and cuisine("Chicken with Spaghetti") == {"italian"}
+
+
+def test_lunch():
+    """Dinner is a main dish. Lunch is a tag of its own, for what sites that tell them apart put under it."""
+    kinds = lambda title, foods=(), given=None: dishes.suggest(title, given or {}, foods, None)
+    assert "lunch" in kinds("Grilled Cheese") and "lunch" in kinds("Chicken Caesar Salad", ["chicken"])
+    assert "lunch" not in kinds("Coleslaw", ["cabbage"]) and "lunch" not in kinds("Beef Stew", ["beef"])
+    assert "lunch" not in kinds("Grilled Cheese", given={"main dish": "course"})  # its site said when
+
+
+def test_what_a_site_calls_its_shelves(people):
+    """ "Lunch & Dinner" is both, and a food that was learned from a recipe doesn't hide what a label means."""
+    with db.session() as con:
+        con.execute("INSERT OR IGNORE INTO tags(name, kind) VALUES('side', 'ingredient')")
+        v = vocab.Vocab(con)
+        names = lambda label: [tag["name"] for tag in v.tags_for_label(label)]
+        assert (
+            names("Sides") == ["side dish"] and names("Cakes") == ["dessert"] and names("Lunch") == ["lunch"]
+        )
+        assert set(names("Lunch & Dinner")) == {"lunch", "main dish"} and names("Supper") == ["main dish"]
+        assert names("Appetizer or Side Dishes") == ["appetizer"] and names("Salads & Dressings") == ["salad"]
+        assert names("Easy Weeknight Dinner Ideas") == ["main dish"] and names("Beef") == []
+        ids = upkeep.automatic_tags(v, [], "Grandma's Favorite", [], None, (), ["Main Meals", "Lunch"])
+        assert {v.tags[one]["name"] for one in ids} >= {"main dish", "lunch"}
+        dessert = v.tag_names["dessert"]  # somebody chose the course already, so only lunch is news
+        ids = upkeep.automatic_tags(v, [], "Grandma's Favorite", [], None, [dessert], ["Main Meals"])
+        assert "main dish" not in {v.tags[one]["name"] for one in ids}
+        con.execute("DELETE FROM tags WHERE name='side'")
+
+
+def test_a_site_from_before_lunch_was_a_tag(people):
+    """An older dictionary has lunch as another word for a main dish. Saved recipes get the new tag when it is upgraded."""
+    with db.session() as con:
+        con.execute("DELETE FROM tags WHERE name='lunch'")
+        con.execute(
+            "INSERT OR REPLACE INTO aliases(key, scope, tag_id, label) SELECT 'lunch', 'tag', id, 'lunch' FROM tags "
+            "WHERE name='main dish'"
+        )
+        con.execute("UPDATE settings SET value='7' WHERE key='vocab_version'")
+        assert vocab.Vocab(con).tag_for("lunch")[0]["name"] == "main dish"
+        vocab.upgrade(con)
+        v = vocab.Vocab(con)
+        assert v.tag_for("lunch")[0]["name"] == "lunch" and v.tag_for("dinner")[0]["name"] == "main dish"
+        assert upkeep.is_due(con)
+        upkeep.rebuild(con)

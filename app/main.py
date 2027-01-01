@@ -3,8 +3,10 @@
 Run with:  uvicorn app.main:app
 """
 
+import hashlib
 import json
 import logging
+import re
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,7 +14,7 @@ from pathlib import Path
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.gzip import GZipMiddleware
-from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -23,11 +25,14 @@ from . import (  # noqa: F401  (importing them adds their addresses)
     accounts,
     backups,
     batch,
+    care,
+    collecting,
     companion,
     databases,
     db,
     duplicates,
     facts,
+    gaps,
     households,
     importing,
     kitchen,
@@ -53,6 +58,8 @@ EXTRA_HEADERS = [
     (b"content-security-policy", CONTENT_POLICY.encode()),
     (b"x-content-type-options", b"nosniff"),  # an uploaded file is never run as a script
     (b"referrer-policy", b"same-origin"),  # other sites don't see which recipe a link was on
+    # Nothing here needs these, so no script that got in somehow could use them either
+    (b"permissions-policy", b"camera=(), microphone=(), geolocation=(), payment=(), usb=()"),
 ]
 
 
@@ -60,12 +67,14 @@ class Headers:
     """Adds the headers above to every answer."""
 
     def __init__(self, app):
+        """app: what handles the request once this is done with it"""
         self.app = app
 
     async def __call__(self, scope, receive, send):
         """Called by the server for each request."""
 
         async def send_with_headers(message):
+            """Sends the answer on, with the headers added to its start."""
             if message["type"] == "http.response.start":
                 message["headers"] += EXTRA_HEADERS
                 if not any(name == b"cache-control" for name, _ in message["headers"]):
@@ -111,16 +120,59 @@ async def health(request):
     return JSONResponse({"ok": True, "version": VERSION})
 
 
+def _interface_files():
+    """Every file the interface is made of, as paths below static/, except for the page itself and the service worker."""
+    kinds = {".js", ".css", ".woff", ".png", ".svg"}
+    found = sorted(file for file in STATIC.rglob("*") if file.suffix in kinds and file.name != "sw.js")
+    return [file.relative_to(STATIC).as_posix() for file in found]
+
+
+def _stamp():
+    """A short code for what is in all those files together. It changes as soon as one of them does."""
+    total = hashlib.sha256()
+    for name in _interface_files():
+        total.update(name.encode() + (STATIC / name).read_bytes())
+    return total.hexdigest()[:12]
+
+
+# The files have this code in their address: /static/3f9a.../js/app.js. So a browser can keep them for good and never has to
+# ask again, and still gets the new ones straight after an update, because those have another address.
+STAMP = _stamp()
+
+
+def _index():
+    """index.html with the addresses of this version, and a hint to get all scripts at once.
+
+    Without the hint a browser only finds out about a script when it has read the one that needs it, one round after another.
+    """
+    hints = "".join(
+        f'    <link rel="modulepreload" href="/static/{name}" />\n'
+        for name in _interface_files()
+        if name.startswith("js/")
+        and name != "js/theme.js"  # that one is needed before anything is drawn, and isn't a module
+    )
+    text = (STATIC / "index.html").read_text("utf-8").replace("  </head>", hints + "  </head>")
+    return text.replace('"/static/', f'"/static/{STAMP}/')
+
+
+INDEX = _index()
+
+
 async def page(request):
     """The one HTML file, whatever the address. The interface then draws the right page (js/router.js)."""
-    return FileResponse(STATIC / "index.html")
+    return HTMLResponse(INDEX)
 
 
-def _interface_files():
-    """Every file the interface is made of, so the service worker can keep a copy for offline use."""
-    kinds = {".js", ".css", ".woff", ".png"}
-    found = sorted(file for file in STATIC.rglob("*") if file.suffix in kinds and file.name != "sw.js")
-    return ["/", *("/static/" + file.relative_to(STATIC).as_posix() for file in found)]
+class InterfaceFiles(StaticFiles):
+    """Serves static/, with or without the code above in the address."""
+
+    async def get_response(self, path, scope):
+        """A file. Only the address with the right code may be kept: a page from before an update can still ask for old ones."""
+        stamp, _, rest = path.partition("/")
+        answer = await super().get_response(rest if re.fullmatch("[0-9a-f]{12}", stamp) else path, scope)
+        if stamp == STAMP and answer.status_code in (200, 304):
+            answer.headers["cache-control"] = "public, max-age=31536000, immutable"
+        return answer
 
 
 async def service_worker(request):
@@ -129,7 +181,8 @@ async def service_worker(request):
     It has to be served from the top of the site: a service worker only looks after addresses below its own.
     """
     text = (STATIC / "sw.js").read_text("utf-8")
-    text = text.replace("__VERSION__", VERSION).replace("__FILES__", json.dumps(_interface_files()))
+    files = ["/", *(f"/static/{STAMP}/{name}" for name in _interface_files())]
+    text = text.replace("__VERSION__", f"{VERSION}-{STAMP}").replace("__FILES__", json.dumps(files))
     return Response(text, media_type="text/javascript")
 
 
@@ -179,7 +232,7 @@ app = Starlette(
         Route("/health", health),
         Route("/sw.js", service_worker),
         Route("/manifest.webmanifest", manifest),
-        Mount("/static", StaticFiles(directory=STATIC)),
+        Mount("/static", InterfaceFiles(directory=STATIC)),
         Route("/api/{rest:path}", api_missing, methods=["GET", "POST", "PUT", "PATCH", "DELETE"]),
         Route("/{rest:path}", page),
     ],

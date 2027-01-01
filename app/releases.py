@@ -271,9 +271,11 @@ def _usda_csv(archive, inside):
                     if "/" in (row.get("publication_date") or "")
                     else (row.get("publication_date") or "")[:4]
                 )
+    # There is a fourth file, with a million products of brands in it
     if not foods:
         raise Unreadable("Those are packaged products of brands. Take Foundation Foods, SR Legacy or FNDDS.")
     wanted = {name for names in USDA_NUMBERS for name in names}
+    # Older files number the nutrients in another way than newer ones, so both numbers are tried
     by_id = {
         one: number
         for one, number in column("nutrient.csv", "id", "nutrient_nbr").items()
@@ -287,6 +289,7 @@ def _usda_csv(archive, inside):
             if number and row["fdc_id"] in foods and row.get("amount"):
                 values.setdefault(row["fdc_id"], {})[number] = float(row["amount"])
     units = column("measure_unit.csv", "id", "name")
+    # What a cup or a piece weighs: {food: {"1 cup, chopped": grams}}
     portions: dict[str, dict] = {}
     if "food_portion.csv" in inside:
         with _rows(archive, inside["food_portion.csv"]) as rows:
@@ -301,6 +304,7 @@ def _usda_csv(archive, inside):
                     portions.setdefault(row["fdc_id"], {})[re.sub(r"[;=\t\n]", " ", what)] = float(
                         row["gram_weight"]
                     )
+    # The number a food had before is what nutrition_seed.txt calls it, and that stays the same between releases
     old = {
         **column("sr_legacy_food.csv", "fdc_id", "NDB_number"),
         **column("foundation_food.csv", "fdc_id", "NDB_number"),

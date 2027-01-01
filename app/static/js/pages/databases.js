@@ -8,7 +8,9 @@ import { sendFile } from './import.js'
 import { layout, section, table } from './settings.js'
 
 const USED_FOR = { nutrition: 'Nutrition', substitutes: 'Substitutes', foods: 'Names of foods' }
+/** A link to another site, which isn't told where somebody came from. */
 const outside = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text)
+/** A part of a whole, as "42%". */
 const percent = (part, whole) => `${Math.round((100 * part) / whole)}%`
 
 /** The databases as [name, what is in it, page to look into it]. */
@@ -189,6 +191,7 @@ export default async function databasesPage(root) {
   const accept = '.zip,.json,.csv,.txt,.xlsx'
   const chooser = h('input.sr-only', { type: 'file', accept, 'aria-label': 'Choose a file', onchange: send })
 
+  /** Shows the update that waits for a yes, or the way to get one. */
   function draw(waiting) {
     fill(
       box,

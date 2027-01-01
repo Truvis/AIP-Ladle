@@ -38,6 +38,7 @@ function tellResult({ state, note, title, recipe_id: id }) {
   show(note)
 }
 
+/** Sends the open page to Ladle. `anyway` saves it although the same recipe is there already. */
 async function save(anyway = false) {
   find('save').disabled = true
   show('Reading the page…')

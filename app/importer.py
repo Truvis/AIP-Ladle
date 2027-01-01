@@ -37,6 +37,7 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
+from . import sense
 from .download import ImportProblem
 from .ingredients import QTY, find_headings, is_heading, normalise_fractions
 from .nutrition import numbers
@@ -114,6 +115,17 @@ def _load_json(raw):
     for attempt in (raw, without_trailing_commas):
         try:
             return json.loads(attempt, strict=False)  # not strict: line breaks inside text are allowed
+        except ValueError:
+            continue
+    return None
+
+
+def _recipe_in_code(text):
+    """Recipe data that a site put in a script of its own rather than where others look for it, or None."""
+    for found in re.finditer(r'"@type"\s*:\s*(?:\[\s*)?"(?:https?:\\?/\\?/schema\.org\\?/)?Recipe"', text):
+        start = text.rfind("{", 0, found.start())
+        try:
+            return json.JSONDecoder(strict=False).raw_decode(text, start)[0] if start >= 0 else None
         except ValueError:
             continue
     return None
@@ -297,6 +309,7 @@ def _details(data):
     category, cuisine, keywords, diet, method   the site's own labels, before they were made standard
     equipment, cost, language, publisher, video, photo_credit, based_on
     """
+    # Each of these can be a list, an object or text, depending on the site
     rating = data.get("aggregateRating")
     rating = rating[0] if isinstance(rating, list) and rating else rating
     rating = rating if isinstance(rating, dict) else {}
@@ -351,6 +364,12 @@ def read_jsonld(soup, base):
                 found.append(item)
             if isinstance(item.get("@id"), str) and item.get("name"):
                 by_id[item["@id"]] = item
+    if not found:
+        for tag in soup.find_all("script", src=False):
+            text = tag.string or ""
+            item = _recipe_in_code(text) if '"Recipe"' in text or "schema.org/Recipe" in text else None
+            if item and is_recipe(item):
+                found.append(item)
     for item in found:
         # Many blogs describe the author once, elsewhere on the page, and only refer to that: {"@id": "...#sam"}
         author = item.get("author")
@@ -462,6 +481,7 @@ def read_scrapers(html, base):
         return None
 
     def get(name, default):
+        """What a reader says about one thing. Most of them raise some error when a page doesn't have it."""
         try:
             return getattr(page, name)() or default
         except Exception:
@@ -472,6 +492,7 @@ def read_scrapers(html, base):
         section = clean(getattr(group, "purpose", ""))
         ingredients += rows_of([clean(line) for line in getattr(group, "ingredients", [])], section)
     number, yield_text = servings(get("yields", None))
+    # Some sites put the course under keywords, and others the keywords under course
     labels = [get(name, []) for name in ("keywords", "category", "cuisine")]
     return {
         "title": clean(get("title", "")),
@@ -497,6 +518,7 @@ def meta(soup, base):
     """What a page says about itself: title, description, picture, author, date and the site's name."""
 
     def content(*names):
+        """The first of these that the head of the page has."""
         for name in names:
             tag = soup.find("meta", attrs={"property": name}) or soup.find("meta", attrs={"name": name})
             if tag and tag.get("content"):
@@ -518,6 +540,13 @@ def meta(soup, base):
     }
 
 
+def _title_of_address(url):
+    """ "Crab cakes" for ".../recipes/crab-cakes/", when a page has no title at all."""
+    last = re.sub(r"\.\w{2,5}$", "", urlparse(url).path.rstrip("/").rsplit("/", 1)[-1])
+    words = re.sub(r"[-_]+", " ", last).strip()
+    return words.capitalize() if len(re.findall(r"[a-z]", words)) > 3 else ""
+
+
 def page_text(soup):
     """The words of the main part of a page, one block on each line."""
     root = soup.find("article") or soup.find("main") or soup.body or soup
@@ -525,6 +554,16 @@ def page_text(soup):
         root = soup.body or soup
     lines = (re.sub(r"\s+", " ", line).strip() for line in root.get_text("\n").splitlines())
     return "\n".join(line for line in lines if line)
+
+
+def _plain_list(soup):
+    """The list on a page that looks most like ingredients, for a page that has no heading above them at all."""
+    best, most = [], 0.55
+    for box in soup.find_all(("ul", "ol")):
+        rows = rows_of([clean(item.get_text(" ")) for item in box.find_all("li", recursive=False)])
+        if len(rows) >= 4 and looks_right(rows) > most:
+            best, most = rows, looks_right(rows)
+    return best
 
 
 def _from_text(soup):
@@ -604,6 +643,7 @@ def distinct_images(addresses):
     """Drop repeats, and keep the largest of several sizes of the same picture. The order stays."""
 
     def area(address):
+        """How large the picture at an address is, going by its name."""
         size = SIZE_IN_NAME.search(urlparse(address).path)
         return int(size[1]) * int(size[2]) if size else math.inf  # without a size it is the original
 
@@ -646,6 +686,7 @@ class _TextReader:
     """
 
     def __init__(self, lines):
+        """lines: the text, one line each"""
         self.lines = lines
         self.part, self.section = None, ""
         self.title, self.intro, self.notes = "", [], []
@@ -678,6 +719,7 @@ class _TextReader:
         }
 
     def _end_step(self):
+        """The step that was being read is complete."""
         self.steps += rows_of([strip_number(" ".join(self.step))], self.section)
         self.step = []
 
@@ -939,6 +981,23 @@ def _once(rows):
     return rows[:half] if twice else rows
 
 
+def _apart(rows):
+    """Steps that a site glued together, "Set aside.2. Melt the butter.3. Stir", as steps of their own."""
+    out = []
+    for row in rows:
+        places = list(re.finditer(r"(?<=[.!?)])(\d{1,2})[.)]\s+(?=[A-Z])", row["text"]))
+        numbers = [int(place[1]) for place in places]
+        if not numbers or numbers != list(range(numbers[0], numbers[0] + len(numbers))):
+            out.append(row)
+            continue
+        cuts = [0, *(place.start() for place in places), len(row["text"])]
+        out += [
+            {**row, "text": strip_number(row["text"][start:end].strip())}
+            for start, end in zip(cuts, cuts[1:], strict=False)
+        ]
+    return out
+
+
 def _tidy_steps(rows):
     """Leave out a group that every step is in, such as "Directions", and numbers that stand in front of each step.
 
@@ -948,7 +1007,7 @@ def _tidy_steps(rows):
         rows = [{**row, "section": ""} for row in rows]
     if len(rows) > 1 and all(re.match(rf"{place}\s*[.):]", row["text"]) for place, row in enumerate(rows, 1)):
         rows = [{**row, "text": strip_number(row["text"])} for row in rows]
-    rows = _join_titles(rows)
+    rows = _join_titles(_apart(rows))
     if len(rows) > 1 and all(re.match(rf"{place}\s+\S", row["text"]) for place, row in enumerate(rows, 1)):
         rows = [{**row, "text": row["text"].split(None, 1)[1].lstrip("-–. ")} for row in rows]
     return _tidy_sections(rows)
@@ -1059,6 +1118,10 @@ def read_html(html, url="", ai=None):
         fill_gaps(lists, "headings")
     if not result.get("ingredients"):
         fill_gaps(_attempt(_from_text, body), "headings")
+    if len(result.get("ingredients") or []) < 3:
+        rows = _attempt(_plain_list, body) or []
+        if len(rows) > len(result.get("ingredients") or []):
+            result["ingredients"] = rows
     if result.get("ingredients"):
         rows = [{**row, "text": _tidy_amount(row["text"])} for row in result["ingredients"]]
         result["ingredients"] = _tidy_sections(_once(rows))
@@ -1097,6 +1160,7 @@ def read_html(html, url="", ai=None):
 
     for name in ("title", "description", "author", "published"):
         result[name] = result.get(name) or info[name]
+    result["title"] = result["title"] or _title_of_address(url)
     result["images"] = distinct_images(photos)
     if not result.get("ingredients") and not result.get("steps"):
         raise ImportProblem("There's no recipe this app can recognize on that page.", "no_recipe")
@@ -1104,8 +1168,12 @@ def read_html(html, url="", ai=None):
     result["source_name"] = info["site"] or re.sub(
         r"^www\.", "", urlparse(result["source_url"]).hostname or ""
     )
-    return finish(result, methods, warnings)
+    return finish(sense.make_sense(result), methods, warnings)
 
+
+# Goes up when a new version finds things on a page that earlier ones missed. Recipes that still lack their servings or time
+# then count as never read, so that Settings, Tools offers to open their pages once more (see db.upgrade).
+READER = 2
 
 # Every field a recipe has, and its value when nothing was found
 EMPTY: dict = {
@@ -1142,7 +1210,7 @@ def _tidy_title(title, site):
                 title = title[: m.start()]
                 break
     shorter = re.sub(
-        r"\s+[|–—-]\s+(?:recipe|recept|rezept|recette|receta|ricetta|receita)$", "", title, flags=re.I
+        r"\s+[|–—-]\s+(?:recipes?|recept|rezept|recette|receta|ricetta|receita)$", "", title, flags=re.I
     )
     return shorter if len(shorter) > 3 else title
 

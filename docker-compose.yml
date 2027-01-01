@@ -1,7 +1,7 @@
 services:
   ladle:
     build: .
-    image: ladle:1.9.0
+    image: ladle:1.13.1
     container_name: ladle
     restart: unless-stopped
     ports:
@@ -36,9 +36,11 @@ services:
       MS_CLIENT_SECRET: ${MS_CLIENT_SECRET:-}
       MAIL_FROM: ${MAIL_FROM:-}
       SITE_URL: ${SITE_URL:-}
+    # It can write to its data and to /tmp, can't run anything from there, and has none of the rights that root would have
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:noexec,nosuid,nodev
+    pids_limit: 300
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
@@ -46,7 +48,7 @@ services:
   # data and isn't reachable from outside. To do without it, see "Sites that refuse" in the README.
   browser:
     build: ./browser
-    image: ladle-browser:1.9.0
+    image: ladle-browser:1.13.1
     container_name: ladle-browser
     restart: unless-stopped
     environment:

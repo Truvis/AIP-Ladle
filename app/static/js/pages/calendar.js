@@ -20,6 +20,7 @@ import {
   toast,
 } from '../widgets.js'
 
+/** Whether the screen is as narrow as a phone. The same limit as in app.css. */
 const isPhone = () => matchMedia('(max-width: 760px)').matches
 
 /**
@@ -59,6 +60,7 @@ export default async function calendarPage(root, params) {
     draw()
   })
 
+  /** Goes this many weeks or months ahead, or back with a number below zero. */
   function move(by) {
     if (view === 'week') day = addDays(day, 7 * by)
     else {
@@ -167,6 +169,7 @@ export default async function calendarPage(root, params) {
         },
         () => pieces.includes(text),
       )
+    /** Shows what was chosen so far, and whether it can be saved. */
     function show() {
       const chosen = recipe ? recipe.title : pieces.join(' + ')
       fill(picked, chosen && h('span.chip', chosen))
@@ -315,6 +318,7 @@ export default async function calendarPage(root, params) {
 
   /* drawing */
 
+  /** Loads the days that are shown and draws them as a month or as a week. */
   function draw() {
     const [from, to] = range()
     const days = []
@@ -330,6 +334,7 @@ export default async function calendarPage(root, params) {
   const mealsOn = (date) => entries.filter((entry) => entry.day === date)
   const addButton = (date) => iconButton('plus', `Add a meal on ${showDay(date)}`, () => addMeal(date), 'small')
 
+  /** A month: a square for each day, with the titles in it. */
   function drawMonth(days) {
     const month = fromDay(day).getMonth()
     const meal = (entry) =>
@@ -371,6 +376,7 @@ export default async function calendarPage(root, params) {
     return h('div.month', days.slice(0, 7).map(weekday), days.map(cell))
   }
 
+  /** A week: a column for each day, with pictures. */
   function drawWeek(days) {
     const meal = (entry) =>
       h(

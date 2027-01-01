@@ -139,6 +139,9 @@ FRYING = re.compile(
 FAT_KEPT = 0.12  # the part of the oil in a deep pan that ends up in the food
 MUCH_OIL = 400  # grams: more than this is for frying, unless there are many to share it: two large cakes have it in them
 MUCH_OIL_EACH = 45  # grams in a serving
+# Grams in a serving: nobody eats that, so it is for frying even when there is less of it. That only goes for a recipe that says
+# for how many it is, and not for one: "1 serving" can be a whole jar of dressing.
+TOO_MUCH_OIL_EACH = 100
 MUCH_SPRAY = 5  # grams: what half a minute of spraying gives
 FOR_WATER = re.compile(
     r"for (?:the )?(?:pasta |boiling |cooking )*water|\bbrin(?:e|ing)\b|for boiling|for the pasta", re.I
@@ -190,8 +193,8 @@ def _number(text, unit):
     said = said.group(1).lower() if said else ""
     if said.startswith(("kj", "kilo")):
         value /= 4.184
-    if unit == "mg" and said in ("g", "gram", "grams"):
-        value *= 1000
+    if unit == "mg" and said in ("g", "gram", "grams") and value < 10:
+        value *= 1000  # "650 g" of sodium is a mistake of the site: it means milligrams
     if unit == "g" and said.startswith(("mg", "milli")):
         value /= 1000
     if said in ("mcg", "µg"):
@@ -226,7 +229,21 @@ def numbers(said):
         value = _number(text, unit) if text not in (None, "") else None
         if value is not None:
             out[name] = value
-    return out
+    return _possible(out)
+
+
+def _possible(facts):
+    """Numbers that can be true. Some sites mix up their units, or give the calories of something else."""
+    for name in ("sodium", "cholesterol"):  # "39 g" of sodium, where the site means milligrams
+        if facts.get(name, 0) >= 10_000:
+            facts[name] = round(facts[name] / 1000, 2)
+    parts = [facts.get(name) for name in ("fat", "carbs", "protein")]
+    if None not in parts and facts.get("calories"):
+        # Fat has 9 calories a gram, the others 4. A dish can have more than that, from alcohol, but never far less.
+        least = 9 * parts[0] + 4 * parts[1] + 4 * parts[2]
+        if least > 1.8 * facts["calories"] and facts["calories"] > 30:
+            facts["calories"] = round(least)
+    return facts
 
 
 # --- estimating ----------------------------------------------------------------------------------
@@ -487,7 +504,9 @@ def _eaten(item, weight, servings=None):
     if item["food"] == "cooking spray":
         return min(weight, MUCH_SPRAY)  # "1 can cooking spray" is what to have at hand, not what goes in
     if (item.get("tag") or "").endswith("oil") or item["food"] in ("lard", "shortening", "ghee"):
-        much = weight > MUCH_OIL and weight / (servings or 1) > MUCH_OIL_EACH
+        each = weight / (servings or 1)
+        much = weight > MUCH_OIL and each > MUCH_OIL_EACH
+        much = much or (servings or 1) > 1 and weight > 150 and each > TOO_MUCH_OIL_EACH
         if much or (weight > 60 and FRYING.search(text)):
             return min(110, max(40, weight * FAT_KEPT))
     if re.search(r"\bzest", text, re.I) and not re.search(r"juice", text, re.I) and item["unit"] not in VOL:
@@ -544,6 +563,8 @@ def _counted(items):
     """The lines an estimate adds up. What can be used instead, and water, don't count."""
     for item in items:
         if item["part"] == "or" or item["food"] == "water":
+            continue
+        if not item["food"] and not item["name"]:  # a tool or a remark, see vocab.is_remark()
             continue
         extra = _extra_egg(item)
         if extra:

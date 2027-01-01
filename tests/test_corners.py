@@ -877,15 +877,38 @@ def test_app_files(server, people):
     worker = requests.get(server + "/sw.js")
     assert "javascript" in worker.headers["Content-Type"] and "__" not in worker.text
     files = json.loads(re.search(r"const FILES = (\[.*?\])", worker.text).group(1))
-    assert "/static/js/app.js" in files and "/static/app.css" in files and "/static/sw.js" not in files
+    start = f"/static/{main.STAMP}/"
+    assert start + "js/app.js" in files and start + "app.css" in files and start + "sw.js" not in files
     for file in files:
-        assert requests.get(server + file).status_code == 200, file
+        answer = requests.get(server + file)
+        assert answer.status_code == 200, file
+        assert ("immutable" in answer.headers["Cache-Control"]) == (
+            file != "/"
+        ), file  # the page itself is always new
     # Every module that a module asks for exists, and is in that list
     static = ROOT / "app" / "static"
     for module in (static / "js").rglob("*.js"):
         for wanted in re.findall(r"from '(\.[^']+)'", module.read_text("utf-8")):
             target = (module.parent / wanted).resolve()
-            assert target.exists() and "/static/" + target.relative_to(static).as_posix() in files
+            assert target.exists() and start + target.relative_to(static).as_posix() in files
+
+
+def test_files_of_the_interface_can_be_kept(server):
+    """Their address has a code for what is in them, so a browser asks once and gets the new ones after an update."""
+    page = requests.get(server + "/").text
+    addresses = re.findall(r'(?:src|href)="(/static/[^"]+)"', page)
+    assert len(addresses) > 40 and all(address.startswith(f"/static/{main.STAMP}/") for address in addresses)
+    # A tab that was opened before an update still gets its files, but those aren't kept under the old address
+    for address in ("/static/js/app.js", "/static/0123456789ab/js/app.js"):
+        answer = requests.get(server + address)
+        assert answer.status_code == 200 and answer.headers["Cache-Control"] == "no-cache"
+    for address in (
+        f"/static/{main.STAMP}/nothing.js",
+        f"/static/{main.STAMP}/../main.py",
+        f"/static/{main.STAMP}/%2e%2e/main.py",
+    ):
+        answer = requests.get(server + address)
+        assert "immutable" not in answer.headers.get("Cache-Control", "") and "Starlette" not in answer.text
 
 
 def test_upkeep_goes_on_after_a_failure(monkeypatch):

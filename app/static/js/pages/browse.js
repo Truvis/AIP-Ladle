@@ -95,6 +95,7 @@ export const GAP_NAMES = {
   no_picture: 'Without a picture',
   no_time: 'Without a time',
   no_servings: 'Without servings',
+  odd_servings: 'With servings that look wrong',
   no_steps: 'Without steps',
   no_notes: 'Not looked at for notes',
   unread: 'With an unknown food',
@@ -137,7 +138,11 @@ export function recipeCard(recipe, onselect, facts = []) {
   const card = h('article.card', { class: isSelected() ? 'selected' : '' })
   const photo = picture(recipe)
   if (recipe.visibility !== 'public') {
-    const names = { private: ['lock', 'Only you'], household: ['people', recipe.household || 'A household'] }
+    const names = {
+      private: ['lock', 'Only you'],
+      household: ['people', recipe.household || 'A household'],
+      shared: ['people', 'Shared with you'],
+    }
     const [iconName, label] = names[recipe.visibility] || ['people', 'Members']
     photo.append(h('span.badge', icon(iconName), label))
   }
@@ -353,6 +358,7 @@ export default async function browsePage(root, params) {
     draw()
   })
 
+  /** Takes all filters off. The order stays. */
   function clearFilters() {
     for (const name of LISTS) filters[name] = []
     for (const name of SINGLES) if (name !== 'sort') filters[name] = ''
@@ -362,6 +368,7 @@ export default async function browsePage(root, params) {
 
   /* drawing */
 
+  /** Shows the recipes that were loaded, and the button for more of them. */
   function draw() {
     count.textContent = total ? plural(total, 'recipe') : ''
     drawChips()
@@ -400,6 +407,7 @@ export default async function browsePage(root, params) {
     )
   }
 
+  /** What to say when there is nothing to show: nothing fits the filters, or there are no recipes yet. */
   function emptyMessage() {
     if (isFiltered()) {
       return h(
@@ -429,6 +437,7 @@ export default async function browsePage(root, params) {
     )
   }
 
+  /** Shows each filter that is on as a chip with an x to take it off. */
   function drawChips() {
     const dropFrom = (name, value) => () => ((filters[name] = filters[name].filter((other) => other !== value)), load())
     const clear = (name) => () => ((filters[name] = ''), load())

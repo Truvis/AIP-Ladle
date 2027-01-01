@@ -31,6 +31,7 @@ class Word:
     bold: bool = False
 
     def __post_init__(self):
+        """Without the size of its letters, take how high the word is."""
         self.size = self.size or self.bottom - self.top
 
 
@@ -77,6 +78,7 @@ class _Piece:
     """Words that stand next to each other on one line, without a wide gap."""
 
     def __init__(self, word):
+        """A line starts with its first word and grows from there."""
         self.words = [word]
         self.left, self.top, self.right, self.bottom = word.left, word.top, word.right, word.bottom
 

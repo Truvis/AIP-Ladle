@@ -462,6 +462,7 @@ class _Zip:
     """A zip file whose parts are read with care."""
 
     def __init__(self, data):
+        """data: the whole file"""
         self.archive = zipfile.ZipFile(io.BytesIO(data))
 
     def read(self, name):
@@ -676,10 +677,12 @@ def _odt(data):
     about = archive.xml("meta.xml")
     if about is not None:
         found.title = next((node.text or "" for node in about.iter() if _name(node) == "title"), "").strip()
+    # Bold text is a style with a number, which is explained at the start of the document
     bold = set()
     for style in root.iter():
         if _name(style) == "style" and any(_attribute(node, "font-weight") == "bold" for node in style):
             bold.add(_attribute(style, "name"))
+    # A paragraph that was changed a little gets a style of its own, which names the one it comes from
     parents = {
         _attribute(node, "name"): _attribute(node, "parent-style-name")
         for node in root.iter()
@@ -712,10 +715,12 @@ def _odt(data):
         style = _attribute(node, "style-name")
         base = parents.get(style) or style
         level = _attribute(node, "outline-level")
+        # Titles and headings say what they are. From here on, that is a size of letters, like for other kinds of files.
         size = 2.4 if base == "Title" else max(1.15, 2.2 - 0.25 * int(level)) if level.isdigit() else 1.0
         lines = [re.sub(r"\s+", " ", line).strip() for line in text_of(node).split("\n")]
         whole = " ".join(lines)
         spans = [child for child in node if _name(child) == "span"]
+        # Many people only make a heading bold
         all_bold = (
             style in bold
             or bool(spans)
@@ -800,6 +805,7 @@ def html_lines(page, folder="", photo=None):
             out.append(Line(("• " if listed and not heading else "") + text, size, heading and short, True))
 
     def walk(node, texts, size, heading, listed):
+        """Go through the page and collect its lines. Bold text and large letters are noted, because headings often are only that."""
         for child in node.children:
             if isinstance(child, NavigableString):
                 if type(child) is NavigableString:
@@ -857,6 +863,7 @@ def _epub(data):
     """A book: its chapters in the order they are read."""
     archive = _Zip(data)
     locks = archive.read("META-INF/encryption.xml") or b""
+    # Books from a shop are locked. Only the letters being locked is fine, and common.
     if re.search(rb"<[^>]*CipherReference[^>]*\.x?html", locks) or archive.read("META-INF/rights.xml"):
         raise Fail(CANT["protected"], 422, code="no_recipe")
     container = archive.xml("META-INF/container.xml")
@@ -868,6 +875,7 @@ def _epub(data):
     package = archive.xml(where) if where else None
     if package is None:
         raise ValueError("no package")
+    # The package lists all files with an id, and then the ids in the order of reading
     base = posixpath.dirname(where)
     items = {
         _attribute(node, "id"): _attribute(node, "href") for node in package.iter() if _name(node) == "item"

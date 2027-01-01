@@ -15,7 +15,7 @@ curl -c jar -H 'X-Ladle: 1' -H 'Content-Type: application/json' -d '{"username":
 curl -b jar 'http://localhost:8080/api/recipes?with=chicken&with=cilantro&max_min=45'
 ```
 
-## Accounts, settings, names and backups
+## Accounts, settings, names and backups of everything
 
 ### GET /api/boot
 
@@ -54,7 +54,7 @@ For: signed in
 Change your own name, preferences, email address or password. The last two need the current password.
 
 ```text
-A new password signs out your other devices. {"sign_out_others": true} does that by itself.
+A new password signs out your other devices and browser extensions. {"sign_out_others": true} signs out devices by itself.
 ```
 
 ### GET /api/users
@@ -212,56 +212,128 @@ For: admins
 
 Make a backup of everything now and download it. ?pictures=0 leaves the pictures out. See also /api/backup/part.
 
-## Backups of a part, and putting them back
+## Invitations and new passwords
 
-### GET /api/backup/count
-
-For: admins
-
-What a backup of a part would hold: how many "recipes" fit the filters (those of /api/recipes), of how many in "all", how much their pictures take in "picture_bytes", and how many private ones of others are "hidden".
-
-### GET /api/backup/part
+### POST /api/invites
 
 For: admins
 
-Download a backup of a part: ?areas=recipes,collections,kitchen,names,settings and ?pictures=0 to leave those out.
+Invite somebody: {"email", "admin", "household_id", "manager"}. They choose their own name and password.
 
 ```text
-Everything else after "?" is a filter for the recipes, as for /api/recipes: ?areas=recipes&tag=dinner&household=3.
+"manager" lets them manage that household, "admin" the whole site. Returns the link, to pass on yourself, and whether it
+was mailed.
 ```
 
-### GET /api/backups
+### POST /api/households/{id:int}/invites
 
-For: admins
+For: signed in
 
-The backups of everything that are made each night, newest first, and how many are kept.
-
-### GET /api/backups/{name}
-
-For: admins
-
-Download one of the nightly backups.
-
-### POST /api/backup/read
-
-For: admins
-
-Send a backup, the file itself as the body, to see what is in it. Nothing changes yet.
+Invite somebody without an account to a household that you manage: {"email", "manager"}.
 
 ```text
-Returns when it was "made", by which "version", whether it has "pictures", and the count of each of its "areas".
+Answers like /api/invites. When the address of this site isn't set up, the link starts with "/" and nothing is mailed.
 ```
 
-### POST /api/backup/restore
+### DELETE /api/households/{id:int}/invites/{invite:int}
+
+For: signed in
+
+Take back an invitation to a household that you manage.
+
+### DELETE /api/invites/{id:int}
 
 For: admins
 
-Put back what was sent to /api/backup/read: {"areas": [...], "replace": false}. Returns the "id" of the job.
+Take back an invitation. Its link stops working.
+
+### POST /api/users/{id:int}/reset
+
+For: admins
+
+Make a link with which somebody can choose a new password. {"send": true} mails it to them.
+
+### POST /api/forgot
+
+For: anyone
+
+Mail a link for a new password: {"login": user name or email address}.
 
 ```text
-What is gone is added. What is there stays as it is, or with "replace" becomes what it was in the backup. A recipe that
-is replaced keeps its present form under "Earlier versions".
+The answer is always the same, so that nobody can find out this way who has an account.
 ```
+
+### GET /api/links/{token}
+
+For: anyone
+
+What a link is for: {"kind": "invite" or "reset", "email", "username"}.
+
+### POST /api/links/{token}
+
+For: anyone
+
+Use a link: {"password"} for a new password, or {"username", "name", "password"} to join. Signs the person in.
+
+### POST /api/settings/mail-test
+
+For: admins
+
+Try out a mail server before saving it, by mailing {"to"}. Takes the same names as the settings.
+
+## Households
+
+### GET /api/households
+
+For: signed in
+
+The households you are in, each with its people and how many recipes are only for it. "here" is the current one.
+
+### POST /api/households
+
+For: signed in
+
+Start a household: {"name"}. You are in it, and manage it. With "join": false an admin makes one for others.
+
+### PUT /api/households/here
+
+For: signed in
+
+Go to another of your households: {"id"}. The calendar, lists and pantry are then those of that one.
+
+### PATCH /api/households/{id:int}
+
+For: signed in
+
+Give a household another name.
+
+### DELETE /api/households/{id:int}
+
+For: signed in
+
+Delete a household that nobody else is in, with its calendar, lists and pantry.
+
+```text
+Recipes that were only for it stay with whoever added them, as private ones.
+```
+
+### POST /api/households/{id:int}/people
+
+For: signed in
+
+Add somebody who has an account here: {"login": their user name or email address}. {"manager": true} as a manager.
+
+### PATCH /api/households/{id:int}/people/{user:int}
+
+For: signed in
+
+Let somebody manage the household, or no longer: {"manager": true or false}.
+
+### DELETE /api/households/{id:int}/people/{user:int}
+
+For: signed in
+
+Take somebody out of a household, or leave it yourself.
 
 ## Recipes and pictures
 
@@ -394,6 +466,133 @@ One that isn't on a recipe yet is only shown to the person who uploaded it. One 
 link is shown to anyone who knows its id, which is random and only appears on that recipe's page.
 ```
 
+## Nutrition
+
+### GET /api/recipes/{id:int}/nutrition
+
+For: anyone
+
+Where a recipe's nutrition comes from.
+
+```text
+"source": site, ingredients or person. "site", "ingredients" and "person": the numbers each of them gives for one
+serving, or null. "lines": what every ingredient adds to the whole recipe, in grams and in facts, with where that is
+from: table (built in), person, ai, or "" if nothing is known.
+```
+
+### PUT /api/recipes/{id:int}/nutrition
+
+For: signed in
+
+Choose the numbers of a recipe: {"use": "site"}, {"use": "ingredients"}, or {"use": "person", "facts": {...}}.
+
+### GET /api/nutrition
+
+For: admins
+
+The whole table that nutrition is worked out with: every food with its "values" for 100 g.
+
+```text
+"source" says where the values are from: table (built in), person, ai, or "" if nothing is known. "from" is the entry of
+an official table behind them, as nutrition_seed.txt writes it. "as" is the food it is counted as,
+when it isn't in the table itself. "kinds" are the kinds that have values of their own, "uses" the number of recipes.
+```
+
+### GET /api/names/food/{id:int}/facts
+
+For: admins
+
+What 100 g of a food contains: "values" as they are used now, their "source", and what is "built_in". "tables" is what each official table says about it, for those that have it.
+
+```text
+With ?kind= it is about one kind of the food, named by its words as /api/nutrition has them.
+```
+
+### PUT /api/names/food/{id:int}/facts
+
+For: admins
+
+Change what 100 g of a food contains, for every recipe: {"values": {...}}, or {"values": null} for the built-in ones.
+
+```text
+With "kind" it is about one kind of the food. "code" is the entry of an official table that the values were filled in
+from (see /api/reference). It is remembered as their source, unless a number was changed afterwards.
+```
+
+### POST /api/names/food/{id:int}/facts/ai
+
+For: admins
+
+Ask AI what a food contains. Nothing is saved: the answer is for the form.
+
+### GET /api/reference
+
+For: admins
+
+Search the official tables: ?q=onions raw. "foods" have a "code", "name", "group", "table", "values" and "portions".
+
+## Substitutes
+
+### GET /api/recipes/{id:int}/ingredients
+
+For: anyone
+
+What every ingredient of a recipe adds in nutrition, and what can be used instead of it.
+
+```text
+"lines" has one entry for each ingredient, in the order of the recipe: "grams" and "facts" for the whole recipe as it
+is written (null if unknown), where those are "from" (table, person, ai or ""), and "subs". A substitute has its
+"parts" with amounts for this recipe, a "note", and its own "facts". An amount between { } in the note still has to be
+multiplied by "scale". "for" is the amount that the parts replace, when
+the amount in the recipe can't be compared with it.
+```
+
+### GET /api/shared-collections/{token}/recipes/{id:int}/ingredients
+
+For: anyone
+
+The same for a recipe out of a collection that was opened with its secret link.
+
+### GET /api/shared/{token}/ingredients
+
+For: anyone
+
+The same for somebody who followed a share link.
+
+### GET /api/substitutes
+
+For: admins
+
+The whole list: "foods", each with its "subs". "state" is "", "changed", "removed" or "own".
+
+```text
+"backed" says where a built-in one is from: the "charts" that have it (keys of "sources"), and how many published
+"recipes" offer the two as alternatives, or are about foods "alike". With neither it is a "mix" of what the food is made
+of, or usual practice.
+```
+
+### POST /api/substitutes
+
+For: admins
+
+Add a substitute, or change the one with "id": {"food", "amount", "instead", "note", "words"}.
+
+```text
+"1 cup" of butter is replaced by "7/8 cup vegetable oil + 1/2 tsp salt". "words" limits it to lines with one of them.
+```
+
+### DELETE /api/substitutes/{id:int}
+
+For: admins
+
+Take a substitute off the list. A built-in one can be put back.
+
+### POST /api/substitutes/{id:int}/reset
+
+For: admins
+
+Put a built-in substitute back the way it came.
+
 ## Importing
 
 ### POST /api/import
@@ -464,7 +663,7 @@ For the editor, while typing: which foods and tags each ingredient line was reco
 Send the {"lines"}, and for the tags about the dish also "title", "steps", "total_min" and the chosen "tags".
 ```
 
-## Adding many links
+## Adding many at once
 
 ### GET /api/import/batch
 
@@ -512,6 +711,50 @@ For: signed in
 
 Read one item again and show it for checking, instead of saving it. Answers like /api/import.
 
+## The browser extension
+
+### GET /api/companion
+
+For: signed in
+
+The browsers you added the extension to, and when each was last used.
+
+### POST /api/companion
+
+For: signed in
+
+Make the extension for this person, as a zip: {"address": "https://recipes.example"}, this site's address.
+
+### DELETE /api/companion/{id:int}
+
+For: signed in
+
+Take back the key of one browser. Its extension stops working.
+
+### GET /api/companion/waiting
+
+For: signed in
+
+Your links that need your own browser, oldest first, and how many of them there are.
+
+### POST /api/companion/page
+
+For: signed in
+
+Save the recipe on a page: {"url", "html"}, and "id" when it is one of the waiting links.
+
+```text
+"anyway": true saves it even if it looks like another one or isn't complete. Returns {"state", "note", "title",
+"recipe_id"} as in the list of links, and "pictures" with addresses for the extension to fetch, if this site
+refused to give them to us.
+```
+
+### POST /api/companion/picture
+
+For: signed in
+
+Give a recipe that was just added its picture: {"recipe_id", "data"}, the bytes in base64.
+
 ## Duplicates
 
 ### POST /api/duplicates/check
@@ -532,7 +775,113 @@ For: signed in
 
 Say that recipes in a group aren't the same, so they aren't shown again: {"ids": [...]}.
 
-## Calendar, shopping, pantry and collections
+## Collections, and sharing them
+
+### GET /api/collections
+
+For: anyone
+
+Your own collections, those shared with you and everyone's public ones, with a count and up to three pictures of each.
+
+```text
+Counts and pictures only cover recipes this visitor may see. With ?recipe=12, "has" says whether that one is in it.
+"can_edit" is whether you can put recipes in. For your own, "shares" is the number of people and households that it is
+shared with, and "link" whether it has a secret link. For others', "shared" is whether it was shared with you.
+```
+
+### POST /api/collections
+
+For: signed in
+
+Make a collection: {"name", "description", "visibility", "add": [recipe ids]}.
+
+### PATCH /api/collections/{id:int}
+
+For: signed in
+
+Change a collection: recipe ids to "add" or "remove", and for your own also its name, description or visibility.
+
+### DELETE /api/collections/{id:int}
+
+For: signed in
+
+Delete a collection: your own, or a public one for an admin. The recipes in it stay.
+
+### POST /api/people/find
+
+For: signed in
+
+Who somebody is, to share with them: {"login": their user name or email address}.
+
+```text
+Returns their "name" and "homes", the households they are in. Only an exact match is answered, and not too often, so that
+nobody can go through the people on this site.
+```
+
+### GET /api/collections/{id:int}/shares
+
+For: signed in
+
+Whom your collection is shared with: {"shares": [{"id", "name", "kind": "person" or "home", "can_edit"}], "token"}.
+
+```text
+"token" is that of the secret link, if there is one. "homes" are the households that you can choose without looking for
+somebody. "held_back" counts private recipes of other people in it, which the others don't get to see. "passed_on" counts
+your own recipes that only these people can see because of it.
+```
+
+### POST /api/collections/{id:int}/shares
+
+For: signed in
+
+Share your collection with somebody, {"login": user name or email address}, or with a household, {"household_id"}.
+
+```text
+A household has to be one of yours, or with "login" one of theirs. An admin can choose any. With {"edit": true} they can
+put recipes in and take them out. Sharing it with somebody again changes only that.
+```
+
+### PATCH /api/collections/{id:int}/shares/{share:int}
+
+For: signed in
+
+Let somebody change the recipes in your collection, or only look: {"edit": true or false}.
+
+### DELETE /api/collections/{id:int}/shares/{share:int}
+
+For: signed in
+
+Stop sharing your collection with somebody. The recipes they put in stay, but private ones of theirs are hidden.
+
+### POST /api/collections/{id:int}/leave
+
+For: signed in
+
+Take a collection that was shared with you off your list. For one shared with a household, its managers can do that.
+
+### POST /api/collections/{id:int}/link
+
+For: signed in
+
+Switch your collection's secret link on or off: {"on"}. Switching it on again makes a new one; the old stays dead.
+
+### GET /api/shared-collections/{token}
+
+For: anyone
+
+A collection opened with its secret link, with the recipes in it. Works for anyone.
+
+```text
+It has the recipes that whoever made the collection put in, and public ones. Those of others that aren't public are left out.
+```
+
+### GET /api/shared-collections/{token}/recipes/{id:int}
+
+For: anyone
+
+One recipe out of a collection that was opened with its secret link.
+
+## Calendar, shopping and pantry
 
 ### GET /api/plan
 
@@ -680,30 +1029,299 @@ Put everything that is checked off on a list into the pantry, and take it off th
 to "5 lb".
 ```
 
-### GET /api/collections
+## Downloading and mailing
+
+### GET /api/recipes/{id:int}/document
 
 For: anyone
 
-Your own collections and everyone's public ones, with a count and up to three pictures of each.
+One recipe as a file: ?format=pdf, docx, html, md, txt or json, ?servings=6 and ?pictures=0.
+
+### GET /api/shared/{token}/document
+
+For: anyone
+
+The same for a recipe opened with its secret link.
+
+### GET /api/shared-collections/{token}/recipes/{id:int}/document
+
+For: anyone
+
+The same for a recipe out of a collection that was opened with its secret link.
+
+### POST /api/documents
+
+For: signed in
+
+Several recipes as one file: {"format", "title", "pictures"} and "ids", "collection" or "all": true.
 
 ```text
-Counts and pictures only cover recipes this visitor may see. With ?recipe=12, "has" says whether that one is in it.
+PDF and Word get a list of contents. Recipes this person can't see are refused.
 ```
 
-### POST /api/collections
+### POST /api/recipes/email
 
 For: signed in
 
-Make a collection: {"name", "description", "visibility", "add": [recipe ids]}.
+Mail recipes: {"ids", "to", "message", "attach": "pdf", "docx" or "", "servings"}.
 
-### PATCH /api/collections/{id:int}
+```text
+The recipes are in the message itself, with their picture. A file can be attached as well.
+```
 
-For: signed in
-
-Change your collection: name, description or visibility, and recipe ids to "add" or "remove".
-
-### DELETE /api/collections/{id:int}
+### POST /api/lists/{id:int}/email
 
 For: signed in
 
-Delete a collection: your own, or a public one for an admin. The recipes in it stay.
+Mail what is still to buy on a shopping list: {"to", "message"}.
+
+### GET /api/mail/people
+
+For: signed in
+
+Addresses to suggest: those this person mailed before, the latest first, and people in the same household.
+
+## Tools
+
+### GET /api/tools
+
+For: admins
+
+What could be better in the library, as counts, and the jobs that ran last.
+
+### GET /api/tools/browser
+
+For: admins
+
+Whether the browser that opens difficult pages is there, and which one it is.
+
+### POST /api/tools/jobs
+
+For: admins
+
+Start a job: {"kind"}, one of KINDS. For "refetch" and "ai" also:
+
+```text
+gap     only recipes that miss this, one of recipes.GAPS
+again   for "refetch": true to open pages that were read before too
+only    for "ai": "gaps" (the default) for recipes that miss something or have vague steps, or "all"
+apply   for "ai": true to use what passes the checks straight away. Otherwise everything waits for somebody to look.
+then    for "refetch": "ai" to have AI go over the gaps that are left, once it is done
+```
+
+### GET /api/tools/jobs/{id:int}
+
+For: admins
+
+How far a job is.
+
+### GET /api/tools/jobs/{id:int}/problems
+
+For: admins
+
+The recipes that a job couldn't do anything for, each with the reason, by site.
+
+### POST /api/recipes/{id:int}/fill
+
+For: signed in
+
+Fill in what one recipe misses from the page it came from. With {"html"}, that page as somebody sees it is used.
+
+```text
+Nothing that is there is replaced. Returns whether something "changed".
+```
+
+### DELETE /api/tools/jobs/{id:int}
+
+For: admins
+
+Stop a job. What it did so far stays.
+
+### GET /api/tools/suggestions
+
+For: admins
+
+What AI would change, 20 recipes at a time: ?offset=20.
+
+### POST /api/tools/suggestions
+
+For: admins
+
+Use every suggestion that passed the checks, {"apply": true}, or drop all of them, {"apply": false}.
+
+### GET /api/recipes/{id:int}/suggestion
+
+For: signed in
+
+What AI would change about one recipe, next to how it is now.
+
+### POST /api/recipes/{id:int}/suggestion
+
+For: signed in
+
+Have AI look at one recipe now. Answers with what it would change. Nothing is saved yet.
+
+### PUT /api/recipes/{id:int}/suggestion
+
+For: signed in
+
+Use the suggestion for a recipe: {"use": ["steps", "sections", ...]}. An empty list drops it.
+
+## What is missing, and why
+
+### GET /api/tools/gaps/{gap}
+
+For: admins
+
+Why recipes miss something: one of recipes.GAPS, except "unread", which has a page of its own (/api/names).
+
+```text
+"causes" are those found, the one with the most recipes first: {"code", "title", "text", "fix", "count"}. "recipes" are
+up to 500 of them, each with its "cause", a "detail" in words and, for servings and time, a "suggest"ed number with "from"
+what it was worked out. "foods" are those that the nutrition of most recipes waits for.
+```
+
+### POST /api/tools/gaps/{gap}
+
+For: admins
+
+Fill in numbers for several recipes at once: {"values": [{"id", "value"}]}, for no_servings or no_time.
+
+```text
+How each recipe was is kept under its earlier versions. Returns how many were "changed".
+```
+
+## Looking after the site
+
+### GET /api/care
+
+For: admins
+
+How the site is doing: what the last daily round found ("problems"), when it was ("at"), how large the database is, how much disk space is "free", and the latest "backup".
+
+### POST /api/care
+
+For: admins
+
+Look after the site now instead of tonight, and read everything. Answers like GET.
+
+### POST /api/care/pictures
+
+For: admins
+
+Forget the pictures that lost their file, so that "Fill in from the original pages" gets them again. Returns how many.
+
+## Backups of a part, and putting them back
+
+### GET /api/backup/count
+
+For: admins
+
+What a backup of a part would hold: how many "recipes" fit the filters (those of /api/recipes), of how many in "all", how much their pictures take in "picture_bytes", and how many private ones of others are "hidden".
+
+### GET /api/backup/part
+
+For: admins
+
+Download a backup of a part: ?areas=recipes,collections,kitchen,names,settings and ?pictures=0 to leave those out.
+
+```text
+Everything else after "?" is a filter for the recipes, as for /api/recipes: ?areas=recipes&tag=dinner&household=3.
+```
+
+### GET /api/backups
+
+For: admins
+
+The backups of everything that are made each night, newest first, and how many are kept.
+
+### GET /api/backups/{name}
+
+For: admins
+
+Download one of the nightly backups.
+
+### POST /api/backup/read
+
+For: admins
+
+Send a backup, the file itself as the body, to see what is in it. Nothing changes yet.
+
+```text
+Returns when it was "made", by which "version", whether it has "pictures", and the count of each of its "areas".
+```
+
+### POST /api/backup/restore
+
+For: admins
+
+Put back what was sent to /api/backup/read: {"areas": [...], "replace": false}. Returns the "id" of the job.
+
+```text
+What is gone is added. What is there stays as it is, or with "replace" becomes what it was in the backup. A recipe that
+is replaced keeps its present form under "Earlier versions".
+```
+
+## The databases
+
+### GET /api/databases
+
+For: admins
+
+What the databases hold, where they are from, and whether newer files are in use.
+
+```text
+"foods", "nutrition" and "substitutes" have counts, and "reference" is the number of official entries. "tables" are the
+official tables: see overview() in tables.py. "sources" is the list in sources.txt, and "releases" says where newer
+official tables are published. "loaded" is the title and day of the update in use, or null for the files that came with this version. "waiting" is an update that was
+uploaded but not used yet. "newer_app": an update that is there, but older than what this version brought itself.
+```
+
+### GET /api/databases/file
+
+For: admins
+
+All databases as one file, for another Ladle. What was changed here isn't in it: that is in a backup.
+
+### PUT /api/databases/table
+
+For: admins
+
+Put another official table first: {"table": one of the keys in "tables"}. Answers with the job that goes over the recipes.
+
+### POST /api/databases/update
+
+For: admins
+
+Read a file with newer databases (the body; ?name= is what it is called) and say what it would change.
+
+```text
+Nothing changes yet. "changes" has "foods" (new ones), "nutrition" (how many, and the largest differences), "reference"
+(new, changed and unusable entries) and "substitutes" (new and gone).
+```
+
+### PUT /api/databases/update
+
+For: admins
+
+Use the update that was uploaded. Every recipe is worked out again by a job, whose id is the answer.
+
+### DELETE /api/databases/update
+
+For: admins
+
+Forget the update that was uploaded but not used.
+
+### POST /api/databases/back
+
+For: admins
+
+Go back to the databases from before the last update. Foods that it added stay: recipes can use them by now.
+
+## About
+
+### GET /api/about
+
+For: signed in
+
+The version, what changed and whose work it is ("copyright", see owner()). For admins also "installed": what this site runs on and how much it holds.

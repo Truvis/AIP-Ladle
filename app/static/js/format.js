@@ -64,3 +64,11 @@ export const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 
 
 /** First letter in upper case, for standard names shown at the start of a line. */
 export const capital = (text) => (text ? text[0].toUpperCase() + text.slice(1) : '')
+
+/** A size in words: "3.2 MB". */
+export const showSize = (bytes) =>
+  bytes < 1_048_576
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : bytes < 1_073_741_824
+      ? `${(bytes / 1_048_576).toFixed(bytes < 10_485_760 ? 1 : 0)} MB`
+      : `${(bytes / 1_073_741_824).toFixed(1)} GB`

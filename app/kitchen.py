@@ -1,7 +1,6 @@
-"""Planning and shopping: the calendar, shopping lists, the pantry and collections.
+"""Planning and shopping: the calendar, shopping lists and the pantry.
 
-The calendar, lists and pantry belong to a household, so everybody in it sees the same ones. Collections belong
-to a person.
+They belong to a household, so everybody in it sees the same ones.
 """
 
 import json
@@ -13,7 +12,7 @@ from starlette.responses import Response
 
 from .ingredients import UNIT_WORDS, UNITS, VOL, WEIGHT, add_amounts, every_food, parse_block, read_line, tidy
 from .nutrition import weigh
-from .recipes import get_visible, visible
+from .recipes import get_visible, seen_by_home, visible
 from .vocab import Vocab, key
 from .web import Fail, as_id, as_number, route
 
@@ -34,7 +33,7 @@ def _day(value):
 
 
 # What the people of a household can all see
-FEED = "(r.visibility<>'private' OR (r.household_only=1 AND r.household_id=p.household_id))"
+FEED = seen_by_home("r", "p.household_id")
 
 
 def _entries(ctx, household, start, end):
@@ -302,8 +301,9 @@ def _needed(ctx, picks):
         else:
             factor = as_number(pick.get("scale")) or 1
         # Other people on the list only get to see the names of recipes they may read.
-        is_ours = recipe["household_only"] and recipe["household_id"] == ctx.hid
-        shown = recipe["visibility"] != "private" or is_ours
+        shown = ctx.one(
+            f"SELECT 1 FROM recipes r WHERE r.id=? AND {seen_by_home('r', int(ctx.hid))}", recipe["id"]
+        )
         source = {"id": recipe["id"], "title": recipe["title"] if shown else ""}
         for row in ctx.all(
             "SELECT i.*, f.name AS food, f.aisle FROM ingredients i LEFT JOIN foods f ON f.id=i.food_id "
@@ -798,96 +798,3 @@ def list_to_pantry(ctx):
         ctx.con.execute("DELETE FROM list_items WHERE id=?", (row["id"],))
     _changed(ctx, found["id"])
     return {"added": names, "kept": kept}
-
-
-# --- collections ---------------------------------------------------------------------------------
-
-
-@route("/api/collections")
-def collections(ctx):
-    """Your own collections and everyone's public ones, with a count and up to three pictures of each.
-
-    Counts and pictures only cover recipes this visitor may see. With ?recipe=12, "has" says whether that one is in it.
-    """
-    if not ctx.user and not ctx.settings["public_browsing"]:
-        raise Fail("Sign in to do that.", 401)
-    me = ctx.uid or 0
-    found = ctx.all(
-        f"""SELECT c.id, c.name, c.description, c.visibility, c.owner_id=? AS mine, u.display_name AS owner,
-        (SELECT COUNT(*) FROM collection_recipes cr JOIN recipes r ON r.id=cr.recipe_id
-         WHERE cr.collection_id=c.id AND {visible(ctx)}) AS count
-        FROM collections c JOIN users u ON u.id=c.owner_id WHERE c.owner_id=? OR c.visibility='public'
-        ORDER BY c.name COLLATE NOCASE""",
-        me,
-        me,
-    )
-    for collection in found:
-        pictures = ctx.all(
-            "SELECT i.id FROM collection_recipes cr JOIN recipes r ON r.id=cr.recipe_id "
-            "JOIN images i ON i.recipe_id=r.id AND i.pos=0 "
-            f"WHERE cr.collection_id=? AND {visible(ctx)} LIMIT 3",
-            collection["id"],
-        )
-        collection["images"] = [picture["id"] for picture in pictures]
-        if ctx.query.get("recipe"):
-            inside = "SELECT 1 FROM collection_recipes WHERE collection_id=? AND recipe_id=?"
-            collection["has"] = bool(ctx.one(inside, collection["id"], as_id(ctx.query["recipe"])))
-    return {"collections": found}
-
-
-def _visibility(ctx, default):
-    """A collection's visibility from a request: public or private."""
-    wanted = ctx.data.get("visibility")
-    return wanted if wanted in ("public", "private") else default
-
-
-def _add_recipes(ctx, collection_id):
-    """Put the recipes in "add" into a collection."""
-    for rid in ctx.ids("add"):
-        ctx.con.execute(
-            "INSERT OR IGNORE INTO collection_recipes(collection_id, recipe_id) VALUES(?,?)",
-            (collection_id, get_visible(ctx, rid)["id"]),
-        )
-
-
-@route("/api/collections", "POST", "user")
-def collection_create(ctx):
-    """Make a collection: {"name", "description", "visibility", "add": [recipe ids]}."""
-    name = ctx.text("name", 100, "Give the collection a name.")
-    collection_id = ctx.con.execute(
-        "INSERT INTO collections(owner_id, name, description, visibility) VALUES(?,?,?,?)",
-        (ctx.uid, name, ctx.text("description", 500), _visibility(ctx, "private")),
-    ).lastrowid
-    _add_recipes(ctx, collection_id)
-    return {"id": collection_id}
-
-
-@route("/api/collections/{id:int}", "PATCH", "user")
-def collection_edit(ctx):
-    """Change your collection: name, description or visibility, and recipe ids to "add" or "remove"."""
-    found = ctx.one("SELECT * FROM collections WHERE id=? AND owner_id=?", ctx.path["id"], ctx.uid)
-    if not found:
-        raise Fail("Only the person who made this collection can change it.", 403)
-    ctx.con.execute(
-        "UPDATE collections SET name=?, description=?, visibility=? WHERE id=?",
-        (
-            ctx.text("name", 100) or found["name"],
-            ctx.text("description", 500, default=found["description"]),
-            _visibility(ctx, found["visibility"]),
-            found["id"],
-        ),
-    )
-    _add_recipes(ctx, found["id"])
-    for rid in ctx.ids("remove"):
-        ctx.con.execute(
-            "DELETE FROM collection_recipes WHERE collection_id=? AND recipe_id=?", (found["id"], rid)
-        )
-
-
-@route("/api/collections/{id:int}", "DELETE", "user")
-def collection_delete(ctx):
-    """Delete a collection: your own, or a public one for an admin. The recipes in it stay."""
-    ctx.con.execute(
-        "DELETE FROM collections WHERE id=? AND (owner_id=? OR (visibility='public' AND ?))",
-        (ctx.path["id"], ctx.uid, int(ctx.admin)),
-    )

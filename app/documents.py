@@ -173,6 +173,7 @@ def recipe_content(recipe, servings=None):
     recipe:   from recipes.full()
     servings: how many to write it for. Nutrition is for one serving, so that doesn't change.
     """
+    # What amounts are multiplied with
     factor = servings / recipe["servings"] if servings and recipe["servings"] else 1
     facts = [
         (label, _minutes(recipe[name]))
@@ -182,6 +183,7 @@ def recipe_content(recipe, servings=None):
     if recipe["servings"]:
         facts.append(("Serves", show_number(servings or recipe["servings"])))
     if (
+        # "Makes 24 cookies" is wrong once the recipe is for more people, and "4 servings" says nothing new
         recipe["yield_text"]
         and factor == 1
         and not re.fullmatch(r"[\d.]+( servings?)?", recipe["yield_text"])
@@ -190,9 +192,11 @@ def recipe_content(recipe, servings=None):
     number = iter(range(1, 10_000))
 
     def step(row):
-        about = row["about"]
-        uses = ", ".join(_step_amounts(row, recipe["ingredients"], factor))
-        return {"number": next(number), "text": row["text"], "uses": uses, "notes": about["notes"] or ""}
+        """A step with its number and how much goes into it."""
+        about = row.get("about")  # not there when recipes.full() was asked to do without
+        uses = ", ".join(_step_amounts(row, recipe["ingredients"], factor)) if about else ""
+        notes = about["notes"] if about else ""
+        return {"number": next(number), "text": row["text"], "uses": uses, "notes": notes or ""}
 
     label = []
     if recipe["facts"] and recipe["facts"]["facts"]:
@@ -339,6 +343,7 @@ def html_recipe(one, address=""):
         out.append(
             f'<img src="{escape(address)}" alt="" style="width:100%;max-width:640px;border-radius:12px;display:block">'
         )
+    # Mail programs know tables and styles on each tag, and little else
     heading = lambda text: f'<h2 style="font-size:20px;margin:28px 0 8px">{escape(text)}</h2>'
     group = lambda text: f'<h3 style="font-size:16px;margin:16px 0 4px">{escape(text)}</h3>' if text else ""
     out.append(heading("Ingredients"))
@@ -598,6 +603,7 @@ def as_pdf(contents, title="", pictures=True):
         """Tells the contents page and the bookmarks where each recipe starts."""
 
         def afterFlowable(self, flowable):  # noqa: N802 (ReportLab calls it this)
+            """Called for each thing that is put on a page. At the start of a recipe, sets a bookmark for the list of contents."""
             place = getattr(flowable, "recipe", None)
             if place is not None:
                 key = f"recipe-{place}"

@@ -12,7 +12,10 @@ from PIL import Image, ImageOps
 from . import config
 
 # Refuse to open anything over twice this many pixels. A small file can unpack to a huge picture.
-Image.MAX_IMAGE_PIXELS = 80_000_000
+Image.MAX_IMAGE_PIXELS = 110_000_000  # so up to 220 million, which the largest phone cameras stay under
+MOST_UNPACKED = (
+    80_000_000  # pixels to hold in memory. A photo (JPG) can be read at a smaller size, others can't.
+)
 
 # Longest side in pixels: "full" for the recipe page, "card" for lists.
 SIZES = {"full": 1600, "card": 640}
@@ -52,6 +55,10 @@ def save(data):
     """
     try:
         picture = Image.open(io.BytesIO(data))
+        # Reads a large JPG at a half, a quarter or an eighth right away: many times faster, and with far less memory
+        picture.draft("RGB", (SIZES["full"], SIZES["full"]))
+        if picture.width * picture.height > MOST_UNPACKED:
+            raise ValueError("too large")
         picture.load()
         picture = ImageOps.exif_transpose(picture)  # phones store photos sideways, with a note to turn them
     except Exception as e:  # Pillow raises many different errors for damaged files
@@ -66,10 +73,9 @@ def save(data):
     picture = picture.convert("RGB")
 
     image_id = new_id()
-    for name, longest in SIZES.items():
-        smaller = picture.copy()
-        smaller.thumbnail((longest, longest), Image.Resampling.LANCZOS)
-        smaller.save(path(image_id, name), "WEBP", quality=82)
+    for name, longest in SIZES.items():  # the largest first, so each can be made from the one before
+        picture.thumbnail((longest, longest), Image.Resampling.LANCZOS)
+        picture.save(path(image_id, name), "WEBP", quality=82)
     return image_id
 
 

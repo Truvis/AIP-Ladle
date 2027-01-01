@@ -36,6 +36,7 @@ class Fail(Exception):
     """
 
     def __init__(self, message, status=400, **extra):
+        """message: what to tell people. extra: more for the program, sent along with it"""
         super().__init__(message)
         self.status, self.extra = status, extra
 
@@ -78,6 +79,7 @@ class Ctx:
     """
 
     def __init__(self, request, con, user, settings, data, files):
+        """Made by handle() below for each request, with the person who asks already looked up."""
         self.request, self.con, self.user, self.settings = request, con, user, settings
         self.data, self.files = data, files
         self.path = request.path_params if request else {}  # there is no request for work in the background

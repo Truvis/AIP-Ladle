@@ -48,6 +48,7 @@ export async function signInPage(root) {
   const name = h('input', { autocomplete: 'name' })
   let creating = false
 
+  /** Shows the form, for signing in or for a new account. */
   function draw() {
     password.autocomplete = creating ? 'new-password' : 'current-password'
     const send = async () => {
