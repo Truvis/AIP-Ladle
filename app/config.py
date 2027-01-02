@@ -5,6 +5,7 @@ server should decide. Everything else is changed in the app itself, under Settin
 """
 
 import os
+import shutil
 from pathlib import Path
 
 
@@ -42,3 +43,16 @@ KEEP_BACKUPS = int(os.environ.get("KEEP_BACKUPS") or 7)  # nightly backups to ke
 MAX_UPLOAD = int(os.environ.get("MAX_UPLOAD_MB") or 20) * 1024 * 1024  # bytes in one request
 # The export of another app holds all its photos, so that may be larger. It goes straight to the disk.
 MAX_IMPORT = int(os.environ.get("MAX_IMPORT_MB") or 2000) * 1024 * 1024
+
+
+SPARE = (
+    300 * 1024 * 1024
+)  # bytes that are always left free, so that the database and the nightly backup go on working
+
+
+def has_room(more=0):
+    """Whether the disk has room for this many bytes more. Yes if that can't be found out."""
+    try:
+        return shutil.disk_usage(DATA_DIR).free - more > SPARE
+    except OSError:
+        return True

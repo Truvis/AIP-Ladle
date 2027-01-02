@@ -138,19 +138,26 @@ def _singular(word):
     return word
 
 
+LONGEST = 500  # characters of a name or line that are looked at. The longest real ones have about 300
+
+
 def tokens(text):
     """The words of a text, simplified for comparing: lower case, without accents, and singular."""
-    return list(_tokens(str(text)))
+    text = str(text)
+    return list(_remembered(text) if len(text) <= LONGEST else _tokens(text))
 
 
-@lru_cache(maxsize=50_000)
 def _tokens(text):
-    """The work of tokens(). Remembered, because the same names and lines are looked at over and over."""
+    """The work of tokens()."""
     text = unicodedata.normalize("NFKD", text.lower())  # splits "é" into "e" and an accent
     text = "".join(char for char in text if not unicodedata.combining(char))
     text = re.sub(r"['`’]s\b", "s", text).replace("'", "").replace("’", "")  # "confectioners' sugar"
     text = text.replace("&", " and ")
     return tuple(_singular(word) for word in re.findall(r"[^\W_]+%?", text))
+
+
+# The same names and lines are looked at over and over. Only short ones are kept, or whole methods would fill the memory.
+_remembered = lru_cache(maxsize=50_000)(_tokens)
 
 
 def key(text):
@@ -623,7 +630,8 @@ class Vocab:
         text: what comes after the amount, "organic cilantro, chopped"
         unit: the unit in front of it. It tells a can of diced tomatoes from three spoons of them, and the spice from the root.
         """
-        food, said = self._food_for(text, unit), str(text).lower()
+        text = str(text)[:LONGEST]
+        food, said = self._food_for(text, unit), text.lower()
         instead = ""
         if not food:
             return None
@@ -685,7 +693,7 @@ class Vocab:
 
         That is a list, because "salt and pepper" is one entry in the dictionary, but two things in the kitchen.
         """
-        words = tokens(text)
+        words = tokens(text[:LONGEST])
         for spelling in (" ".join(words), " ".join(strip_descriptors(words))):
             food = self.foods.get(self.food_keys.get(spelling))
             if food and food["name"] == "salt and pepper":
@@ -710,7 +718,7 @@ class Vocab:
 
     def at_the_end(self, text):
         """The food a text ends with, or None. For what follows "or", where any other mention means little."""
-        words = tokens(HEAD_ENDS.split(text.lower(), maxsplit=1)[0])
+        words = tokens(HEAD_ENDS.split(text[:LONGEST].lower(), maxsplit=1)[0])
         match = self._best_match(words) or self._best_match(strip_descriptors(words))
         return self.foods[match[2]] if match and match[0] else None
 
@@ -759,7 +767,7 @@ class Vocab:
 
     def clean_name(self, text):
         """A tidy name for a food that isn't in the dictionary: "fresh gochugaru, sifted" gives "gochugaru"."""
-        text = TEMPERATURE.sub(" ", COLORS.sub(" ", str(text).lower()))
+        text = TEMPERATURE.sub(" ", COLORS.sub(" ", str(text)[:LONGEST].lower()))
         first_part = re.split(r",|\(|;| - |\bto (?:taste|serve|finish|garnish)\b|\bfor\b", text, maxsplit=1)[
             0
         ]
@@ -811,8 +819,9 @@ class Vocab:
 
         Of two that don't go together only the first counts: "Salads & Dressings" is a shelf, not a salad that is a dressing.
         """
-        plain = LABEL_NOISE.sub(" ", str(label))
-        for whole in (str(label), plain):
+        label = str(label)[:LONGEST]
+        plain = LABEL_NOISE.sub(" ", label)
+        for whole in (label, plain):
             if tag := self._dish_tag(whole):
                 return [tag]
         pieces = re.split(r"\s*(?:&|/|>|\||,|-|\b(?:and|or)\b)\s*", plain)

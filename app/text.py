@@ -67,6 +67,9 @@ WRITTEN_DURATION = re.compile(
 LONGEST = 60 * 24 * 60  # 60 days. Some sites publish nonsense, such as the date as a number
 
 
+LONGEST_FACT = 300  # characters that are looked at for a time or a number of servings
+
+
 def minutes(value):
     """A length of time as whole minutes, or None. Reads "PT1H30M", "1 hr 30 min", "90 minutes" and 90."""
     found = _minutes(value)
@@ -77,7 +80,7 @@ def _minutes(value):
     """The same, without checking whether it can be true."""
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return int(value) or None
-    text = clean(value)
+    text = clean(value)[:LONGEST_FACT]
     if re.match(r"PT(?:\d*H)?(?:\d*M)?(?:\d*S)?$", text, re.I):  # "PTH25MS": the site left out the zeros
         text = re.sub(r"(?<=[THM])(?=[HMS])", "0", text.upper())
     iso = ISO_DURATION.match(text)
@@ -90,6 +93,13 @@ def _minutes(value):
     return int(total) or None
 
 
+# "3 cups (serves 6)", "5 cups (about 120 to 160 crackers)": what stands behind a measure says more than the measure
+BEHIND_A_MEASURE = re.compile(
+    r"^\D{0,12}[\d.,/]+\s*(?:cups?|quarts?|pints?|gallons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|lit(?:er|re)s?|cl|dl)\b[^(]*"
+    r"\(\s*(?:about |approx\w*\.? |makes |serves |or |for )*(\d+)\b(?!\s*(?:-|–|to)?\s*[\d.,/]*\s*"
+    r"(?:cups?|quarts?|pints?|gallons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|lit(?:er|re)s?|cl|dl|tbsp|tsp|tablespoons?|teaspoons?|inch|cm)\b)",
+    re.I,
+)
 # "1 loaf (8 slices)", "1 slice = 12 pieces"
 PIECES_OF_ONE = re.compile(
     r"[(=,:]\s*(?:about |approx\w*\.? |makes |or )?(\d+)\s*(?:-\s*\d+\s*)?(?:slices?|pieces?|servings?|portions?|bars|squares|wedges)\b",
@@ -112,7 +122,7 @@ def servings(value):
         )
         for item in values
     ]
-    texts = [re.sub(r"\s*\b(?:undefined|null|nan)\b", "", text, flags=re.I) for text in texts]
+    texts = [re.sub(r"\s*\b(?:undefined|null|nan)\b", "", text[:LONGEST_FACT], flags=re.I) for text in texts]
     texts = [text for text in texts if text]
     # ["2", "2 dozen"]: the first of these says less than half
     texts.sort(
@@ -129,6 +139,8 @@ def servings(value):
             count = float(number.group())
             if re.match(r"(?:\s*(?:-|–|to)\s*\d+)?\s*dozen\b", text[number.end() :], re.I):
                 count *= 12
+            elif better := BEHIND_A_MEASURE.match(text):
+                count = float(better.group(1))
             elif count <= 3 and (pieces := PIECES_OF_ONE.search(text)):
                 count = float(pieces.group(1))
             return count, "" if says_nothing_new else words[:80]

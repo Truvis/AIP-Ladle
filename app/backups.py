@@ -30,7 +30,6 @@ from . import (
     VERSION,
     collecting,
     config,
-    data,
     db,
     households,
     images,

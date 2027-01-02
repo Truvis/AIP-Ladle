@@ -129,6 +129,7 @@ WORD_NUMBERS = {
     "quarter": 0.25,
     "couple": 2,
 }
+LONGEST = 500  # characters of one line. The longest on over a thousand real pages has 305
 MOST = 1_000_000  # a larger amount is a mistake, and very large ones can't be stored
 
 # How another food in the same line belongs to it.
@@ -358,7 +359,7 @@ def _amount_first(text):
 
 def parse(line):
     """Split one ingredient line. See the top of this file for what comes back."""
-    original = re.sub(r"\s+", " ", str(line)).strip(" \t-•*▢☐□·")
+    original = re.sub(r"\s+", " ", str(line)[:LONGEST]).strip(" \t-•*▢☐□·")
     text = normalise_fractions(original)
     text = ABOUT.sub("", text)
     text = SIZE_BEHIND_WORD.sub(lambda m: str(WORD_NUMBERS[m.group(1).lower()]) + " ", text)
@@ -459,7 +460,7 @@ def parse_block(lines, vocab):
             given = str(line.get("section", given) or "")
             line = line.get("text") or line.get("original") or ""
         if str(line or "").strip():
-            rows.append((given, str(line)))
+            rows.append((given, str(line).strip()[:LONGEST]))
     out, section, before = [], "", None
     for place, (given, line) in enumerate(rows):
         if given != before:  # otherwise a heading among the lines still holds
@@ -601,7 +602,7 @@ def every_food(items):
 
 def read_line(line, vocab):
     """One line with its food or foods. See parse_block()."""
-    text = normalise_fractions(str(line))
+    text = normalise_fractions(str(line)[:LONGEST])
     first, *others = _outside_brackets(text, ANOTHER_AMOUNT)
     if others:  # "1 tbsp sugar + 1/2 tsp salt", but not "1 cup plus 2 tbsp sugar"
         items = [_with_food(parse(piece), vocab, "+") for piece in (first, *others)]

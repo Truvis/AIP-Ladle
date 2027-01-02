@@ -37,9 +37,9 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
-from . import sense
+from . import page, sense
 from .download import ImportProblem
-from .ingredients import QTY, find_headings, is_heading, normalise_fractions
+from .ingredients import LONGEST, QTY, find_headings, is_heading, normalise_fractions
 from .nutrition import numbers
 from .layout import UNITS
 from .page import (
@@ -270,6 +270,8 @@ def from_schema(data, base):
     lines = data.get("recipeIngredient") or data.get("ingredients") or []
     if not isinstance(lines, list):
         lines = re.split(r"\n|<br\s*/?>", str(lines))
+    if any(isinstance(line, list) for line in lines):  # a list for each part of the dish
+        lines = [one for line in lines for one in (line if isinstance(line, list) else [line])]
     if len(lines) == 1 and isinstance(lines[0], str):  # all of them in one text
         parts = re.split(r"\n|<br\s*/?>|(?:^|\s)[-•·▢]\s+(?=\w|[½¼¾⅓⅔])", lines[0])
         lines = parts if len(parts) > 3 else lines
@@ -805,8 +807,9 @@ class _TextReader:
 
 def read_text(text):
     """Read pasted text, an email, or the words found in a photo."""
-    lines = [re.sub(r"\s+", " ", line).strip() for line in text.replace("\r", "").split("\n")]
-    return _TextReader(_amounts_with_names(lines)).read()
+    lines = [re.sub(r"\s+", " ", line).strip() for line in text.replace("\r", "").split("\n")[:MOST_LINES]]
+    lines = [line[: LONGEST_ROWS["steps"]] for line in lines]
+    return _within_reason(_TextReader(_amounts_with_names(lines)).read())
 
 
 # "2 cups", "1/2", "1 csipet": a number and at most one word
@@ -866,13 +869,41 @@ NAMES = {
 }
 
 
+# The most of each that is taken from a page: many times what real recipes have, and little enough to work with quickly
+MOST_ROWS = {"ingredients": 300, "steps": 200, "keywords": 100, "images": 200}
+LONGEST_ROWS = {"ingredients": LONGEST, "steps": 5000, "keywords": 100, "images": 2000}
+MOST_LINES = 5000  # of a text that is pasted or sent
+LONGEST_TEXTS = {"title": 300, "description": 3000, "yield_text": 300, "author": 200, "notes": 10_000}
+
+
+def _within_reason(found):
+    """What a reader found, without the millions of lines or letters that a hostile page could hold."""
+    if not isinstance(found, dict):
+        return found
+    for name, most in MOST_ROWS.items():
+        longest, rows = LONGEST_ROWS[name], found.get(name)
+        if isinstance(rows, list):
+            found[name] = [
+                (
+                    {**row, "text": row["text"][:longest], "section": (row.get("section") or "")[:200]}
+                    if isinstance(row, dict) and "text" in row
+                    else row[:longest] if isinstance(row, str) else row
+                )
+                for row in rows[:most]
+            ]
+    for name, longest in LONGEST_TEXTS.items():
+        if isinstance(found.get(name), str):
+            found[name] = found[name][:longest]
+    return found
+
+
 def _attempt(reader, *args):
     """Run a reader, and carry on without it if a page is so odd that it fails.
 
     There are endless ways for a page to be malformed. One confused reader mustn't stop the others.
     """
     try:
-        return reader(*args)
+        return _within_reason(reader(*args))
     except Exception:
         log.warning("%s could not read a page", reader.__name__, exc_info=True)
         return None
@@ -1054,6 +1085,12 @@ def _add_groups(ingredients, card):
             ingredient["section"] = ingredient["section"] or row["section"]
 
 
+def without_menus(soup):
+    """A page without its menus, scripts and forms, for what reads it outside of read_html(). It gets its own time for it."""
+    page.start_clock()
+    return _attempt(strip_chrome, soup) or soup
+
+
 def read_html(html, url="", ai=None):
     """Read a recipe from a page's source.
 
@@ -1064,6 +1101,8 @@ def read_html(html, url="", ai=None):
 
     Returns what finish() makes. Raises ImportProblem if there is nothing to be found.
     """
+    page.start_clock()
+    html = page.shorten(html)
     soup = BeautifulSoup(html, "lxml")
     info = meta(soup, url)
     result: dict = {}
@@ -1107,7 +1146,7 @@ def read_html(html, url="", ai=None):
     photos = [*(result.get("images") or []), *((card or {}).get("images") or []), *info["images"]]
     photos += _attempt(page_images, soup, url) or []  # before the next line, which takes the page apart
     facts = _attempt(page_facts, soup) or {}
-    body = strip_chrome(soup)
+    body = _attempt(strip_chrome, soup) or soup  # as it is, if that takes too long
     lists = _attempt(read_lists, body, url)
     for name in ("ingredients", "steps"):
         if not (card and card[name]) or not re.search(r"\d", str(card[name])):  # a card knows better

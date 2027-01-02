@@ -97,10 +97,21 @@ class Problem(Exception):
 # own network, all its connections go through this small proxy, which only makes them to public addresses.
 
 
+TRANSLATED = ipaddress.ip_network(
+    "64:ff9b::/96"
+)  # "64:ff9b::192.168.1.1" becomes 192.168.1.1 on some networks
+
+
 def is_public(ip):
     """Whether an IP address is on the open internet, rather than on a home network or this machine."""
-    address = ipaddress.ip_address(ip.split("%")[0])
-    address = getattr(address, "ipv4_mapped", None) or address
+    address = ipaddress.ip_address(ip.split("%")[0])  # "fe80::1%eth0" carries an interface name
+    if address.version == 6:  # some carry an older address inside, which is where they really lead
+        inside = [address.ipv4_mapped, address.sixtofour, *(address.teredo or ())]
+        if address in TRANSLATED:
+            inside.append(ipaddress.ip_address(int(address) & 0xFFFFFFFF))
+        if any(one and not (one.is_global and not one.is_multicast) for one in inside):
+            return False
+        address = address.ipv4_mapped or address
     return address.is_global and not address.is_multicast
 
 

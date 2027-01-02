@@ -341,9 +341,9 @@ def _read_page_with_ai(page, url, use_ai):
         known = importer.read_html(page, url)
     except download.ImportProblem:
         known = {}
-    soup = importer.BeautifulSoup(page, "lxml")
+    soup = importer.BeautifulSoup(importer.page.shorten(page), "lxml")
     info = importer.meta(soup, url)
-    recipe, warnings = use_ai(importer.page_text(importer.strip_chrome(soup)))
+    recipe, warnings = use_ai(importer.page_text(importer.without_menus(soup)))
     recipe["images"] = known.get("images") or info["images"]
     recipe["nutrition"] = known.get("nutrition")
     recipe["source_url"] = importer.tidy_url(url)

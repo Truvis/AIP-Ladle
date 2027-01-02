@@ -11,7 +11,7 @@ change it. The rule is in recipes.shared_with().
 
 import secrets
 
-from . import auth, households, mail
+from . import auth, households
 from .recipes import IN_IT, by_link_too, full, get_visible, visible
 from .web import Fail, as_id, route
 

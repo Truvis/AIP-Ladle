@@ -117,7 +117,7 @@ async def lifespan(app):
 
 async def health(request):
     """For Docker, to see whether the app is running."""
-    return JSONResponse({"ok": True, "version": VERSION})
+    return JSONResponse({"ok": True})
 
 
 def _interface_files():
@@ -182,7 +182,7 @@ async def service_worker(request):
     """
     text = (STATIC / "sw.js").read_text("utf-8")
     files = ["/", *(f"/static/{STAMP}/{name}" for name in _interface_files())]
-    text = text.replace("__VERSION__", f"{VERSION}-{STAMP}").replace("__FILES__", json.dumps(files))
+    text = text.replace("__VERSION__", STAMP).replace("__FILES__", json.dumps(files))
     return Response(text, media_type="text/javascript")
 
 

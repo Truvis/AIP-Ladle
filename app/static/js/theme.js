@@ -2,7 +2,7 @@
 {
   const look = document.documentElement.dataset
   look.theme = 'auto'
-  look.pattern = 'herbs'
+  look.pattern = 'wood'
   look.strength = 'medium'
   try {
     for (const name of ['theme', 'pattern', 'strength']) look[name] = localStorage.getItem(name) || look[name]

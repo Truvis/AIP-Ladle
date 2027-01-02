@@ -52,7 +52,7 @@ def boot(ctx):
         "public_browsing": settings["public_browsing"],
         "open_registration": settings["open_registration"],
         "managers_invite": settings["managers_invite"],
-        "version": VERSION,
+        "version": VERSION if user else None,  # strangers don't need to know which one to look up
         "needs_setup": not ctx.one("SELECT 1 FROM users"),
         "user": None,
         "ai": bool(user) and ai.enabled(settings),
@@ -179,7 +179,7 @@ PREFERENCES = {
     "visibility": VISIBILITIES,  # for new recipes
     "units": ("original", "us", "metric"),
     "theme": ("auto", "light", "dark"),
-    "pattern": ("herbs", "gingham", "tiles", "plain"),  # what lies behind the pages
+    "pattern": ("wood", "herbs", "gingham", "plain"),  # what lies behind the pages
     "strength": ("soft", "medium", "strong"),  # and how strongly it shows
 }
 

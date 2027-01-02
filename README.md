@@ -1,26 +1,109 @@
 # Ladle
 
-A recipe site you host yourself. It keeps everything in one data folder. The interface, fonts, dictionary, nutrition values and photo reader are all inside the image. A second, optional container holds a real browser, for recipe sites that refuse a plain request.
+A recipe site you host yourself, for a family or a few households. Paste a link, a photo or a PDF, and it becomes a clean recipe with tags, nutrition and amounts under each step. Plan meals, make shopping lists, and share collections with people who have an account or a link.
 
-## Start it
+Everything it needs is in its Docker image, and everything you add is in one data folder. A second, optional container holds a real browser, for recipe sites that refuse a plain request. Nothing is sent anywhere unless you ask for it.
 
-You need Docker with Compose. The first build downloads the base image and packages, including Chromium; after that nothing is downloaded.
+## Quick start
+
+You need [Docker](https://docs.docker.com/get-docker/) with Compose, about 3 GB of disk, and 1 GB of free memory. It runs on PCs and servers (amd64) and on a 64-bit Raspberry Pi (arm64).
+
+### 1. Start it
 
 ```sh
+git clone https://github.com/Truvis/AIP-Ladle.git
+cd AIP-Ladle
 docker compose up -d --build
 ```
 
-Or use the images that GitHub builds, without building anything yourself:
+The first build takes a few minutes, because it downloads Chromium. After that it starts in seconds.
+
+**Without building anything**, with the images that GitHub makes from this repository:
 
 ```sh
-docker compose -f docker-compose.release.yml up -d
+mkdir ladle && cd ladle
+curl -o docker-compose.yml https://raw.githubusercontent.com/Truvis/AIP-Ladle/main/docker-compose.release.yml
+docker compose up -d
 ```
 
-Both start two containers: Ladle, and the browser for sites that refuse. Starting only the Ladle image with `docker run` leaves the browser out, and those sites then can't be opened.
+If that says `denied`, the images aren't public. Use the first way.
 
-Open `http://<your-server>:8080` and create the first account straight away. It becomes the admin.
+### 2. Create your account
 
-To change a setting, copy `.env.example` to `.env`, edit it, and run the command again.
+Open `http://<your-server>:8080` **straight away**. The first account becomes the admin, whoever makes it.
+
+### 3. Set it up
+
+Everything is in the app, under **Settings**. Only the first two matter on the first day.
+
+| | Where | What to decide |
+|---|---|---|
+| 1 | **Site and AI, Access** | Whether people can read public recipes without signing in. This is **on** at first. Switch it off if the site can be reached from outside. Creating an account without an invitation is off |
+| 2 | **Site and AI, Site** | The name of the site |
+| 3 | **You** | US or metric amounts, light or dark, the background, and who sees your new recipes |
+| 4 | **People** | **Invite** your family. Without mail you get a link to pass on |
+| 5 | **Households** | One calendar, shopping list and pantry for each. You have one already; add more for other homes |
+| 6 | **Site and AI, Email** | A mail server, for invitations, forgotten passwords and mailing recipes. Gmail, Microsoft 365 and others are in a list. See [Downloading and mailing](#downloading-and-mailing) |
+| 7 | **Site and AI, AI help with imports** | Optional. Ollama on your own computer, or OpenAI or Claude with a key. See [AI](#ai-optional) |
+| 8 | **Tools, Looking after the site** | Press **Check now** once. It makes the first backup, and says whether anything is wrong |
+
+Then press **Add recipe** and paste a link, or up to 5,000 at once. Coming from Paprika, Mealie, Tandoor or another app? Choose its export under **Photos and files**.
+
+### 4. Change the port, or anything else about the server
+
+```sh
+cp .env.example .env      # without the repository: make an empty file with this name
+nano .env                 # for example PORT=1111 and TZ=America/Chicago
+docker compose up -d
+```
+
+Every line is optional. All of them are under [Settings for the server](#settings-for-the-server).
+
+### 5. Reach it from outside
+
+Put it behind a reverse proxy with HTTPS, and set `TRUST_PROXY=true`. HTTPS is also what lets a phone install the site as an app and keep its screen on while you cook. See [HTTPS](#https) for an example.
+
+### Everyday commands
+
+Run these in the folder with `docker-compose.yml`.
+
+| To | Run |
+|---|---|
+| See whether it is running | `docker compose ps` |
+| Read what went wrong | `docker compose logs --tail 100 ladle` |
+| Stop it, and start it again | `docker compose stop`, `docker compose start` |
+| Update, when you cloned it | `git pull && docker compose up -d --build` |
+| Update, with the images from GitHub | `docker compose pull && docker compose up -d` |
+| Copy the backups out | `docker compose cp ladle:/data/backups ./backups` |
+
+**Never run `docker compose down -v`.** The `-v` deletes your recipes.
+
+### If something doesn't work
+
+| What you see | What it is |
+|---|---|
+| `port is already allocated` | Something else uses 8080. Put another `PORT` in `.env` |
+| The page doesn't open from another device | A firewall on the server, or `localhost` in the address. Use the address of the server |
+| "This site refuses plain requests, and the browser container … isn't running" | Only the Ladle container was started. Run `docker compose up -d`, and look at **Settings, About, Browser for difficult sites** |
+| The site is empty after you moved or renamed its folder | Docker Compose names the data after the folder. Give it the old name back, or put a [backup](#backups) back |
+| The admin forgot the password, and mail isn't set up | See [A lost admin password](#a-lost-admin-password) |
+| Steps, servings or nutrition are missing | **Settings, Tools, Why, and what helps** says why, for each recipe |
+
+Still stuck? [Open an issue](https://github.com/Truvis/AIP-Ladle/issues), with what **Settings, About, Copy details** gives.
+
+## What is in this page
+
+- **Setting up:** [Settings for the server](#settings-for-the-server) · [What connects to the internet](#what-connects-to-the-internet) · [HTTPS](#https) · [AI](#ai-optional) · [Security](#security)
+- **Using it:** [Adding recipes](#adding-recipes) · [Tags, steps and nutrition](#tags-unclear-steps-and-nutrition) · [Substitutes](#substitutes) · [Sharing collections](#sharing-collections) · [Downloading and mailing](#downloading-and-mailing) · [The pattern behind the pages](#the-pattern-behind-the-pages)
+- **People:** [Households](#households) · [People](#people) · [Who can see and do what](#who-can-see-and-do-what)
+- **Looking after it:** [Tools](#tools) · [Backups](#backups) · [Updating](#updating) · [The databases](#the-databases) · [Standard names](#standard-names)
+- **Changing the code:** [Trying it without Docker](#trying-and-testing-it-without-docker) · [How it is built](#changing-the-code)
+
+## Settings for the server
+
+These go in `.env`, next to `docker-compose.yml`. Every one is optional. After a change, run `docker compose up -d` again.
+
+Two containers start: Ladle, and the browser for sites that refuse a plain request. Starting only the Ladle image with `docker run` leaves the browser out, and those sites then can't be opened.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -47,7 +130,6 @@ Anything set here can't be changed in the app.
 
 - **Recipe links you paste.** The server, or its browser container, opens that page and copies its picture. The browser also loads what the page itself asks for, like any browser.
 - **AI, if an admin turns it on.** With local Ollama it stays on your network. With OpenAI, Claude or another service, the recipe's text or photo is sent there. The list of models is asked for when an admin opens Settings, Site and AI.
-
 - **Your mail server, or Microsoft 365, if an admin sets one up.** Only when somebody mails something, is invited, or asks for a new password.
 
 There is nothing else: no analytics, update checks or outside fonts. The browser is also told to refuse anything from another address, and `tests/test_offline.py` checks all of this.
@@ -63,7 +145,7 @@ Only the first build needs a connection. To run Ladle on a machine that has none
 ```sh
 # on a computer with internet
 docker compose build ladle
-docker save ladle:1.13.1 | gzip > ladle-image.tar.gz
+docker save ladle:1.14.0 | gzip > ladle-image.tar.gz
 # on the server, in the folder with docker-compose.yml and an .env with OFFLINE=true
 docker load < ladle-image.tar.gz
 docker compose up -d --no-build ladle
@@ -118,7 +200,7 @@ What sites publish as data often leaves things out, so the page itself is always
 
 **A page that only points to the recipe** ("Get the recipe at ...", a pin on Pinterest) is followed to the page that has it. A round-up of many recipes shows them as a list to choose from. When it isn't clear which link is meant, AI decides if it is on.
 
-You can measure this yourself on more than a thousand saved pages of real sites: see `tests/real_sites.py`.
+For 1.14.0 this was checked with 1,170 saved pages of 664 recipe sites, compared with what is known to be right. With `recipe-scrapers`, which the Docker image has, 1,168 of them were read, and all but one of those had the right ingredients and steps, give or take a few words. Without it, 1,154 were read, and about fifty were incomplete. Those are saved pages: a site that changes, or that refuses programs, can still fail, see [Sites that refuse](#sites-that-refuse). You can measure it yourself with `tests/real_sites.py`.
 
 The source link, site, author and dates are kept with the recipe, together with what the site says about it: its rating, category, cuisine, labels, equipment and video. They are shown at the bottom of the page, below the ingredients and method.
 
@@ -181,7 +263,7 @@ The people in a household share a calendar, shopping lists and a pantry, and can
 
 ## The pattern behind the pages
 
-The pages are white with a little green, and have a faint pattern of herbs. Under **Settings, You, Preferences** everybody chooses their own: herbs, checks like a tablecloth, kitchen tiles, or plain white as it was before, and how strongly it shows. The cooking view and printed recipes stay plain, because those are for reading from a distance and for paper.
+The pages are white with a little green, and have the faint grain of a wood table. Under **Settings, You, Preferences** everybody chooses their own: wood, scattered herbs, checks like a tablecloth, or plain white as it was before, and how strongly it shows. The cooking view and printed recipes stay plain, because those are for reading from a distance and for paper.
 
 ## Sharing collections
 
@@ -227,6 +309,26 @@ Under **Settings, People**, for admins:
 - Change someone's name, user name, email address, households or rights, sign them out everywhere, or switch the account off.
 - **Link for a new password**, when mail isn't set up. When it is, people can use **Forgot your password?** themselves.
 - Delete an account, and choose who gets the recipes that others can see. Private ones are deleted with it, and those for a household stay there.
+
+### A lost admin password
+
+Another admin can make a link for a new one, and with mail set up there is **Forgot your password?**. If you have neither, whoever runs the server can set one. Copy all of this at once:
+
+```sh
+docker compose exec ladle python -c "
+import getpass
+from app import auth, db
+with db.session() as con:
+    user = con.execute('SELECT id FROM users WHERE username=?', (input('User name: '),)).fetchone()
+    new = getpass.getpass('New password, at least 8 characters: ')
+    if user and len(new) >= 8:
+        con.execute('UPDATE users SET password=? WHERE id=?', (auth.hash_password(new), user['id']))
+        auth.end_all(con, user['id'])
+    print('Done. Sign in with it.' if user and len(new) >= 8 else 'Nothing was changed: check the name and the length.')
+"
+```
+
+What you type for the password isn't shown. Every device of that account is signed out.
 
 ## Tools
 
@@ -290,7 +392,7 @@ The AI and web tools leave recipes alone that the admin who starts them can't se
 
 ## AI (optional)
 
-For a local model:
+For a local model, which needs about 4 GB of memory more:
 
 ```sh
 docker compose --profile ai up -d
@@ -318,7 +420,29 @@ What Ladle does by itself:
 - The browser is told to run nothing but Ladle's own files. What a recipe page or file contains is shown as text, never as code.
 - Links are only opened when they lead to the public internet, which is checked again at the moment of connecting, so a link can't be used to look around your home network.
 - Files and pictures are opened with limits on size and on what they unpack to. PDFs are read by a program of its own.
+- Every page, file and text has a limit on how long and how large it may be to work on, so that none can keep the server busy for hours. Uploads stop while there is still room on the disk for the database and its backup.
 - Both containers run without rights of the system, on a read-only disk. The browser container has no access to your data.
+
+#### The security review
+
+For 1.14.0 the whole code went through a deep security review, done by Claude, an AI, for the project. It was not an audit by an independent company. It had two parts:
+
+- **Everything that somebody can type, paste, upload or send**, signed in or not: each address of the server, each kind of file, recipe pages, pictures, links, names, searches, mail settings and backups. Thousands of nonsense requests were sent to every address, as well as text and pages that are made to be slow.
+- **The rest of the code**: who may see and change what, passwords and sessions, what the database is asked, what is written into pages, documents and mails, requests that go out, the browser container, the browser extension, the Docker files and the build on GitHub.
+
+What it found was fixed, and each finding has a test in `tests/test_security.py` that runs with every change:
+
+| Found | Now |
+|---|---|
+| Somebody without an account could make the server read a large upload before it refused it | Who isn't signed in is refused before anything is read |
+| A page or text built for it could keep the server busy for minutes | Limits on length, on the number of parts and on computing time |
+| With IPv6, one home could guess passwords from billions of addresses | A whole home network counts as one address |
+| Some IPv6 addresses that carry a home address inside them counted as public | They are taken apart and refused, also in the browser container |
+| Uploads could fill the disk until nothing could be saved any more | They stop while there is room left |
+| Kinds of picture files that no photo comes as were opened too | Only photos and the usual kinds of pictures are |
+| The version could be read without an account | Only who is signed in sees it |
+
+Found something yourself? Please write to the address at the end of this page rather than opening a public issue.
 
 What is up to you:
 
@@ -351,7 +475,16 @@ docker compose start ladle
 
 ## Updating
 
-Download a backup from Settings first. Then replace the files and run `docker compose up -d --build`. Data stays in the `ladle-data` volume, and an older database is brought up to date when the app starts. **Settings, About** shows which version is running and what changed in it. Ladle never looks for a new version by itself.
+1. Download a backup, under **Settings, Backup**.
+2. Get the new version, in the same folder as before:
+   - cloned: `git pull && docker compose up -d --build`
+   - with the images from GitHub: `docker compose pull && docker compose up -d`
+   - from a zip: put the new files over the old ones, then `docker compose up -d --build`
+3. Open **Settings, About**. It shows the version that is running, and what changed.
+
+Your data stays in the volume `ladle-data`, and an older database is brought up to date when the app starts. After an update that reads recipes better, the first start takes up to a minute for a library of a few thousand. Ladle never looks for a new version by itself.
+
+Settings that you have in `.env` stay as they are. If you changed `docker-compose.yml` itself, such as the port, put that in `.env` instead, so an update doesn't undo it.
 
 ## Trying and testing it without Docker
 

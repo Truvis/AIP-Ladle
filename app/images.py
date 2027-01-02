@@ -21,6 +21,29 @@ MOST_UNPACKED = (
 SIZES = {"full": 1600, "card": 640}
 
 
+# What photos come as. Pillow knows many more kinds, some of which start other programs or are hardly ever looked after.
+KINDS = ("JPEG", "MPO", "PNG", "WEBP", "GIF", "BMP", "TIFF", "AVIF", "ICO", "PPM")
+
+
+def open_safely(data, longest=SIZES["full"]):
+    """A picture from its bytes, before it is unpacked. Raises an error for other kinds of files and for ones that are too large.
+
+    longest: how many dots are needed on a side. A large JPG is then read at a half, a quarter or an eighth right away, which
+    is many times faster and takes far less memory.
+    """
+    picture = Image.open(io.BytesIO(data), formats=[kind for kind in KINDS if kind in _known()])
+    picture.draft("RGB", (longest, longest))
+    if picture.width * picture.height > MOST_UNPACKED:
+        raise ValueError("too large")
+    return picture
+
+
+def _known():
+    """The kinds that this Pillow can read. AVIF is missing from some."""
+    Image.init()
+    return Image.OPEN
+
+
 def measure(data):
     """The size and a fingerprint of a picture, as (width, height, fingerprint), or None if it can't be read.
 
@@ -28,7 +51,8 @@ def measure(data):
     Two sizes or crops of one photo give nearly the same bits; see looks_like().
     """
     try:
-        picture = Image.open(io.BytesIO(data))
+        picture = open_safely(data)
+        width, height = Image.open(io.BytesIO(data)).size  # as it is in the file
         tiny = picture.convert("L").resize((9, 8), Image.Resampling.BILINEAR).tobytes()
     except Exception:  # Pillow raises many different errors for damaged files
         return None
@@ -37,7 +61,7 @@ def measure(data):
         for column in range(8):
             place = row * 9 + column
             fingerprint = fingerprint << 1 | (tiny[place] > tiny[place + 1])
-    return picture.width, picture.height, fingerprint
+    return width, height, fingerprint
 
 
 def looks_like(one, other):
@@ -53,12 +77,12 @@ def save(data):
     Raises ValueError, with a message for the person, if it can't be used. Saving afresh also drops everything
     hidden in the file, such as where a photo was taken.
     """
+    if not config.has_room(len(data)):
+        raise ValueError(
+            "The server's disk is almost full, so no more pictures can be added. An admin has to make room first."
+        )
     try:
-        picture = Image.open(io.BytesIO(data))
-        # Reads a large JPG at a half, a quarter or an eighth right away: many times faster, and with far less memory
-        picture.draft("RGB", (SIZES["full"], SIZES["full"]))
-        if picture.width * picture.height > MOST_UNPACKED:
-            raise ValueError("too large")
+        picture = open_safely(data)
         picture.load()
         picture = ImageOps.exif_transpose(picture)  # phones store photos sideways, with a note to turn them
     except Exception as e:  # Pillow raises many different errors for damaged files
@@ -85,7 +109,7 @@ def stacked(pages):
     Raises ValueError if one of them can't be read.
     """
     try:
-        pictures = [ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB") for data in pages]
+        pictures = [ImageOps.exif_transpose(open_safely(data)).convert("RGB") for data in pages]
     except Exception as e:
         raise ValueError("That file isn't a picture this app can read. Try a JPG, PNG or WebP.") from e
     width = min(max(picture.width for picture in pictures), 1200)

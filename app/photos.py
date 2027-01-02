@@ -5,7 +5,6 @@ show a dark card. prepare() takes care of those with Pillow alone. words() then 
 layout.py can tell the ingredients from the method next to them.
 """
 
-import io
 import logging
 import re
 import shutil
@@ -15,6 +14,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageFilter, ImageMath, ImageOps, ImageSequence, ImageStat
 
+from . import images
 from .layout import Word
 from .web import Fail
 
@@ -25,6 +25,7 @@ SHORTEST = (
     2300  # small text is read far better when enlarged. Below 2000, the "1" at the start of a line gets lost.
 )
 SECONDS = 120
+MOST_DOTS = 400_000_000  # in all of them together
 MOST_PICTURES = 30  # in one file, such as a .tif from a scanner
 SURE = 30  # how sure Tesseract has to be of a word, 0 to 100. Below that it is mostly specks and pictures.
 SURE_OF_LINE = 45  # in a line that it is this sure of, doubtful words count too
@@ -61,10 +62,14 @@ def _run(picture, *options):
 def open_pictures(data):
     """The pictures in a file, upright and in grey. Nearly always one, but a scanner can put several pages in a .tif."""
     try:
-        file = Image.open(io.BytesIO(data))
+        file = images.open_safely(data, 5000)  # letters need more dots than a photo on a page
         frames = ImageSequence.Iterator(file) if file.format == "TIFF" else [file]
         out = []
+        unpacked = 0
         for frame in frames:
+            unpacked += frame.width * frame.height
+            if unpacked > MOST_DOTS:
+                break
             picture = ImageOps.exif_transpose(frame)
             if picture.mode in ("RGBA", "LA", "P", "PA"):  # see-through parts are white, not black
                 picture = picture.convert("RGBA")

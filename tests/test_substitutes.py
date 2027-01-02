@@ -487,3 +487,12 @@ def test_substitutes_together_with_other_filters(grains):
     assert {swap["for"] for swap in both["Quinoa and beef"]} == {"quinoa", "ground beef"}
     pages = [found(grains["ana"], f"with=rice&subs=1&sort=title&limit=1&offset={n}")[1] for n in range(2)]
     assert pages[0]["recipes"][0]["id"] != pages[1]["recipes"][0]["id"]
+
+
+def test_a_substitute_for_a_range(people):
+    """For "2-3 cups milk" the substitute is worked out for what lies in the middle."""
+    body = {"title": "Range", "ingredients": ["2-3 cups milk"], "steps": ["Warm the milk."]}
+    rid = people["ana"]("POST", "/api/recipes", body)["id"]
+    [line] = people["ana"].get(f"/api/recipes/{rid}/ingredients")["lines"]
+    people["ana"]("DELETE", f"/api/recipes/{rid}")
+    assert "2.5 cup oat milk" in [said(sub) for sub in line["subs"]], [said(sub) for sub in line["subs"]]

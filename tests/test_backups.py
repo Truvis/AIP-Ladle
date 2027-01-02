@@ -360,3 +360,61 @@ def test_old_uploads_are_removed(boss):
     os.utime(left, (1, 1))
     manage.housekeeping()
     assert not left.exists() and backups.FORMAT == 1
+
+
+def test_own_nutrition_and_substitutes_come_back(boss):
+    """What somebody corrected by hand is the one thing that no update can bring again, so a backup has to have it."""
+    with db.session() as con:
+        milk = con.execute("SELECT id FROM foods WHERE name='milk'").fetchone()[0]
+        known = con.execute("SELECT seed FROM substitutes WHERE food_id=? AND seed<>''", (milk,)).fetchone()[
+            0
+        ]
+        con.execute("UPDATE substitutes SET state='hidden' WHERE food_id=? AND seed=?", (milk, known))
+        for table, more in (("food_facts", "source"), ("kind_facts", "words")):
+            con.execute(
+                f"INSERT OR REPLACE INTO {table}(food_id, {more}, calories) VALUES(?, 'skim', 35)", (milk,)
+            )
+    mine = {"food": "milk", "amount": "1 cup", "instead": "1 cup hemp milk", "note": "Nutty"}
+    boss("POST", "/api/substitutes", mine)
+    look = (
+        "SELECT calories FROM food_facts WHERE food_id=?",
+        "SELECT words, calories FROM kind_facts WHERE food_id=?",
+        "SELECT seed, instead, note, amount, words, state FROM substitutes WHERE food_id=? ORDER BY seed, instead",
+    )
+
+    def now():
+        """Everything about milk that somebody can change."""
+        with db.session() as con:
+            return [[tuple(row) for row in con.execute(question, (milk,))] for question in look]
+
+    before = now()
+    assert before[0] and before[1] and any("hemp" in row[1] for row in before[2])
+    data, _, _ = part(boss, "areas=names")
+    with db.session() as con:
+        con.execute("DELETE FROM food_facts"), con.execute("DELETE FROM kind_facts")
+        con.execute("DELETE FROM substitutes WHERE seed=''")
+        con.execute("UPDATE substitutes SET state='' WHERE food_id=?", (milk,))
+    assert now() != before
+    for _ in range(2):  # twice doesn't double anything
+        put_back(boss, data, ["names"])
+        assert now() == before
+    with db.session() as con:
+        con.execute("DELETE FROM food_facts"), con.execute("DELETE FROM kind_facts")
+        con.execute("DELETE FROM substitutes WHERE seed=''")
+        con.execute("UPDATE substitutes SET state='' WHERE food_id=?", (milk,))
+
+
+def test_a_shopping_list_is_replaced_only_when_asked(boss):
+    """A list that was changed since the backup stays, unless somebody wants it as it was."""
+    number = boss("POST", "/api/lists", {"name": "Market", "items": []})["id"]
+    boss("POST", f"/api/lists/{number}/items", {"text": "3 apples"})
+    data, _, _ = part(boss, "areas=kitchen")
+    boss("POST", f"/api/lists/{number}/items", {"text": "soap"})
+    names = lambda: {item["name"] for item in boss.get(f"/api/lists/{number}")["items"]}
+    with_soap = names()
+    assert len(with_soap) == 2
+    put_back(boss, data, ["kitchen"])
+    assert names() == with_soap
+    put_back(boss, data, ["kitchen"], replace=True)
+    assert names() == with_soap - {"soap"}
+    boss("DELETE", f"/api/lists/{number}")

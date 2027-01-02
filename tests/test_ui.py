@@ -1726,6 +1726,18 @@ def test_mail_in_the_interface(visit, people, stew):
     page.get_by_placeholder("sam@example.com").press_sequentially("sa")
     page.locator("dialog .suggest li", has_text="sam@home.test").click()
     page.keyboard.press("Escape")
+    number = people["boss"]("POST", "/api/lists", {"name": "Market"})[
+        "id"
+    ]  # a shopping list goes the same way
+    people["boss"]("POST", f"/api/lists/{number}/items", {"text": "paper towels"})
+    page.goto(f"/shopping/{number}")
+    pick_menu(page, "Email")
+    page.get_by_placeholder("sam@example.com").fill("sam@home.test")
+    press(page, "Send")
+    toast(page, "Sent to 1 person")
+    mail = box.next()
+    assert "Market" in mail["Subject"] and "towels" in mail.get_body(("plain",)).get_content().lower()
+    people["boss"]("DELETE", f"/api/lists/{number}")
     guest = visit()
     guest.goto("/login")
     press(guest, "Forgot your password?")

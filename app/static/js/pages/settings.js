@@ -162,9 +162,9 @@ export default async function yourSettingsPage(root) {
     ['dark', 'Dark'],
   ]
   const patterns = [
+    ['wood', 'Wood'],
     ['herbs', 'Herbs'],
     ['gingham', 'Checks'],
-    ['tiles', 'Tiles'],
     ['plain', 'Plain'],
   ]
   const strengths = [

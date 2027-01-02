@@ -726,3 +726,30 @@ def test_an_admin_adds_a_manager(people):
     for uid in ids:
         boss("DELETE", f"/api/users/{uid}")
     boss("DELETE", f"/api/households/{home}")
+
+
+def test_cookies_of_a_deleted_account(people, monkeypatch):
+    """The browser container is told to forget somebody who is deleted. If it doesn't answer, they are deleted all the same."""
+    from app import browser, config, download
+
+    asked = []
+
+    def forget(who):
+        """Stands in for the browser container: notes who it is asked about, and fails."""
+        asked.append(who)
+        raise download.ImportProblem("It isn't running.", "unreachable")
+
+    monkeypatch.setattr(config, "BROWSER_URL", "http://browser.test")
+    monkeypatch.setattr(browser, "forget", forget)
+    boss = people["admin"]
+    made = boss("POST", "/api/users", {"username": "gone", "name": "Gone", "password": "password1"})
+    number = made.get("id") or next(
+        one["id"] for one in boss.get("/api/users")["users"] if one["username"] == "gone"
+    )
+    boss("DELETE", f"/api/users/{number}")
+    for _ in range(50):
+        if asked:
+            break
+        time.sleep(0.05)
+    assert len(asked) == 1
+    assert "gone" not in {one["username"] for one in boss.get("/api/users")["users"]}

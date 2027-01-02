@@ -106,8 +106,8 @@ class Ctx:
         """The visitor's address, used to limit password guesses."""
         forwarded = self.request.headers.get("x-forwarded-for") if config.TRUST_PROXY else None
         if forwarded:  # the last entry was added by our own proxy; earlier ones could be made up
-            return forwarded.split(",")[-1].strip()
-        return self.request.client.host if self.request.client else "?"
+            return auth.home_of(forwarded.split(",")[-1].strip())
+        return auth.home_of(self.request.client.host if self.request.client else "?")
 
     @property
     def https(self):
@@ -166,14 +166,17 @@ class Ctx:
 
 TOO_LARGE = f"That's too large. The limit is {config.MAX_UPLOAD // 1048576} MB."
 UNREADABLE = "That request couldn't be read."
+MOST_FROM_STRANGERS = (
+    64 * 1024
+)  # bytes. Without an account there is nothing to send but a name and a password
 
 
-async def _read_json(request):
-    """The JSON object in a request. Stops as soon as it is too large, whatever size it claimed to be."""
+async def _read_json(request, most):
+    """The JSON object in a request. Stops as soon as it is larger than `most` bytes, whatever size it claimed to be."""
     pieces, size = [], 0
     async for piece in request.stream():
         size += len(piece)
-        if size > config.MAX_UPLOAD:
+        if size > most:
             raise Fail(TOO_LARGE, 413)
         pieces.append(piece)
     raw = b"".join(pieces)
@@ -208,6 +211,10 @@ async def _read_form(request):
     return data, files
 
 
+DISK_FULL = "The server's disk is almost full, so nothing more can be added. An admin has to make room first."
+LOOK_EVERY = 50_000_000  # bytes of a large file between two looks at how full the disk is
+
+
 async def _read_to_disk(request):
     """A large file that was sent as it is, as (data, files) with the place on disk instead of its bytes.
 
@@ -215,6 +222,9 @@ async def _read_to_disk(request):
     doesn't, the endpoint removes it.
     """
     config.QUEUE_DIR.mkdir(parents=True, exist_ok=True)
+    said = request.headers.get("content-length") or ""
+    if not config.has_room(int(said) if said.isdecimal() else 0):
+        raise Fail(DISK_FULL, 507)
     place, size = config.QUEUE_DIR / f"upload-{secrets.token_urlsafe(12)}", 0
     try:
         with place.open("wb") as file:
@@ -222,6 +232,8 @@ async def _read_to_disk(request):
                 size += len(piece)
                 if size > config.MAX_IMPORT:
                     raise Fail(f"That's too large. The limit is {config.MAX_IMPORT // 1048576} MB.", 413)
+                if size // LOOK_EVERY != (size - len(piece)) // LOOK_EVERY and not config.has_room():
+                    raise Fail(DISK_FULL, 507)
                 file.write(piece)
     except BaseException:
         place.unlink(missing_ok=True)
@@ -229,18 +241,42 @@ async def _read_to_disk(request):
     return dict(request.query_params), {"file": [(request.query_params.get("name") or "file", place)]}
 
 
-async def _read_request(request, to_disk=False):
-    """What was sent, as (data, files). Refuses requests that another website made in someone's name."""
-    # A browser lets another site send a form here with the person's cookie, but not add this header.
-    if request.headers.get("x-ladle") != "1":
-        raise Fail("That request didn't come from the app.", 403)
+async def _read_request(request, need, to_disk=False):
+    """What was sent, as (data, files)."""
     if to_disk:
         return await _read_to_disk(request)
-    if int(request.headers.get("content-length") or 0) > config.MAX_UPLOAD:
+    most = config.MAX_UPLOAD if need else MOST_FROM_STRANGERS
+    said = request.headers.get("content-length") or "0"
+    if not said.isdecimal() or int(said) > most:
         raise Fail(TOO_LARGE, 413)
-    if request.headers.get("content-type", "").startswith("multipart/"):
+    if need and request.headers.get("content-type", "").startswith("multipart/"):
         return await _read_form(request)
-    return await _read_json(request), {}
+    return await _read_json(request, most), {}
+
+
+def _person(con, request, need, companion):
+    """Who asks, as a row of users, or None. Refuses somebody who isn't allowed to."""
+    user = auth.user_for(con, request.cookies.get(auth.COOKIE))
+    if companion and not user:
+        user = auth.companion_for(con, request.headers.get("authorization"))
+    if need and not user:
+        raise Fail("Sign in to do that.", 401)
+    if need == "admin" and not user["is_admin"]:
+        raise Fail("Only an admin can do that.", 403)
+    return user
+
+
+def _let_in(request, need, companion):
+    """Refuse what will be refused anyway before reading what was sent, so a stranger can't fill the memory or the disk.
+
+    Also refuses requests that another website made in someone's name: a browser lets another site send a form here with
+    the person's cookie, but not add this header.
+    """
+    if request.headers.get("x-ladle") != "1":
+        raise Fail("That request didn't come from the app.", 403)
+    if need:
+        with db.session() as con:
+            _person(con, request, need, companion)
 
 
 # --- routes --------------------------------------------------------------------------------------
@@ -282,13 +318,7 @@ def route(path, method="GET", need=None, slow=False, companion=False, to_disk=Fa
         def work(request, data, files):
             """Runs in a worker thread, because the database and pictures would hold up other visitors."""
             with db.session() as con:
-                user = auth.user_for(con, request.cookies.get(auth.COOKIE))
-                if companion and not user:
-                    user = auth.companion_for(con, request.headers.get("authorization"))
-                if need and not user:
-                    raise Fail("Sign in to do that.", 401)
-                if need == "admin" and not user["is_admin"]:
-                    raise Fail("Only an admin can do that.", 403)
+                user = _person(con, request, need, companion)
                 ctx = Ctx(request, con, user, db.get_settings(con), data, files)
                 if method != "GET" and not slow:
                     ctx.lock()
@@ -301,7 +331,10 @@ def route(path, method="GET", need=None, slow=False, companion=False, to_disk=Fa
             """Reads the request, runs the handler, and turns anything that goes wrong into an answer."""
             files: dict = {}
             try:
-                data, files = await _read_request(request, to_disk) if method != "GET" else ({}, {})
+                data: dict = {}
+                if method != "GET":
+                    await run_in_threadpool(_let_in, request, need, companion)
+                    data, files = await _read_request(request, need, to_disk)
                 return await run_in_threadpool(work, request, data, files)
             except Fail as e:
                 return JSONResponse({"error": str(e), **e.extra}, e.status)

@@ -13,6 +13,9 @@ Nothing here guesses. What doesn't look like a recipe is left out.
 """
 
 import re
+import threading
+import time
+from itertools import islice
 
 from .ingredients import QTY, normalise_fractions
 from .text import BULLETS, clean, minutes, rows_of, servings, strip_number, words_of
@@ -113,6 +116,39 @@ def _marks(tag):
     return " ".join(str(one) for one in found if one)
 
 
+MOST_TAGS = 15_000  # of one page. The largest of over a thousand real ones has 7,300
+
+
+def shorten(html):
+    """Cut off the end of a page, text or bytes, that is made of far more parts than any real one.
+
+    What is done for a page takes longer the more parts it has, and for some of it much longer. Without this, a page that
+    somebody made for it could keep the server busy for hours.
+    """
+    parts = re.finditer(rb"<[a-zA-Z]" if isinstance(html, bytes) else r"<[a-zA-Z]", html)
+    end = next(islice(parts, MOST_TAGS, None), None)
+    return html[: end.start()] if end else html
+
+
+SECONDS = 15  # of computing for one page. Real ones take a tenth of a second, and a small computer is ten times slower
+_clock = threading.local()
+
+
+class TakesTooLong(Exception):
+    """A page is built in such a way that reading it would take minutes."""
+
+
+def start_clock():
+    """Begin with a page. From now on this thread has SECONDS for it, not counting the time that others keep it waiting."""
+    _clock.end = time.thread_time() + SECONDS
+
+
+def look_at_clock():
+    """Stop with TakesTooLong when the time is up. Called from everything here that is done over and over."""
+    if time.thread_time() > getattr(_clock, "end", float("inf")):
+        raise TakesTooLong("This page takes too long to read.")
+
+
 def strip_chrome(soup):
     """Remove menus, scripts, forms and the like. Changes the page it is given."""
     for tag in soup(NOT_CONTENT):
@@ -130,6 +166,7 @@ def strip_chrome(soup):
 def _wrap_loose_text(soup):
     """Put text that stands between lists, without a paragraph of its own, into one."""
     for box in soup.find_all(("div", "td", "section", "article", "blockquote")):
+        look_at_clock()
         if not box.find(["ul", "ol", "p", "div", "table", *HEADINGS], recursive=False):
             continue
         run: list = []
@@ -174,6 +211,7 @@ BLOCKS = (
 
 def _said(tag):
     """The words of a tag on one line."""
+    look_at_clock()
     return clean(re.sub(r"\(\s+", "(", tag.get_text(" ")))
 
 
@@ -189,6 +227,7 @@ def _rows_in(box, method=False):
     """What is in a part of a page, one row each, in reading order, as (tag, text, whether it is a heading)."""
     out, taken = [], set()
     for tag in [box, *box.find_all(BLOCKS)]:
+        look_at_clock()
         if id(tag) in taken or any(id(parent) in taken for parent in tag.parents):
             continue
         if tag.name in HEADINGS:
@@ -507,7 +546,12 @@ def page_facts(soup):
 def _outermost(tags):
     """Without the tags that are inside another one of them."""
     ids = {id(tag) for tag in tags}
-    return [tag for tag in tags if not any(id(parent) in ids for parent in tag.parents)]
+    out = []
+    for tag in tags:
+        look_at_clock()
+        if not any(id(parent) in ids for parent in tag.parents):
+            out.append(tag)
+    return out
 
 
 def _marked(soup, mark):
@@ -517,7 +561,7 @@ def _marked(soup, mark):
     )
     parts: list = []
     seen: list[set] = []
-    for tag in found:
+    for tag in found[:MOST_TRIED]:
         words = set(re.findall(r"[^\W\d]{3,}", _said(tag).lower()))
         if not words or (len(words) > 6 and any(len(words & before) > 0.75 * len(words) for before in seen)):
             continue
@@ -539,13 +583,20 @@ def _from_marks(soup, mark, method):
     return rows
 
 
+MOST_TRIED = 40  # places on a page that could be the start of the ingredients or the method
+
+
 def _below_heading(soup, pattern, method):
     """Rows below the heading that says "Ingredients" or "Method". Every place that fits is tried; the best one wins."""
-    best, best_score = [], 0.0
+    best, best_score, tried = [], 0.0, 0
     for heading in soup.find_all([*HEADINGS, "strong", "b", "p", "div", "span", "summary", "dt", "legend"]):
+        look_at_clock()
         text = clean(heading.get_text(" ")) if len(heading.find_all(True)) < 6 else ""
         if not text or len(text) > 60 or not pattern.match(text) or heading.find_parent("a"):
             continue
+        tried += 1
+        if tried > MOST_TRIED:
+            break
         rows = _after(heading, method)
         found = _steps(rows) if method else _ingredients(rows)
         value = (
@@ -724,6 +775,7 @@ def _notes_below_heading(soup):
     order = {id(tag): place for place, tag in enumerate(soup.find_all(True))}
     first = min(order[id(tag)] for tag in methods)
     for heading in soup.find_all([*HEADINGS, "strong", "b", "p", "div", "span"]):
+        look_at_clock()
         if (
             not _is_title(heading, NOTES_TITLE)
             or order[id(heading)] < first

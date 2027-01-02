@@ -9,6 +9,7 @@ Each rule here comes from a real page. They only take away what is certainly not
 
 import re
 
+from .text import BEHIND_A_MEASURE
 from .ingredients import VOL, WEIGHT, normalise_fractions, parse
 
 # --- how much it makes ---------------------------------------------------------------------------
@@ -57,7 +58,9 @@ def servings_of(number, text, title=""):
     said = normalise_fractions(text or "")
     if not number or not said or re.search(r"serv|people|portion|person", said, re.I):
         return number, text
-    if MEASURED.match(said):
+    if MEASURED.match(said) and not BEHIND_A_MEASURE.match(
+        said
+    ):  # "5 cups (about 120 crackers)" says how many
         by_the_cup = re.search(r"\bcups?\b", said, re.I) and (4 <= number <= 30 or ONE_CUP_EACH.search(title))
         return (number if by_the_cup else None), text
     if (

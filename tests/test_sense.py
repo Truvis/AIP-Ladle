@@ -6,11 +6,12 @@ Every example here is from a real page.
 import pytest
 from conftest import ROOT
 
-from app import db, dishes, gaps, nutrition, sense, vocab
+from app import db, dishes, gaps, importer, nutrition, sense, vocab
+from app.text import servings
 
 
 @pytest.mark.parametrize(
-    "number, said, title, servings, text",
+    "number, said, title, serves, text",
     [
         (1, "1 loaf", "Banana Bread", 10, "1 loaf, about 10 slices"),
         (2, "2 loaves", "Sourdough", 20, "2 loaves, about 20 slices"),
@@ -36,9 +37,9 @@ from app import db, dishes, gaps, nutrition, sense, vocab
         (None, "", "Stew", None, ""),
     ],
 )
-def test_how_many_it_serves(number, said, title, servings, text):
+def test_how_many_it_serves(number, said, title, serves, text):
     """What a recipe makes isn't always for how many it is."""
-    assert sense.servings_of(number, said, title) == (servings, text)
+    assert sense.servings_of(number, said, title) == (serves, text)
 
 
 def rows(*texts, section=""):
@@ -167,3 +168,32 @@ def test_every_cause_has_something_to_do():
     for name, (title, text, fix) in gaps.CAUSES.items():
         assert title and text.endswith("."), name
         assert fix == "edit" or f"'{fix}'" in page, (name, fix)
+
+
+def test_what_stands_behind_a_measure():
+    """ "3 cups (serves 6)" is for six. Another measure in the brackets says nothing about how many it is for."""
+    for text, number in (
+        ("5 cups (about 120 to 160 crackers)", 120),
+        ("3 cups (serves 6)", 6),
+        ("2 quarts (8 servings)", 8),
+        ("750 g (about 20 pieces)", 20),
+        ("2 cups (480 ml)", 2),
+        ("2 cups (16 tablespoons)", 2),
+        ("1 pound (450 - 500 g)", 1),
+        ("1 loaf (12 slices)", 12),
+    ):
+        assert servings(text)[0] == number, text
+    assert sense.servings_of(120, "5 cups (about 120 to 160 crackers)", "Crackers")[0] == 120
+    assert sense.servings_of(2, "2 cups (480 ml)", "Ranch Dressing")[0] is None
+
+
+def test_ingredients_in_groups():
+    """Some sites publish a list for each part of the dish. Only the last of them used to arrive."""
+    groups = [["2 eggs", "1 cup milk"], ["3 cups flour"], "1 tsp salt"]
+    found = importer.from_schema({"name": "Cake", "recipeIngredient": groups}, "https://example.com/")
+    assert [row["text"] for row in found["ingredients"]] == [
+        "2 eggs",
+        "1 cup milk",
+        "3 cups flour",
+        "1 tsp salt",
+    ]

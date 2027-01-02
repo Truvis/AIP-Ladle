@@ -85,3 +85,31 @@ def test_every_part_is_in_the_architecture():
     parts += [f"tests/{file.name}" for file in (ROOT / "tests").glob("test_*.py")]
     missing = [part for part in parts if part not in text]
     assert not missing, missing
+
+
+def test_links_in_the_documentation_lead_somewhere():
+    """Links within the README and docs/ have a heading or a file at the other end, written the way GitHub does it."""
+    wrong = []
+    for file in (ROOT / "README.md", *(ROOT / "docs").glob("*.md")):
+        text = re.sub(r"```.*?```", "", file.read_text("utf-8"), flags=re.S)
+        headings = re.findall(r"^#+ (.+)$", text, re.M)
+        places = {re.sub(r"[^\w\- ]", "", heading.lower()).strip().replace(" ", "-") for heading in headings}
+        for link in re.findall(r"\]\(([^)\s]+)\)", text):
+            if link.startswith("#"):
+                found = link[1:] in places
+            else:
+                found = link.startswith(("https://", "mailto:")) or (file.parent / link).exists()
+            if not found:
+                wrong.append(f"{file.name}: {link}")
+    assert not wrong, wrong
+
+
+def test_both_ways_to_start_it_take_the_same_settings():
+    """docker-compose.yml and docker-compose.release.yml only differ in where the images come from."""
+
+    def settings(name):
+        """Every line of a file without its images and its first remarks."""
+        lines = (ROOT / name).read_text("utf-8").splitlines()
+        return [line for line in lines if line.strip() and not re.match(r"#|\s+(image|build): ", line)]
+
+    assert settings("docker-compose.yml") == settings("docker-compose.release.yml")

@@ -1,7 +1,7 @@
 services:
   ladle:
     build: .
-    image: ladle:1.13.1
+    image: ladle:1.14.0
     container_name: ladle
     restart: unless-stopped
     ports:
@@ -48,7 +48,7 @@ services:
   # data and isn't reachable from outside. To do without it, see "Sites that refuse" in the README.
   browser:
     build: ./browser
-    image: ladle-browser:1.13.1
+    image: ladle-browser:1.14.0
     container_name: ladle-browser
     restart: unless-stopped
     environment:

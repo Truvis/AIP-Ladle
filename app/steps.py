@@ -30,6 +30,11 @@ from .ingredients import NUMBER, UNITS, VOL, WEIGHT, add_amounts, heading_places
 from .vocab import DESCRIPTORS, HEAD_ENDS, TOO_GENERAL, key, strip_descriptors, tokens
 
 # Last words that say too little on their own: "powder" could be any of three ingredients.
+MOST_TEXT = (
+    40_000  # characters of a method that are looked at. The longest of over a thousand real ones has 6,000
+)
+MOST_TIMES = 30  # that one name is looked at in one step
+NEAR = 300  # characters before and behind a name that can say how much of it is meant
 VAGUE = set(
     "powder sauce seed juice water cheese flake leaf paste extract pepper syrup breast thigh oil".split()
 )
@@ -487,11 +492,14 @@ class _Text:
         self.away = [found.span() for found in AWAY.finditer(text)]
         self.greasing = [found.span() for found in GREASING.finditer(text)]
         self.taken = [word == "|" for word, _, _ in self.words]
+        self.at: dict[str, list[int]] = {}  # {word: its places in self.words}
+        for place, (word, _, _) in enumerate(self.words):
+            self.at.setdefault(word, []).append(place)
 
     def find(self, name):
         """Each place where a name stands that isn't part of a longer one found before, as (first word, last word + 1)."""
         wanted, out = name.split(), []
-        for first in range(len(self.words) - len(wanted) + 1):
+        for first in self.at.get(wanted[0], ()) if wanted else ():
             last = first + len(wanted)
             if [word for word, _, _ in self.words[first:last]] == wanted and not any(self.taken[first:last]):
                 out.append((first, last))
@@ -535,7 +543,7 @@ class _Text:
     def _how_much(self, lines, start, end, last):
         """What stands before the name, without the words that only describe it: "1 tbsp" of "1 tbsp of the olive oil"."""
         known = {word for line in lines for word in tokens(line.original)}
-        behind = self.text[end:]
+        behind = self.text[end : end + NEAR]
         if AS_NEEDED.match(behind):
             return ("besides",)
         if re.match(
@@ -546,7 +554,7 @@ class _Text:
         if found:
             read = parse(f"{found.group(1)} x")
             return ("is", read["qty"], read["qty_max"], read["unit"])
-        before, of = re.split(r"[.;:!?](?!\d)", self.text[:start])[-1].rstrip(), ""
+        before, of = re.split(r"[.;:!?](?!\d)", self.text[max(0, start - NEAR) : start])[-1].rstrip(), ""
         while True:
             word = re.search(r"(?:^|\s)([^\W\d_]+(?:['’-][^\W\d_]+)*),?$", before)
             if not word:
@@ -604,7 +612,7 @@ class _Text:
             return
         verb = self.words[place][0]
         between = self.text[self.words[place][2] : start]
-        after = re.split(r"[.;!?](?!\d)", self.text[end:])[0]
+        after = re.split(r"[.;!?](?!\d)", self.text[end : end + NEAR])[0]
         then = re.search(rf"\b(?:and|then)\s+(?:then\s+)?(?:{'|'.join(PUTTING)})\b", after, re.I)
         out.ready = verb in READYING and not WITH.search(between) and not then
         out.puts = verb in PUTTING - TO_IT and not ONTO.search(between) or bool(verb in READYING and then)
@@ -642,7 +650,7 @@ def _find(text, lines):
         """Keep each place where a name of these lines stands."""
         places = text.find(name)
         text.take(places)
-        said = [text.said(same, first, last, many) for first, last in places]
+        said = [text.said(same, first, last, many) for first, last in places[:MOST_TIMES]]
         out.extend(filter(None, said))
         if places:
             found.update(line.place for line in same)
@@ -960,7 +968,10 @@ def explain(steps, ingredients, notes="", title=""):
         notes    the notes the step points at, "" when it doesn't, None when the recipe doesn't have them
     """
     lines = _lines(steps, ingredients)
-    texts = [_tidy(step["text"]) for step in steps]
+    texts, room = [], MOST_TEXT
+    for step in steps:
+        texts.append(_tidy(step["text"][: max(0, room)]))
+        room -= len(step["text"])
     said = [_find(_without_title(text, lines), lines) for text in texts]
     # Read once to see what is used in several steps, and then again knowing that
     first = _Reader(lines)
@@ -1125,7 +1136,7 @@ def _meant(pattern, text):
     """
     away = [found.span() for found in AWAY.finditer(text)]
     for found in pattern.finditer(text):
-        before = re.split(r"[.;!?]", text[: found.end()])[-1]
+        before = re.split(r"[.;!?]", text[max(0, found.end() - NEAR) : found.end()])[-1]
         verbs = [word for word in re.finditer(r"[^\W\d_]+", before) if set(tokens(word.group())) & VERBS]
         if not verbs or any(a <= found.start() < b for a, b in away):
             continue

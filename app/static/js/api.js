@@ -75,7 +75,7 @@ export function useSession(session) {
 }
 
 /** How the site looks for somebody who never chose: the same as in theme.js and manage.py. */
-export const LOOK = { theme: 'auto', pattern: 'herbs', strength: 'medium' }
+export const LOOK = { theme: 'auto', pattern: 'wood', strength: 'medium' }
 
 /** Changes one of the things above. app.css does the rest. theme.js reads the saved value before the next page paints. */
 export function setLook(name, value) {

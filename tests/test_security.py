@@ -4,6 +4,7 @@ The rules for who sees which recipe are in test_combinations.py and test_sharing
 test_access.py.
 """
 
+import contextlib
 import io
 import json
 import os
@@ -285,3 +286,162 @@ def test_a_request_from_another_site_is_refused(people):
     """A page elsewhere can make a browser send a form here with the cookie, but not with our header."""
     answer = people["admin"].s.post(people["admin"].base + "/api/pantry", json={"add": "salt"})
     assert answer.status_code == 403
+
+
+def _send_raw(base, head, body=b""):
+    """Send a request exactly as written, and return the answer's first line. For what no normal program would send."""
+    place = base.split("//")[1].split(":")
+    with socket.create_connection((place[0], int(place[1])), timeout=10) as line:
+        line.sendall(head.encode() + b"\r\n\r\n" + body)
+        return line.recv(200).split(b"\r\n")[0].decode()
+
+
+def test_a_stranger_cannot_make_the_server_read_something_large(people):
+    """Who isn't signed in is refused before anything they send is read or written to the disk."""
+    base = people["admin"].base
+    for path in ("/api/recipes", "/api/images", "/api/import", "/api/import/upload"):
+        head = f"POST {path} HTTP/1.1\r\nHost: x\r\nX-Ladle: 1\r\nContent-Type: application/json\r\nContent-Length: 15000000"
+        # Only the head is sent. An answer means that the server didn't wait for the rest
+        assert _send_raw(base, head).split()[1] in ("401", "404", "405"), path
+    head = "POST /api/login HTTP/1.1\r\nHost: x\r\nX-Ladle: 1\r\nContent-Type: application/json\r\nContent-Length: "
+    assert " 413 " in _send_raw(base, head + "100000")
+    assert (
+        requests.post(
+            f"{base}/api/login", data=(b"x" * 9000 for _ in range(12)), headers={"X-Ladle": "1"}, timeout=10
+        ).status_code
+        == 413
+    )  # without saying beforehand how much it will be
+
+
+def test_strangers_are_not_told_the_version(people):
+    """Which version runs here is for who uses it. It would tell a stranger which old mistakes to try."""
+    base, known = people["admin"].base, people["admin"]("GET", "/api/boot")["version"]
+    assert known
+    for path in ("/health", "/api/boot", "/sw.js", "/", "/manifest.webmanifest"):
+        assert known not in requests.get(base + path, timeout=10).text, path
+
+
+def test_one_home_counts_as_one_address():
+    """Somebody with IPv6 has billions of addresses. Guessing passwords from each of them in turn mustn't help."""
+    assert auth.home_of("2001:db8:1:2:aaaa::1") == auth.home_of("2001:db8:1:2:bbbb::9")
+    assert auth.home_of("2001:db8:1:2::1") != auth.home_of("2001:db8:1:3::1")
+    assert auth.home_of("203.0.113.7") == auth.home_of("::ffff:203.0.113.7") == "203.0.113.7"
+    assert auth.home_of("203.0.113.8") != auth.home_of("203.0.113.7")
+    assert auth.home_of("fe80::1%eth0") == auth.home_of("fe80::2")
+    assert len(auth.home_of("x" * 5000)) < 100
+
+
+@pytest.mark.parametrize("program", ["app/download.py", "browser/serve.py"])
+def test_home_addresses_in_disguise(program):
+    """An IPv6 address can carry an IPv4 one. If that leads into a home network, it is refused too, by both programs."""
+    source = (ROOT / program).read_text("utf-8")
+    start = source.index("TRANSLATED = ")
+    code = source[start : source.index("\n\n\n", source.index("def is_public"))]
+    found: dict = {}
+    exec("import ipaddress\n" + code, found)  # alone, because the browser's program needs what isn't here
+    inside = [
+        "192.168.1.1",
+        "10.0.0.1",
+        "127.0.0.1",
+        "169.254.169.254",
+        "::1",
+        "fd00::1",
+        "fe80::1%eth0",
+        "0.0.0.0",
+    ]
+    inside += [
+        "::ffff:192.168.1.1",
+        "64:ff9b::192.168.1.1",
+        "64:ff9b::127.0.0.1",
+        "2002:c0a8:0101::1",
+        "224.0.0.1",
+        "ff02::1",
+    ]
+    for address in inside:
+        assert not found["is_public"](address), address
+    for address in ("93.184.216.34", "2606:4700::1111", "64:ff9b::93.184.216.34", "::ffff:93.184.216.34"):
+        assert found["is_public"](address), address
+
+
+def test_only_kinds_of_pictures_that_photos_come_as():
+    """Pillow also opens files that start other programs, such as EPS. Those are never given to it."""
+    page = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 9 9\n%%EndComments\nshowpage\n%%EOF"
+    for read in (images.save, images.open_safely):
+        with pytest.raises(Exception):  # noqa: B017 - any refusal is good
+            read(page)
+    assert images.measure(page) is None
+    out = io.BytesIO()
+    Image.new("RGB", (9000, 50), "red").save(out, "JPEG")
+    assert images.measure(out.getvalue())[:2] == (9000, 50)
+
+
+def test_a_full_disk_takes_nothing_more(people, monkeypatch):
+    """Uploads stop while there is room left for the database and the backup. The rest goes on working."""
+    from app import config
+
+    monkeypatch.setattr(config.shutil, "disk_usage", lambda _: type("Disk", (), {"free": 200_000_000}))
+    assert not config.has_room()
+    out = io.BytesIO()
+    Image.new("RGB", (50, 50), "red").save(out, "PNG")
+    with pytest.raises(ValueError, match="disk"):
+        images.save(out.getvalue())
+    monkeypatch.setattr(config.shutil, "disk_usage", lambda _: type("Disk", (), {"free": 2_000_000_000}))
+    assert config.has_room(1_000_000_000) and not config.has_room(1_900_000_000)
+
+
+SLOW = [
+    "a ",
+    "1 ",
+    "½",
+    ",",
+    "-",
+    "( ",
+    "and ",
+    "min ",
+    "http://a",
+    "1 cup ",
+    "| ",
+    "or ",
+    "aa, ",
+    '"',
+    "1/",
+    "chicken or ",
+]
+
+
+@pytest.mark.parametrize("piece", SLOW)
+def test_text_that_is_made_to_be_slow(piece, people):
+    """One page or pasted text of a few thousand odd characters once kept the server busy for minutes."""
+    bulk = piece * (60_000 // len(piece))
+    data = {"@context": "https://schema.org", "@type": "Recipe", "name": "Soup " + bulk, "recipeYield": bulk}
+    data |= {"recipeIngredient": ["1 cup milk", bulk, bulk], "prepTime": bulk, "keywords": bulk}
+    data |= {"recipeInstructions": [{"@type": "HowToStep", "text": bulk}], "recipeCategory": bulk}
+    page = (
+        f'<h1>Soup</h1><script type="application/ld+json">{json.dumps(data)}</script><ul><li>{bulk}</li></ul>'
+    )
+    line = (piece * 500)[:500]
+    recipe = {"title": "Slow soup", "ingredients": [{"text": line}] * 40, "steps": [{"text": line * 8}] * 10}
+    member, began = people["ana"], time.monotonic()
+    member.raw("POST", "/api/import", {"url": "https://example.com/soup", "html": page})
+    member.raw("POST", "/api/import", {"text": f"Soup\n\nIngredients\n1 cup milk\n{bulk}\n\nMethod\n{bulk}"})
+    answer = member.raw("POST", "/api/recipes", recipe)
+    assert time.monotonic() - began < 15
+    if answer.ok:
+        member("DELETE", f"/api/recipes/{answer.json()['id']}")
+
+
+@pytest.mark.parametrize(
+    "piece", ["<h2>Ingredients</h2><ul><li>1 cup milk</li></ul>", "<div class='ingredients'>1 ", "<b>Method"]
+)
+def test_pages_that_are_built_to_be_slow(piece, monkeypatch):
+    """A page of a hundred thousand parts once took many minutes to read. Now a page is cut, and has its time."""
+    from app import importer, page
+
+    assert page.shorten("<p>a") == "<p>a" and page.shorten(b"<p>a") == b"<p>a"
+    html = "<html><body><h1>Soup</h1>" + piece * 100_000
+    assert page.shorten(html.encode()).decode() == page.shorten(html) != html
+    monkeypatch.setattr(page, "SECONDS", 1)
+    began = time.monotonic()
+    with contextlib.suppress(importer.ImportProblem):
+        importer.read_html(html, "https://example.com/soup")
+    assert time.monotonic() - began < 12

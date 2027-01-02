@@ -32,6 +32,8 @@ The most useful source was Mealie's own user survey (October 2024), where people
 | Mail a recipe, print it, keep it as a file | Mail from the site; PDF, Word, web page, Markdown and text, for one recipe or a whole collection |
 | Invite people, reset a forgotten password | By mail, or with a link to pass on |
 | Families and friends on one site, each with their own recipes | Households. People can be in several, and see the public recipes too |
+| Share a collection with another family, or with somebody who has no account | With a person, a household or by link, to look or to add to |
+| Know why something is missing from a recipe | Settings, Tools says what caused it, and has the button that fixes it |
 | Correct the nutrition | Per recipe, and in the table of foods it is worked out from |
 
 ## Design decisions
@@ -47,6 +49,9 @@ The most useful source was Mealie's own user survey (October 2024), where people
 - **Links to private network addresses are refused**, so the importer can't be used to reach other machines on your network.
 
 - **Substitutes stay out of the way.** They show when somebody asks, and never become part of the recipe, its tags or a list. The label changes by the difference between the substitute and the ingredient, which also works when its numbers came from a site.
+- **The pattern stays behind the text.** Pictures of wood and stone were tried and taken out again: they colored the whole page. So the grain is drawn as thin lines, in the site's own green, and each text color is measured against it.
+- **Sharing a collection lets people read, and nothing more.** Only the owner of a private recipe can pass it on, so adding to somebody's collection never shows more than was meant.
+- **The site looks after itself.** A backup that was never opened isn't one, so each night's is tried out before an older one goes.
 - **Nutrition can be checked.** Each food names the entry of the official table behind it, and everything can be changed in the app. Of the ingredient lines in published recipes, 93% are foods with an entry of their own.
 - **Substitutes say what stands behind them**, and "usual practice" when it is only that.
 - **A household recipe is a private one that more people see**, not a public one with exceptions. A mistake then hides something, instead of showing it.
@@ -60,7 +65,7 @@ The most useful source was Mealie's own user survey (October 2024), where people
 
 | | |
 |---|---|
-| Ground | White, or near-black green in dark mode. No boxes around things that don't need one |
+| Ground | White with a little green and the faint grain of a wood table, or near-black green in dark mode. Herbs, checks or plain white for who prefers that. No boxes around things that don't need one |
 | Color | One green, `#1b7a43`, for what can be pressed and what is on. Tomato red only for hearts and deleting |
 | Type | DM Sans. Fractions come from Source Sans 3, because DM Sans doesn't have thirds and eighths |
 | Memorable part | Amounts line up in a column of their own, so a cook can scan down them |

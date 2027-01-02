@@ -130,6 +130,8 @@ Four rules hold everywhere: a recipe page shows only what the recipe says or mak
 - The files of the interface have a code in their address that stands for what is in them (`STAMP` in `app/main.py`), and browsers keep them for good. Nothing has to be done for that when a file changes: the code is worked out at the start.
 - Pictures are kept in two sizes, and lists use the small one.
 
+Everything that reads what others wrote needs a limit, because some text takes time that grows with the square of its length. `LONGEST` in `app/ingredients.py` and `app/vocab.py`, `MOST_TEXT` in `app/steps.py`, `_within_reason()` in `app/importer.py`, and `MOST_TAGS` and the clock in `app/page.py` are those limits. They are many times what real recipes need. A new pattern that looks for something in a page goes through `test_text_that_is_made_to_be_slow`.
+
 ## Substitutes
 
 The list starts from `app/substitutes_seed.txt` and lives in the table `substitutes`, where an admin can change it. `for_items()` in `app/substitutes.py` compares the amount of a line with the amount a substitute is written for, by weight, and gives both with their nutrition. The page asks for this only when somebody presses the arrows or opens Nutrition. What they pick stays in their browser (`app/static/js/substitutes.js`), so there is nothing on the server that could end up in tags or lists. The label is the recipe's own numbers plus the difference.
@@ -162,11 +164,13 @@ Exchange Online doesn't take a password from programs. With `mail_method` set to
 
 Each ingredient line becomes an amount, a unit and the rest. `Vocab.food_for()` in `app/vocab.py` finds which *food* the rest is, such as chicken thighs. A food can point to a *tag*, such as chicken. Lists use foods; tags and filters use tags.
 
-The dictionary starts from `app/vocab_seed.txt` and `app/tag_seed.txt`, and then lives in the database. When an admin changes a name, `refresh()` in `app/vocab.py` applies it to every recipe. To give sites that already run more foods, add them to `app/vocab_seed.txt` with one more `+` in front than the last ones have and raise `VERSION` in `app/vocab.py`.
+The dictionary starts from `app/vocab_seed.txt` and `app/tag_seed.txt`, and then lives in the database. When an admin changes a name, `catch_up()` in `app/upkeep.py` applies it to the recipes it can matter to. To give sites that already run more foods, add them to `app/vocab_seed.txt` with one more `+` in front than the last ones have and raise `VERSION` in `app/vocab.py`.
 
 ## A new version
 
-Raise `VERSION` in `app/__init__.py` and the tags in `docker-compose.yml`, and write what changed at the top of `app/changes.md`. Settings, About shows both.
+Raise `VERSION` in `app/__init__.py`, the two image tags in `docker-compose.yml` and the one in `README.md` (Without internet), and write what changed at the top of `app/changes.md`. Settings, About shows both.
+
+Every push to `main` makes GitHub build both images, for amd64 and arm64, and publish them as `latest` (`.github/workflows/docker-publish.yml`). `docker-compose.release.yml` uses those. So what is on `main` is what people get with `docker compose pull`.
 
 ## The interface
 
@@ -190,7 +194,7 @@ Raise `VERSION` in `app/__init__.py` and the tags in `docker-compose.yml`, and w
 | `progress.js`, `timers.js` | What is checked off while cooking, and kitchen timers |
 | `pages/` | One file for each part of the site |
 
-`app/static/app.css` starts with the colors and sizes. Dark mode only changes those. `app/static/sw.js` keeps copies for offline use; the server fills in its list of files.
+`app/static/app.css` starts with the colors and sizes. Dark mode and the patterns behind the pages only change those. `app/static/sw.js` keeps copies for offline use; the server fills in its list of files.
 
 A page is a function that draws into the element it is given and may return a cleanup function. The comment at the top of `router.js` has the details.
 
@@ -243,7 +247,7 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_remote_ui.py` | Opening a page of a difficult site inside Ladle, and answering it there |
 | `tests/test_households.py` | Who sees what, switching, managing, searching by household |
 | `tests/test_sharing.py` | Shared collections: every person, kind of recipe and way of sharing |
-| `tests/test_security.py` | Who can reach which address, thousands of nonsense requests, sessions, limits |
+| `tests/test_security.py` | Who can reach which address, thousands of nonsense requests, sessions, limits, and text, pages and files that are made to do harm |
 | `tests/test_gaps.py` | Why something is missing, and filling it in |
 | `tests/test_sense.py` | What can't be right: servings, doubled lists, units, and the food for an amount |
 | `tests/test_care.py` | The nightly check, and what is thrown away |

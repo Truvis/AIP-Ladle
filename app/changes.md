@@ -1,7 +1,14 @@
 # What changed in each version, newest first. The interface shows this under Settings, About.
 
+## 1.14.0, 2027-01-01
+- The pattern behind the pages is the faint grain of a wood table now, in thin green lines, with no two boards alike. The herbs are scattered at random and are fainter too. Checks and plain white are still there, under Settings, Preferences. Tiles are gone.
+- A security review of everything that can be typed, uploaded or sent, and of the rest of the code. What it found is fixed. The README lists it, under Security.
+- Recipes from 664 sites were compared with what is known to be right. Sites that publish a list of ingredients for each part of a dish come in with all of them, where only the last list used to arrive. "3 cups (serves 6)" is for six.
+- Pages and texts of an absurd length are cut instead of keeping the server busy.
+- The README starts with how to set Ladle up, and what to do first.
+
 ## 1.13.1, 2027-01-01
-- The pages are white with a little green, and have a faint pattern of herbs. Under Settings, Preferences you can take checks or tiles instead, choose how strongly it shows, or go back to plain white. The wood, butcher block and stone of 1.13.0 are gone again.
+- The pages are white with a little green, and have a faint pattern of herbs. Under Settings, Preferences you can choose another one, choose how strongly it shows, or go back to plain white. The wood, butcher block and stone of 1.13.0 are gone again.
 - On a phone, text no longer peeks out below the bar with the Save button.
 
 ## 1.12.0, 2027-01-01

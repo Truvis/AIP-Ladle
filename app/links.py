@@ -12,8 +12,8 @@ from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
-from .importer import is_recipe, same_page, tidy_url, walk
-from .page import strip_chrome
+from .importer import is_recipe, same_page, tidy_url, walk, without_menus
+from .page import shorten
 from .text import clean
 
 # "Get the full recipe", "Recipe at Sam's Kitchen", "Directions on example.com", "Read the original"
@@ -62,7 +62,7 @@ def _address(link, base):
 
 def recipe_link(page, base):
     """The address of the recipe that a page is about, if the page leaves no doubt. Otherwise None."""
-    soup = BeautifulSoup(page, "lxml")
+    soup = BeautifulSoup(shorten(page), "lxml")
     found: dict[str, float] = {}
 
     def add(address, points):
@@ -101,7 +101,7 @@ def recipe_link(page, base):
 
 def all_recipes(page, base, most=60):
     """Links in the main part of a page that look like recipes: [{"url", "title"}], in the order of the page."""
-    soup = strip_chrome(BeautifulSoup(page, "lxml"))
+    soup = without_menus(BeautifulSoup(shorten(page), "lxml"))
     root = soup.find("article") or soup.find("main") or soup.body or soup
     if len(root.find_all("a")) < 3:
         root = soup.body or soup

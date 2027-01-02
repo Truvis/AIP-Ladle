@@ -102,25 +102,35 @@
    only loads the one that is used. */
 :root {
   --pattern: none;
-  --repeat: 300px; /* how large one piece of it is */
-  --shows: 0.075;
+  --repeat: 1400px; /* how large one piece of it is */
+  --shows: 0.055;
+}
+[data-pattern='wood'] {
+  --pattern: url(patterns/wood.svg);
 }
 [data-pattern='herbs'] {
   --pattern: url(patterns/herbs.svg);
+  --repeat: 1000px;
 }
 [data-pattern='gingham'] {
   --pattern: url(patterns/gingham.svg);
   --repeat: 40px;
 }
-[data-pattern='tiles'] {
-  --pattern: url(patterns/tiles.svg);
-  --repeat: 72px;
-}
 [data-strength='soft'] {
-  --shows: 0.045;
+  --shows: 0.032;
 }
 [data-strength='strong'] {
-  --shows: 0.13;
+  --shows: 0.095;
+}
+/* These cover more of the page than thin lines do, so less of them does */
+:is([data-pattern='herbs'], [data-pattern='gingham']) {
+  --shows: 0.04;
+}
+:is([data-pattern='herbs'], [data-pattern='gingham'])[data-strength='soft'] {
+  --shows: 0.028;
+}
+:is([data-pattern='herbs'], [data-pattern='gingham'])[data-strength='strong'] {
+  --shows: 0.08;
 }
 /* The page itself is white with a little green. Text on it is a little darker than on plain white. Buttons keep their green. */
 :root:not([data-pattern='plain']) {

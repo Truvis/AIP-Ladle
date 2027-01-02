@@ -7,6 +7,7 @@ that is kept in a cookie; the database only holds a hash of it, so a stolen data
 import base64
 import hashlib
 import hmac
+import ipaddress
 import secrets
 import threading
 import time
@@ -157,6 +158,22 @@ WINDOW = 900  # seconds that an attempt counts for
 PER_NAME = 8  # wrong passwords for one user name from one address
 PER_ADDRESS = 100  # wrong passwords from one address. Behind some routers a whole household shares one.
 REGISTRATIONS = 10  # new accounts from one address
+
+
+def home_of(address):
+    """The part of an address that stands for one home or server, for counting.
+
+    With IPv6 everybody gets billions of addresses, so counting for each of them would stop nobody. The first half is what a
+    provider gives to one customer.
+    """
+    try:
+        found = ipaddress.ip_address(address.split("%")[0])
+    except ValueError:
+        return address[:60]
+    if found.version == 4 or found.ipv4_mapped:
+        return str(getattr(found, "ipv4_mapped", None) or found)
+    return str(ipaddress.ip_network((found, 64), strict=False))
+
 
 _attempts: dict[tuple, list[float]] = {}  # (address, what) -> times
 _lock = threading.Lock()
