@@ -76,7 +76,7 @@ function householdSection(home, here, isOnly) {
     const removal = [
       `Take ${person.name} out of ${home.name}?`,
       'They no longer see its recipes, calendar, lists and pantry. Recipes they added for it stay.',
-      'Take out',
+      'Remove',
     ]
     return h(
       'div.line.person',
@@ -89,7 +89,7 @@ function householdSection(home, here, isOnly) {
             person.manager
               ? menuItem('user', 'No longer a manager', change(null, path, 'PATCH', { manager: false }))
               : menuItem('user', 'Make a manager', change(null, path, 'PATCH', { manager: true })),
-            menuItem('x', 'Take out of the household', change(removal, path, 'DELETE'), true),
+            menuItem('x', 'Remove from the household', change(removal, path, 'DELETE'), true),
           ],
           { name: `Actions for ${person.name}` },
         ),
@@ -162,7 +162,11 @@ function householdSection(home, here, isOnly) {
           `Invited${one.manager ? ' as a manager' : ''}. Works until ${new Date(one.expires_at * 1000).toLocaleDateString()}`,
         ),
       ),
-      h('button.link.bad', { type: 'button', onclick: change(null, `/invites/${one.id}`, 'DELETE') }, 'Take back'),
+      h(
+        'button.link.bad',
+        { type: 'button', onclick: change(null, `/invites/${one.id}`, 'DELETE') },
+        'Cancel invitation',
+      ),
     )
   const canInvite = home.manager && (state.site.managers_invite || state.user.admin)
 

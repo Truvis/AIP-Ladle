@@ -58,7 +58,21 @@ PORT = int(os.environ.get("PORT", "3000"))
 ALLOW_PRIVATE_URLS = os.environ.get("ALLOW_PRIVATE_URLS", "").lower() in ("1", "true", "yes")
 WINDOW = os.environ.get("WINDOW", "on").lower() not in ("0", "off", "false", "no")
 STATE_DIR = os.environ.get("STATE_DIR", "")  # where cookies are kept, or "" for nowhere
-TABS = int(os.environ.get("TABS", "2"))  # pages open at the same time
+
+
+def _tabs():
+    """How many pages are open at the same time: TABS if that is set, or what the processor and the memory are good for."""
+    if os.environ.get("TABS", "").isdigit():
+        return max(1, int(os.environ["TABS"]))
+    try:  # what Docker allows this container
+        room = int(Path("/sys/fs/cgroup/memory.max").read_text("utf-8"))
+    except (OSError, ValueError):  # no limit, or nobody says so
+        room = 2 << 30
+    # The browser itself takes half a gigabyte, and each page up to 400 MB more
+    return max(1, min(4, 1 + (os.cpu_count() or 1) // 2, int((room - (500 << 20)) / (400 << 20))))
+
+
+TABS = _tabs()
 RESTART_AFTER = 200  # pages, because browsers grow
 LOAD_SECONDS = 25  # to get an answer and load the page
 EXTRA_SECONDS = 12  # after that, for scripts to put the recipe in, or for "checking your browser" to finish

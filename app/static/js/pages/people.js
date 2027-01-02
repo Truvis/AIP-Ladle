@@ -232,7 +232,7 @@ export default async function peoplePage(root) {
           type: 'button',
           onclick: guard(async () => (await api(`/api/invites/${one.id}`, 'DELETE'), reload())),
         },
-        'Take back',
+        'Cancel invitation',
       ),
     )
 
@@ -255,7 +255,7 @@ export default async function peoplePage(root) {
     const levels = [
       ['', 'Member'],
       ['1', 'Manager'],
-      ['out', 'Take out'],
+      ['out', 'Remove'],
     ]
     const wanted = new Map(home.members.map((one) => [one.id, one.manager ? '1' : '']))
     const others = users.filter((user) => user.active && !wanted.has(user.id)).map((user) => [user.id, user.name])

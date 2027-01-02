@@ -45,7 +45,7 @@ Everything is in the app, under **Settings**. Only the first two matter on the f
 | 5 | **Households** | One calendar, shopping list and pantry for each. You have one already; add more for other homes |
 | 6 | **Site and AI, Email** | A mail server, for invitations, forgotten passwords and mailing recipes. Gmail, Microsoft 365 and others are in a list. See [Downloading and mailing](#downloading-and-mailing) |
 | 7 | **Site and AI, AI help with imports** | Optional. Ollama on your own computer, or OpenAI or Claude with a key. See [AI](#ai-optional) |
-| 8 | **Tools, Looking after the site** | Press **Check now** once. It makes the first backup, and says whether anything is wrong |
+| 8 | **Tools, Maintenance** | Press **Run maintenance now** once. It makes the first backup, and says whether anything is wrong |
 
 Then press **Add recipe** and paste a link, or up to 5,000 at once. Coming from Paprika, Mealie, Tandoor or another app? Choose its export under **Photos and files**.
 
@@ -87,7 +87,7 @@ Run these in the folder with `docker-compose.yml`.
 | "This site refuses plain requests, and the browser container … isn't running" | Only the Ladle container was started. Run `docker compose up -d`, and look at **Settings, About, Browser for difficult sites** |
 | The site is empty after you moved or renamed its folder | Docker Compose names the data after the folder. Give it the old name back, or put a [backup](#backups) back |
 | The admin forgot the password, and mail isn't set up | See [A lost admin password](#a-lost-admin-password) |
-| Steps, servings or nutrition are missing | **Settings, Tools, Why, and what helps** says why, for each recipe |
+| Steps, servings or nutrition are missing | **Settings, Tools, Why, and how to fix it** says why, for each recipe |
 
 Still stuck? [Open an issue](https://github.com/Truvis/AIP-Ladle/issues), with what **Settings, About, Copy details** gives.
 
@@ -112,6 +112,7 @@ Two containers start: Ladle, and the browser for sites that refuse a plain reque
 | `KEEP_BACKUPS` | 7 | How many nightly backups to keep. 0 turns them off |
 | `MAX_UPLOAD_MB` | 20 | The largest photo or file |
 | `MAX_IMPORT_MB` | 2000 | The largest export of another recipe app |
+| `WORKERS` | auto | How many pages are read at the same time in the background, see [Several at a time](#several-at-a-time). Leave it on `auto` |
 | `BROWSER_URL` | http://browser:3000 | Where the browser container is. `off` does without it |
 | `TRUST_PROXY` | false | Set to true behind a reverse proxy, see HTTPS below |
 | `OFFLINE` | false | Set to true to never contact anything outside your own network, see Without internet below |
@@ -120,6 +121,7 @@ Two containers start: Ladle, and the browser for sites that refuse a plain reque
 | `AI_PROVIDER`, `AI_URL`, `AI_MODEL`, `AI_KEY` | | Set up AI here instead of in the app |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | | Set up the mail server here instead of in the app. `SMTP_SECURITY` is `starttls`, `ssl` or `none` |
 | `MAIL_METHOD`, `MS_TENANT`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | | For Exchange Online: set `MAIL_METHOD=microsoft` and the three values of the app, see Mail with Microsoft 365 below. `MAIL_FROM` is the mailbox |
+| `BROWSER_TABS` | auto | How many pages the browser container has open at the same time, 1 to 4. Each takes up to 400 MB of memory |
 | `BROWSER_WINDOW` | on | `off` runs the browser container without a window. That saves some memory, and more sites refuse it |
 | `SITE_URL` | | The address people open, for links in mail, such as https://recipes.example.com |
 | `DATA_DIR` | /data | Only for running without Docker |
@@ -145,7 +147,7 @@ Only the first build needs a connection. To run Ladle on a machine that has none
 ```sh
 # on a computer with internet
 docker compose build ladle
-docker save ladle:1.14.0 | gzip > ladle-image.tar.gz
+docker save ladle:1.15.0 | gzip > ladle-image.tar.gz
 # on the server, in the folder with docker-compose.yml and an .env with OFFLINE=true
 docker load < ladle-image.tar.gz
 docker compose up -d --no-build ladle
@@ -179,10 +181,10 @@ A link is tried in four ways:
 
 1. A request that looks like the one Chrome or Safari sends.
 2. The browser container. It is a real Chromium with an ordinary window, on a screen that exists only in memory. It runs the page's scripts and waits for "checking your browser" to finish. A site that was opened this way is asked this way first for the next day. It takes about 1 GB of disk and a few hundred MB of memory. To do without it, put `BROWSER_URL=off` in `.env` and start with `docker compose up -d --build ladle`.
-3. **The same browser, with you at it.** Some sites ask whether somebody is a person. **Open the page here** shows you the page inside Ladle. Click, hold, drag and type in it, and the recipe is read as soon as it shows. For a list of links, **Open them here** goes through the sites one after another, and tries the other links of a site again once it knows you.
+3. **The same browser, with you at it.** Some sites ask whether somebody is a person. **Open in Ladle** shows you the page inside Ladle. Click, hold, drag and type in it, and the recipe is read as soon as it shows. For a list of links, **Open them here** goes through the sites one after another, and tries the other links of a site again once it knows you.
 4. **Your own browser**, if a site refuses even then. The bookmark button sends the page you are looking at, with nothing to install. The Ladle extension for Chrome, Edge or Brave does the same for a whole list. Both are under **Add recipe** and **Settings**.
 
-The browser keeps your cookies apart from those of others, also after a restart, so you usually answer a site only once. They are in a volume of their own, `ladle-browser`. That includes sites you signed in to there, so treat it like the data folder. **Settings, You, Make them forget me** throws yours away.
+The browser keeps your cookies apart from those of others, also after a restart, so you usually answer a site only once. They are in a volume of their own, `ladle-browser`. That includes sites you signed in to there, so treat it like the data folder. **Settings, My account, Website cookies, Delete these cookies** throws yours away.
 
 **Why do sites refuse?** Mostly for one of three reasons. A plain request is recognized by how it connects, whatever it says about itself. A browser without a window ("headless") is recognized by what it leaves out, which is why this one has a window. And some sites go by the address a request comes from, or insist on a person; no setting changes that.
 
@@ -226,7 +228,7 @@ The list has about 2,150 substitutes for 810 foods. Under **Settings, Substitute
 
 ## The databases
 
-**Settings, Databases** shows what is in the dictionary, the food tables and the list of substitutes, with every source, its edition and its terms.
+**Settings, Food databases** shows what is in the dictionary, the food tables and the list of substitutes, with every source, its edition and its terms.
 
 **Which nutrition table comes first** is a choice there, with a note on each:
 
@@ -263,7 +265,7 @@ The people in a household share a calendar, shopping lists and a pantry, and can
 
 ## The pattern behind the pages
 
-The pages are white with a little green, and have the faint grain of a wood table. Under **Settings, You, Preferences** everybody chooses their own: wood, scattered herbs, checks like a tablecloth, or plain white as it was before, and how strongly it shows. The cooking view and printed recipes stay plain, because those are for reading from a distance and for paper.
+The pages are white with a little green, and have the faint grain of a wood table. Under **Settings, My account, Preferences** everybody chooses their own: wood, scattered herbs, checks like a tablecloth, or plain white as it was before, and how strongly it shows. The cooking view and printed recipes stay plain, because those are for reading from a distance and for paper.
 
 ## Sharing collections
 
@@ -332,14 +334,14 @@ What you type for the password isn't shown. Every device of that account is sign
 
 ## Tools
 
-Under **Settings, Tools**, for admins. It starts with a list of what could be better, such as recipes without servings. **Look** opens those recipes, and **Fill in what is missing** gets what their pages have and then has AI go over the rest, if it is on.
+Under **Settings, Tools**, for admins. It starts with a list of what could be better, such as recipes without servings. **Show recipes** opens those recipes, and **Fix these automatically** gets what their websites have and then has AI go over the rest, if it is on.
 
-**Why, and what helps** says what caused it, for each recipe, and has the button that fixes that cause:
+**Why, and how to fix it** says what caused it, for each recipe, and has the button that fixes that cause:
 
 | What it says | What happened | What to do |
 |---|---|---|
-| Their page hasn’t been opened since they were added | An older version of Ladle added them, and read less from a page than this one | **Read … pages again** |
-| The site turned Ladle away | It only lets people in | **Open the page here**, and answer what the site asks |
+| Their page hasn’t been opened since they were added | An older version of Ladle added them, and read less from a page than this one | **Open … original pages again** |
+| The site turned Ladle away | It only lets people in | **Open in Ladle**, and answer what the site asks |
 | The page couldn’t be opened | It was removed, or the site is gone | Type it in, or let AI estimate it |
 | Their page doesn’t say | Many blogs leave out servings and times | Type it in. Ladle suggests a number from the steps or the amount of food |
 | It isn’t known how many they serve | So the nutrition can't be divided | Fill in the servings, and the nutrition follows |
@@ -350,18 +352,29 @@ Under **Settings, Tools**, for admins. It starts with a list of what could be be
 
 | Tool | What it does |
 |---|---|
-| Read everything again | Applies newer tags, names, nutrition and hints to everything you have. This also happens by itself after an update that needs it |
-| Fill gaps from the web | Gets what is missing, such as notes, a photo or nutrition, from each recipe's own page. Each page is read once, unless you ask for it again. Afterwards **Which ones, and why** lists the pages that didn't work; those that ask for a person can be opened there |
-| Let AI go over everything | Goes through all recipes, fills gaps and writes unclear steps out in full. Changes with a warning, such as a new number, always wait for your approval |
-| Put back from a backup | Started under Settings, Backup |
+| Recalculate tags and nutrition | Uses only what is already saved here, and opens no websites. Applies newer tags, names, nutrition and hints to everything you have. This also happens by itself after an update that needs it |
+| Get missing data from the original websites | The one to use for better data after an update. Gets what is missing, such as notes, a photo or nutrition, from each recipe's own page. It also completes a list that is only half of what the page has, unless somebody changed that list here. Each page is read once. **Open the page of every recipe** reads them all again, which is worth it after an update that reads pages better. Afterwards **Which ones, and why** lists the pages that didn't work; those that ask for a person can be opened there |
+| Improve recipes with AI | Goes through all recipes, fills gaps and writes unclear steps out in full. Changes with a warning, such as a new number, always wait for your approval |
+| Restore from a backup | Started under Settings, Backup |
+
+#### Several at a time
+
+Long jobs work on several things at once, and Ladle sets the numbers by itself from the processor and the memory that Docker gives it. **Settings, About** shows them.
+
+- **Web pages**, for adding many links and for getting missing data: 4 with one processor, 6 with two, 8 with more. Most of that time is waiting for a site. More than eight gained nothing when it was measured, and made Ladle slow for the people using it.
+- **Photos and documents**: one for each processor, because reading those is computing.
+- **AI**: 4 with a service on the internet, and 1 with a model on your own computer, which is busy with the first. If a service says that it is too much, Ladle waits and asks again.
+- **One site** still gets one page at a time, with a pause of 1.5 seconds, so that it doesn't shut you out. If most of your recipes are from one site, that is what decides how long it takes.
+
+In a test, 250 pages a minute were read this way, where it used to be about 20. Searching stayed at about a tenth of a second meanwhile.
 
 The version from before every change is kept, up to 20 for each recipe, under **Earlier versions** on its page.
 
-### Looking after the site
+### Maintenance
 
 This happens by itself. Every hour Ladle throws away what has run out: old sign-ins, links, unused pictures. Every night it also makes a backup and **opens it again to see whether it works**, looks for damage in the database and for lost pictures, gives back unused space, and checks that the disk isn't nearly full. An older backup is only removed once the new one has proved good.
 
-**Settings, Tools, Looking after the site** shows when that was last done and what it found. When something is wrong, admins see it there and next to Settings in the menu, and get a mail if **Mail admins when something is wrong** is on.
+**Settings, Tools, Maintenance** shows when that was last done and what it found. When something is wrong, admins see it there and next to Settings in the menu, and get a mail if **Mail admins when something is wrong** is on.
 
 What is left for you:
 
@@ -449,7 +462,7 @@ What is up to you:
 - **Use HTTPS** if anybody opens the site from outside your home, see above. Without it, passwords can be read on the way.
 - **Switch off reading without an account** under **Settings, Site and AI, Access**, if the recipes aren't for everybody who finds the address.
 - **Keep the data folder and its backups to yourself.** Whoever has them can read everything.
-- **Update once a month**, see Looking after the site.
+- **Update once a month**, see Maintenance.
 
 ## Backups
 
@@ -457,17 +470,17 @@ Everything about them is under **Settings, Backup**, for admins.
 
 - **Everything**: one file with recipes, pictures, accounts, households and settings. Without pictures it is many times smaller.
 - **A part**: recipes, collections, the calendar with lists and pantry, standard names, or settings, in any combination. The recipes can be those of one household, collection, course, cuisine or ingredient, or added since a day. For any other filter, search in the recipe list and press **Back up these**.
-- **Put something back** takes either kind of file while the site is running. It adds what is gone, and leaves what is there alone unless you ask to replace it. So a recipe that was deleted yesterday can be taken out of last night's backup.
-- **Each night** one of everything is made in `/data/backups`, and seven are kept. You can download them there, and leave the pictures out. They sit on the same disk as the site, so copy one elsewhere now and then.
+- **Restore from a backup** takes either kind of file while the site is running. It adds what is missing, and leaves what is there alone unless you ask to replace it. So a recipe that was deleted yesterday can be taken out of last night's backup.
+- **Nightly backups**: one of everything is made in `/data/backups`, and seven are kept. You can download them there, and leave the pictures out. They sit on the same disk as the site, so copy one elsewhere now and then.
 
 A part only has what the admin who makes it can see. Private recipes of others, and the calendars of households you aren't in, are only in a backup of everything. So are accounts.
 
-To put back all of it, stop the site first. Pictures that are on the disk stay, so a backup without them loses none on the same machine. On a new one, **Fill in from the original pages** gets those of recipes from the web again.
+To restore all of it, stop the site first. Pictures that are on the disk stay, so a backup without them loses none on the same machine. On a new one, **Get missing data from the original websites** gets those of recipes from the web again.
 
 ```sh
 # copy them out
 docker compose cp ladle:/data/backups ./backups
-# put one back
+# restore one
 docker compose stop ladle
 docker compose run --rm ladle python -m app.restore /data/backups/ladle-2026-01-31.zip
 docker compose start ladle

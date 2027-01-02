@@ -83,7 +83,7 @@ def test_recipes_stay_in_a_collection(visit, add):  # noqa: F811
     page.get_by_role("link", name="Alpha").click()
     press(page, "Add to a collection")
     dialog.get_by_label("Mine").uncheck()
-    toast(page, "Taken out of Mine")
+    toast(page, "Removed from Mine")
     press(page, "Done")
     page.goto(address)
     inside("Beta", "Delta", "Gamma")
@@ -112,7 +112,7 @@ def test_a_failed_save_is_shown(visit, add):  # noqa: F811
     page.get_by_label("New collection name").fill("One")
     press(page, "Create")
     page.locator("dialog").get_by_label("One").uncheck()
-    toast(page, "Taken out of One")
+    toast(page, "Removed from One")
     page.context.route("**/api/collections/*", lambda route: route.abort())
     page.locator("dialog").get_by_label("One").click()
     expect(page.locator("#toasts")).to_contain_text("connection")
@@ -314,8 +314,8 @@ def test_versions(visit, add):  # noqa: F811
     expect(page.get_by_role("heading", level=1)).to_have_text("Second")
     pick_menu(page, "Earlier versions")
     page.locator(".version summary").click()
-    press(page, "Bring this version back")
-    page.locator("dialog").last.get_by_role("button", name="Bring back").click()
+    press(page, "Restore this version")
+    page.locator("dialog").last.get_by_role("button", name="Restore").click()
     expect(page.get_by_role("heading", level=1)).to_have_text("First")
 
 
@@ -404,7 +404,7 @@ def test_the_pantry(visit, add, people):  # noqa: F811
     press(page, "Add")
     toast(page, "Added salt, black beans, rice")
     row = lambda name: page.locator(".pantry-item", has_text=name)
-    expect(row("Salt")).to_contain_text("Always there")
+    expect(row("Salt")).to_contain_text("Always in stock")
     expect(row("Black beans")).to_contain_text("3 cans")
     press(page, "One more black beans")
     expect(row("Black beans")).to_contain_text("4 cans")
@@ -421,9 +421,9 @@ def test_the_pantry(visit, add, people):  # noqa: F811
     dialog.get_by_label("How much").fill("lots")
     press(page, "Save")
     toast(page, "isn’t a number")
-    dialog.get_by_text("Always there").click()
+    dialog.get_by_text("Always in stock").click()
     press(page, "Save")
-    expect(row("Rice")).to_contain_text("Always there")
+    expect(row("Rice")).to_contain_text("Always in stock")
 
     # Making it takes the beans off, and that can be undone
     page.goto(f"/recipe/{rid}")
@@ -494,12 +494,12 @@ def test_the_tools_page(visit, add, people, model):  # noqa: F811
     add("Fish", ["1 lb cod"], ["Fry for 5 minutes."])
     page = visit("boss")
     page.goto("/settings/tools")
-    expect(page.locator("#main")).to_contain_text("leave the cook guessing")
-    press(page, "Read all recipes again")
-    history = page.locator(".setting", has_text="What ran before")
-    expect(history).to_contain_text("2 recipes read again", timeout=20000)
-    press(page, "Check now")
-    expect(page.locator(".setting", has_text="Looking after the site")).to_contain_text("Free on the disk")
+    expect(page.locator("#main")).to_contain_text("have unclear steps")
+    press(page, "Recalculate tags and nutrition")
+    history = page.locator(".setting", has_text="Earlier runs")
+    expect(history).to_contain_text("2 recipes recalculated", timeout=20000)
+    press(page, "Run maintenance now")
+    expect(page.locator(".setting", has_text="Maintenance")).to_contain_text("Free on the disk")
     expect(page.locator("#toasts")).to_contain_text(re.compile("All is well|Something needs"), timeout=20000)
     # The second answer invents a number, so it needs a careful look
     model.reply = staticmethod(
@@ -509,7 +509,7 @@ def test_the_tools_page(visit, add, people, model):  # noqa: F811
             else {"steps": [{"section": "", "text": "Fry the cod for 5 minutes at 180 degrees."}]}
         )
     )
-    press(page, "Start")
+    press(page, "Improve recipes with AI")
     expect(page.get_by_role("heading", name="2 suggestions to look at")).to_be_visible(timeout=20000)
     page.locator(".version", has_text="Taco salmon").locator("summary").first.click()
     one = page.locator(".version", has_text="Taco salmon")
@@ -523,8 +523,8 @@ def test_the_tools_page(visit, add, people, model):  # noqa: F811
     fish.locator("summary").first.click()
     expect(fish).to_contain_text("numbers that weren't there: 180")
     expect(fish.get_by_label("Steps written out in full")).not_to_be_checked()
-    press(page, "Drop all")
-    page.locator("dialog").get_by_role("button", name="Drop them").click()
+    press(page, "Reject all")
+    page.locator("dialog").get_by_role("button", name="Reject them").click()
     expect(fish).to_have_count(0)
     recipes = {recipe["title"]: recipe["id"] for recipe in people["ana"].get("/api/recipes")["recipes"]}
     changed = people["ana"].get(f"/api/recipes/{recipes['Taco salmon']}")
@@ -553,7 +553,7 @@ def test_foods_that_were_learned(visit, add, people):  # noqa: F811
     page = visit("boss")
     page.goto("/settings/names")
     press(page, re.compile("^To check"), exact=False)
-    page.locator("tr", has_text="blicket").get_by_role("button", name="Set").click()
+    page.locator("tr", has_text="blicket").get_by_role("button", name="Choose food").click()
     press(page, "It isn’t a food")
     toast(page, "won’t be added again")
     expect(page.locator("tr", has_text="wugberry")).to_be_visible()
@@ -725,7 +725,7 @@ def test_the_substitutes_in_settings(visit, add):  # noqa: F811
     expect(page.locator(".subs")).not_to_contain_text("soy milk")
     page.goto("/settings/substitutes")
     press(page, "Changed here")
-    press(page, "Put back")
+    press(page, "Restore the built-in one")
     toast(page, "Back to the built-in one")
 
 
@@ -921,8 +921,8 @@ def test_a_household_of_your_own(visit, add, people):  # noqa: F811
     person.get_by_role("button", name="Make a manager").click()
     expect(person).to_contain_text("Manager")
     person.get_by_role("button", name="Actions for Boss").click()
-    person.get_by_role("button", name="Take out of the household").click()
-    dialog.get_by_role("button", name="Take out").click()
+    person.get_by_role("button", name="Remove from the household").click()
+    dialog.get_by_role("button", name="Remove").click()
     expect(person).to_have_count(0)
     choose = lambda action: (
         press(page, "Actions for The cabin"),
@@ -1057,8 +1057,8 @@ def test_backing_up_a_part_and_putting_it_back(visit, add, people, tmp_path):
     people["boss"]("DELETE", f"/api/recipes/{cake['id']}")
     page.get_by_label("Backup", exact=True).set_input_files(file)
     expect(page.get_by_label("Recipes (1)")).to_be_checked()
-    press(page, "Put back")
-    expect(page.locator(".setting", has_text="What ran before")).to_contain_text("1 of 1 recipes put back")
+    press(page, "Restore")
+    expect(page.locator(".setting", has_text="Earlier runs")).to_contain_text("1 of 1 recipes restored")
     [cake] = people["boss"].get("/api/recipes?q=cake")["recipes"]
     people["boss"]("DELETE", f"/api/recipes/{cake['id']}")
     page.goto("/settings/backup")
@@ -1165,16 +1165,20 @@ def test_from_a_count_to_its_recipes(visit, add, people, web):  # noqa: F811
     add("No idea how many", ["1 cup gribblefruit"], servings=None, source_url=web + "/blocked", who="boss")
     page = visit("boss")
     page.goto("/settings/tools")
-    page.locator(".line", has_text="don’t say how many they serve").get_by_role("link", name="Look").click()
+    page.locator(".line", has_text="don’t say how many they serve").get_by_role(
+        "link", name="Show recipes"
+    ).click()
     expect(page.get_by_role("link", name="No idea how many")).to_be_visible()
     expect(page.locator(".chips")).to_contain_text("Without servings")
     page.goto("/settings/tools")
-    press(page, "Fill in what is missing")
-    history = page.locator(".setting", has_text="What ran before")
+    press(page, "Fix these automatically")
+    history = page.locator(".setting", has_text="Earlier runs")
     expect(history).to_contain_text("1 not possible", timeout=20000)
     history.get_by_text("Which ones, and why").first.click()
     expect(history.get_by_role("link", name="No idea how many")).to_be_visible()
-    page.locator(".line", has_text="learned from recipes").get_by_role("link", name="Look").click()
+    page.locator(".line", has_text="new foods were added from recipes").get_by_role(
+        "link", name="Check the names"
+    ).click()
     expect(page.locator("#main")).to_contain_text("gribblefruit")
     page.get_by_role("button", name=re.compile("^Approve all")).click()
     page.locator("dialog").get_by_role("button", name="Approve").click()

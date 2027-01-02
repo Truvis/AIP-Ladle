@@ -15,6 +15,8 @@ services:
       KEEP_BACKUPS: ${KEEP_BACKUPS:-7}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
       MAX_IMPORT_MB: ${MAX_IMPORT_MB:-2000}
+      # How many pages are read at the same time. auto: what the processor and memory are good for
+      WORKERS: ${WORKERS:-auto}
       # The browser below. Put BROWSER_URL=off in .env to do without it.
       BROWSER_URL: ${BROWSER_URL:-http://browser:3000}
       ALLOW_PRIVATE_URLS: ${ALLOW_PRIVATE_URLS:-false}
@@ -56,6 +58,7 @@ services:
       ALLOW_PRIVATE_URLS: ${ALLOW_PRIVATE_URLS:-false}
       # off: run it "headless". That saves some memory, and more sites refuse it.
       WINDOW: ${BROWSER_WINDOW:-on}
+      TABS: ${BROWSER_TABS:-auto}
     # What sites want remembered, such as that you answered them, so that a restart doesn't undo it
     volumes:
       - ladle-browser:/state

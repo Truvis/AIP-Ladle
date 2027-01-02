@@ -234,13 +234,13 @@ export default async function backupPage(root, params) {
       name === 'settings' ? AREAS[name][0] : `${AREAS[name][0]} (${found.areas[name].toLocaleString()})`
     const made = found.made ? `Made on ${showDay(found.made.slice(0, 10))} by version ${found.version}. ` : ''
     const restore = guard(async () => {
-      if (!wanted.size) throw new Error('Choose what to put back.')
+      if (!wanted.size) throw new Error('Choose what to restore.')
       await api('/api/backup/restore', 'POST', { areas: [...wanted], replace })
       go('/settings/tools') // where it shows how far it is
     })
     fill(
       inside,
-      !names.length && h('p.note.warn', 'There is nothing in it that can be put back.'),
+      !names.length && h('p.note.warn', 'There is nothing in it that can be restored.'),
       names.length > 0 && [
         h(
           'p',
@@ -249,7 +249,7 @@ export default async function backupPage(root, params) {
         found.everything &&
           h(
             'p.help',
-            'This is a backup of everything. Here you can take parts out of it. Accounts and what others keep private are only put back by the command above.',
+            'This is a full backup. Here you can restore parts of it. Accounts and what others keep private are only restored by the command above.',
           ),
         h(
           'div',
@@ -259,8 +259,8 @@ export default async function backupPage(root, params) {
         ),
         segmented(
           [
-            ['', 'Only add what is gone'],
-            ['1', 'Also replace what is here'],
+            ['', 'Only add what is missing'],
+            ['1', 'Also replace what is here now'],
           ],
           '',
           (value) => (replace = Boolean(value)),
@@ -270,7 +270,7 @@ export default async function backupPage(root, params) {
           'p.help',
           'A recipe that is replaced keeps how it is now under “Earlier versions”. Standard names and settings always become those of the backup.',
         ),
-        h('div', h('button.btn.main', { type: 'button', onclick: restore }, 'Put back')),
+        h('div', h('button.btn.main', { type: 'button', onclick: restore }, 'Restore')),
       ],
     )
   }
@@ -279,17 +279,17 @@ export default async function backupPage(root, params) {
     root,
     '/settings/backup',
     section(
-      'Everything',
+      'Full backup',
       'Recipes, pictures, accounts, households and settings in one file. The AI key and the passwords for mail are left out.',
       checkbox('With pictures', true, drawWhole),
       h('div', wholeLink),
       h(
         'details',
-        h('summary', 'How to put all of it back'),
+        h('summary', 'How to restore all of it'),
         h(
           'ol.numbered',
           h('li', 'Stop the site: docker compose stop ladle'),
-          h('li', h('span', 'Put the backup back: ', h('code.wrap', command))),
+          h('li', h('span', 'Restore the backup: ', h('code.wrap', command))),
           h('li', 'Start it again: docker compose start ladle'),
         ),
         h(
@@ -299,7 +299,7 @@ export default async function backupPage(root, params) {
       ),
     ),
     section(
-      'A part',
+      'Partial backup',
       'Only what you choose, for example the recipes of one household, or one cuisine.',
       h(
         'div',
@@ -314,13 +314,13 @@ export default async function backupPage(root, params) {
       h('div', partLink),
     ),
     section(
-      'Put something back',
+      'Restore from a backup',
       'From either kind of file, while the site is running.',
       h('div.field', h('span.label', 'Choose a backup'), input),
       inside,
     ),
     section(
-      'Each night',
+      'Nightly backups',
       keep
         ? `The last ${plural(keep, 'night')} are kept on the same disk as the site, so save one somewhere else now and then.`
         : 'Switched off, with KEEP_BACKUPS=0.',

@@ -97,7 +97,7 @@ export const GAP_NAMES = {
   no_servings: 'Without servings',
   odd_servings: 'With servings that look wrong',
   no_steps: 'Without steps',
-  no_notes: 'Not looked at for notes',
+  no_notes: 'Website not opened for notes',
   unread: 'With an unknown food',
 }
 
@@ -413,7 +413,7 @@ export default async function browsePage(root, params) {
       return h(
         'div.empty',
         h('h2', 'No recipes match'),
-        h('p', 'Take off a filter, or search for something else.'),
+        h('p', 'Remove a filter, or search for something else.'),
         h('button.btn', { type: 'button', onclick: clearFilters }, 'Clear search and filters'),
       )
     }

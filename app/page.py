@@ -17,6 +17,8 @@ import threading
 import time
 from itertools import islice
 
+from bs4 import Tag
+
 from .ingredients import QTY, normalise_fractions
 from .text import BULLETS, clean, minutes, rows_of, servings, strip_number, words_of
 
@@ -149,6 +151,44 @@ def look_at_clock():
         raise TakesTooLong("This page takes too long to read.")
 
 
+def _has_over(tag, number):
+    """Whether there are more than so many tags inside this one. Stops counting there, as a page is full of large boxes."""
+    inside = (True for part in tag.descendants if isinstance(part, Tag))
+    return next(islice(inside, number, None), False)
+
+
+def tags_named(soup, names=()):
+    """Every tag with one of these names, or every tag, in the order of the page. Several times as fast as find_all()."""
+    names = frozenset(names)
+    return [part for part in soup.descendants if isinstance(part, Tag) and (not names or part.name in names)]
+
+
+def _names_of(selector):
+    """The classes and ids in a selector, each with its dot or hash: ".recipe, #recipe" has two."""
+    return {name.lower() for name in re.findall(r"[.#][\w-]+", selector)}
+
+
+def names_in(soup):
+    """Which classes and ids of the recipe cards below are somewhere in a page. Kept with the page, as it is needed again."""
+    kept = vars(soup)
+    if "card_names" not in kept:
+        known = _names_of(" ".join([*(box for box, *_ in LAYOUTS), CARD_NOTES, OLDER_NOTES]))
+        found = kept["card_names"] = set()  # only the known ones, because a page can hold millions of others
+        for tag in tags_named(soup):
+            found |= known.intersection(f".{name}".lower() for name in tag.get("class") or ())
+            found |= known & {f"#{tag.get('id')}".lower()}
+    return kept["card_names"]
+
+
+def may_have(soup, selector):
+    """Whether anything in the page can fit one of the selectors of the recipe cards, going by the names in it.
+
+    Looking in a set takes no time. Trying a selector on each of the thousands of tags of a page does, and most pages have
+    only one of the many kinds of recipe card.
+    """
+    return any(_names_of(one) <= names_in(soup) for one in selector.split(","))
+
+
 def strip_chrome(soup):
     """Remove menus, scripts, forms and the like. Changes the page it is given."""
     for tag in soup(NOT_CONTENT):
@@ -165,7 +205,7 @@ def strip_chrome(soup):
 
 def _wrap_loose_text(soup):
     """Put text that stands between lists, without a paragraph of its own, into one."""
-    for box in soup.find_all(("div", "td", "section", "article", "blockquote")):
+    for box in tags_named(soup, ("div", "td", "section", "article", "blockquote")):
         look_at_clock()
         if not box.find(["ul", "ol", "p", "div", "table", *HEADINGS], recursive=False):
             continue
@@ -424,7 +464,7 @@ def read_layouts(soup, base):
     from .importer import _images
 
     for box, ingredient_part, ingredient, step_part, step, heading in LAYOUTS:
-        card = soup.select_one(box)
+        card = soup.select_one(box) if may_have(soup, box) else None
         ingredients = _card_rows(card, ingredient_part, ingredient, heading, step) if card else []
         if not ingredients:
             continue
@@ -497,7 +537,8 @@ def page_facts(soup):
 
     For what a site doesn't publish as data. A label is often in a box of its own, with its value in the next one.
     """
-    card = next((found for box, *_ in LAYOUTS if (found := soup.select_one(box))), None)
+    boxes = (box for box, *_ in LAYOUTS if may_have(soup, box))
+    card = next((found for box in boxes if (found := soup.select_one(box))), None)
     out: dict = {"keywords": []}
     for root in (card, soup.find("article") or soup.find("main"), soup.body):
         # "Serves 4 | Prep 10 min | Cook 25 min" is three of them
@@ -557,7 +598,11 @@ def _outermost(tags):
 def _marked(soup, mark):
     """Parts of the page whose code calls them ingredients, or method. Copies for phones or other units are left out."""
     found = _outermost(
-        [tag for tag in soup.find_all(BLOCKS + ("span",)) if tag.name != "body" and mark.search(_marks(tag))]
+        [
+            tag
+            for tag in tags_named(soup, BLOCKS + ("span",))
+            if tag.name != "body" and mark.search(_marks(tag))
+        ]
     )
     parts: list = []
     seen: list[set] = []
@@ -589,9 +634,11 @@ MOST_TRIED = 40  # places on a page that could be the start of the ingredients o
 def _below_heading(soup, pattern, method):
     """Rows below the heading that says "Ingredients" or "Method". Every place that fits is tried; the best one wins."""
     best, best_score, tried = [], 0.0, 0
-    for heading in soup.find_all([*HEADINGS, "strong", "b", "p", "div", "span", "summary", "dt", "legend"]):
+    for heading in tags_named(
+        soup, [*HEADINGS, "strong", "b", "p", "div", "span", "summary", "dt", "legend"]
+    ):
         look_at_clock()
-        text = clean(heading.get_text(" ")) if len(heading.find_all(True)) < 6 else ""
+        text = clean(heading.get_text(" ")) if not _has_over(heading, 5) else ""
         if not text or len(text) > 60 or not pattern.match(text) or heading.find_parent("a"):
             continue
         tried += 1
@@ -724,6 +771,7 @@ CARD_NOTES = (
     ".wprm-recipe-notes, .tasty-recipes-notes-body, .tasty-recipe-notes, .mv-create-notes-content, .ERSNotes, "
     "#zlrecipe-notes-list, .zrdn-notes-text, .jetpack-recipe-notes, .cooked-recipe-notes"
 )
+OLDER_NOTES = ".tasty-recipes-notes, .mv-create-notes"
 
 
 def _note_lines(box):
@@ -744,12 +792,13 @@ def find_notes(soup, known=()):
     First the notes of a known recipe card, then parts that the page's code calls recipe notes or tips, then what is
     below a heading such as "Notes" or "Cook's tips". known: texts of the steps and ingredients, which aren't notes.
     """
-    boxes = soup.select(CARD_NOTES) or soup.select(".tasty-recipes-notes, .mv-create-notes")
+    kinds = (CARD_NOTES, OLDER_NOTES)
+    boxes = next((found for kind in kinds if may_have(soup, kind) and (found := soup.select(kind))), [])
     lines = [line for box in _outermost(boxes)[:1] for line in _note_lines(box)]
     if not lines:
         marked = [
             tag
-            for tag in soup.find_all(("div", "section", "p", "ul", "ol", "li", "article"))
+            for tag in tags_named(soup, ("div", "section", "p", "ul", "ol", "li", "article"))
             if NOTES_MARK.search(_marks(tag)) and not NOT_NOTES.search(_marks(tag))
         ]
         lines = [line for tag in _outermost(marked) for line in _note_lines(tag)]
@@ -768,13 +817,13 @@ def find_notes(soup, known=()):
 def _notes_below_heading(soup):
     """The lines below a heading that says "Notes", if it comes after the method or in the same box."""
     methods = [
-        tag for tag in soup.find_all([*HEADINGS, "strong", "b", "p"]) if _is_title(tag, METHOD_HEADING)
+        tag for tag in tags_named(soup, [*HEADINGS, "strong", "b", "p"]) if _is_title(tag, METHOD_HEADING)
     ]
     if not methods:
         return []
     order = {id(tag): place for place, tag in enumerate(soup.find_all(True))}
     first = min(order[id(tag)] for tag in methods)
-    for heading in soup.find_all([*HEADINGS, "strong", "b", "p", "div", "span"]):
+    for heading in tags_named(soup, [*HEADINGS, "strong", "b", "p", "div", "span"]):
         look_at_clock()
         if (
             not _is_title(heading, NOTES_TITLE)
@@ -805,7 +854,7 @@ def _notes_below_heading(soup):
 
 def _is_title(tag, pattern):
     """Whether a tag is a short title of some kind."""
-    if len(tag.find_all(True)) > 4:
+    if _has_over(tag, 4):
         return False
     text = _said(tag)
     return 0 < len(text) < 60 and bool(pattern.match(text))

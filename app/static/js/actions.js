@@ -295,7 +295,7 @@ export async function addToCollection(ids) {
           changed = true
           const fresh = (await api('/api/collections')).collections.find((other) => other.id === collection.id)
           count.textContent = plural(fresh.count, 'recipe')
-          toast(wanted ? `Added to ${collection.name}` : `Taken out of ${collection.name}`)
+          toast(wanted ? `Added to ${collection.name}` : `Removed from ${collection.name}`)
         }),
       })
       return h('label.line', box, h('span.grow', h('b', collection.name), whose(collection)), count)

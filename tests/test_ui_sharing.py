@@ -103,8 +103,8 @@ def test_sharing_with_a_household(visit, add, people, cara):  # noqa: F811
     other.goto(address)
     expect(other.locator(".card h3")).to_have_text(["Open tart"])
     other.locator(".page-head").get_by_role("button", name="More").click()
-    other.get_by_text("Take off my list").first.click()
-    other.locator("dialog").get_by_role("button", name="Take off my list").click()
+    other.get_by_text("Remove from my list").first.click()
+    other.locator("dialog").get_by_role("button", name="Remove from my list").click()
     expect(other.locator("#main h1")).to_have_text("Collections")
 
 
@@ -159,7 +159,7 @@ def test_looking_after_the_site(visit, add, people, server):  # noqa: F811
         file.unlink()
     page = visit("boss")
     page.goto("/settings/tools")
-    press(page, "Check now")
+    press(page, "Run maintenance now")
     toast(page, "Something needs your attention")
     expect(page.locator(".trouble")).to_contain_text("lost their file")
     page.goto("/settings")
@@ -167,7 +167,7 @@ def test_looking_after_the_site(visit, add, people, server):  # noqa: F811
     page.goto("/settings/tools")
     press(page, "Get them from the web again")
     expect(page.locator(".trouble")).to_have_count(0)
-    expect(page.locator(".setting", has_text="Looking after the site")).to_contain_text("all is well")
+    expect(page.locator(".setting", has_text="Maintenance")).to_contain_text("all is well")
 
 
 def test_the_bar_for_selected_recipes_fits_a_phone(visit, add):  # noqa: F811

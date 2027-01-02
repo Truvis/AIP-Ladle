@@ -7,6 +7,7 @@ browser ── app/static (HTML, CSS, JavaScript)
    │  JSON
    ▼
 app/web.py        reads requests, checks who is asking, turns errors into answers
+app/workers.py    how many things are done at once in the background, and who may ask which site when
    │
    ├─ app/recipes.py     who may see what, search, saving, pictures
    ├─ app/importing.py   addresses for importing ─┬─ app/download.py     gets pages, safely
@@ -102,7 +103,7 @@ When in doubt it shows nothing. If you change it, compare the steps of many real
 
 ## Many at once
 
-Several links, files and photos go into the `import_queue` table instead. `app/batch.py` reads up to four at a time, waits between pages of one site, tries again when a site is busy, and goes on after a restart. Complete recipes are saved without a check.
+Several links, files and photos go into the `import_queue` table instead. `app/batch.py` reads several at a time (see `app/workers.py` below), waits between pages of one site, tries again when a site is busy, and goes on after a restart. Complete recipes are saved without a check.
 
 The export of another app, or a cookbook, is one line in the queue that turns into one line for each recipe in it. Files wait in `/data/queue`.
 
@@ -118,7 +119,7 @@ Four rules hold everywhere: a recipe page shows only what the recipe says or mak
 
 `GAPS` in `app/recipes.py` has a condition in SQL for everything that a recipe can miss. The counts under Settings, Tools, the filter `?gap=` of the recipe list, and the jobs all use it, so they always agree. `app/gaps.py` explains each: `CAUSES` has the words and the fix for every cause, and `why()` finds which one it is. `looked_at` on a recipe is the day its page was last read, empty for never. When the importer gets better at reading pages, raise `READER` in `app/importer.py`: recipes that miss something then count as not read yet, and their pages are opened once more when somebody asks for it.
 
-## Looking after the site
+## Maintenance
 
 `housekeeping()` in `app/manage.py` runs every hour. Its parts are independent, so one that fails doesn't keep the others from running. Once a night it also calls `daily()` in `app/care.py`, which saves what it finds in the setting `care`. `tidy_database()` there deletes the statistics SQLite may have kept: those of a small library made searches fifty times slower after thousands of recipes were added.
 
@@ -129,6 +130,8 @@ Four rules hold everywhere: a recipe page shows only what the recipe says or mak
 - The recipe list doesn't work out steps and nutrition. `full(..., explained=False)` skips that for anything that goes through many recipes.
 - The files of the interface have a code in their address that stands for what is in them (`STAMP` in `app/main.py`), and browsers keep them for good. Nothing has to be done for that when a file changes: the code is worked out at the start.
 - Pictures are kept in two sizes, and lists use the small one.
+
+`app/workers.py` decides how many things are done at once in the background, and who may ask which site when (`turns`). Python computes in one thread at a time, so threads only help while something is waited for. Work that computes for long goes inside `workers.computing()`, which lets one background thread at a time do that, so that a page somebody opens shares the processor with one other thread and not with eight. Never hold the lock of the database while waiting for a site or for another thread.
 
 Everything that reads what others wrote needs a limit, because some text takes time that grows with the square of its length. `LONGEST` in `app/ingredients.py` and `app/vocab.py`, `MOST_TEXT` in `app/steps.py`, `_within_reason()` in `app/importer.py`, and `MOST_TAGS` and the clock in `app/page.py` are those limits. They are many times what real recipes need. A new pattern that looks for something in a page goes through `test_text_that_is_made_to_be_slow`.
 
@@ -251,6 +254,7 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_gaps.py` | Why something is missing, and filling it in |
 | `tests/test_sense.py` | What can't be right: servings, doubled lists, units, and the food for an amount |
 | `tests/test_care.py` | The nightly check, and what is thrown away |
+| `tests/test_workers.py` | Several things at once: the numbers, that no site is hurried, restarts, stopping |
 | `tests/test_steps.py` | The ingredients below each step |
 | `tests/test_combinations.py` | Features together: out in every format and back in, tags and foods with one name, filters combined |
 | `tests/test_offline.py` | That nothing is contacted unless somebody asks for it |

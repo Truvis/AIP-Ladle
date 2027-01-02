@@ -44,6 +44,9 @@ MAX_UPLOAD = int(os.environ.get("MAX_UPLOAD_MB") or 20) * 1024 * 1024  # bytes i
 # The export of another app holds all its photos, so that may be larger. It goes straight to the disk.
 MAX_IMPORT = int(os.environ.get("MAX_IMPORT_MB") or 2000) * 1024 * 1024
 
+# How many pages are read at the same time in the background. 0 means that Ladle finds out by itself (see workers.py).
+WORKERS = os.environ.get("WORKERS", "").strip()
+WORKERS = min(32, int(WORKERS)) if WORKERS.isdigit() else 0
 
 SPARE = (
     300 * 1024 * 1024

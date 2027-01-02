@@ -13,9 +13,8 @@ import secrets
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
 
-from . import apps, collecting, config, cookbook, db, download, duplicates, files, images
+from . import apps, collecting, config, cookbook, db, download, duplicates, files, images, workers
 from .importing import import_photo, import_recipe, preview, read_document, store_pictures
 from .recipes import VISIBILITIES, write
 from .vocab import Vocab
@@ -23,17 +22,16 @@ from .web import Ctx, Fail, as_id, route
 
 log = logging.getLogger("ladle")
 
-WORKERS = 4  # things read at the same time
 MOST = 5000  # links in one go
 SAME_SITE_WAIT = 1.5  # seconds between two pages of one site, so it doesn't take us for an attack
 TRY_AGAIN = (20, 120)  # seconds to wait before the second and third try
 WORTH_RETRYING = ("unreachable", "busy")
+HEAVY = "('photo','document','page','archive')"  # kinds that are work for the processor
 OPEN = "('waiting','reading')"  # not finished yet
 # Problems that go away when the page is opened in the person's own browser
 FOR_THE_EXTENSION = ("blocked", "no_browser")
 
 _new_work = threading.Event()
-_sites: dict[str, float] = {}  # site -> when it may be asked again
 _lock = threading.Lock()
 
 
@@ -125,7 +123,7 @@ def links_in(text):
     links = (link.rstrip(".,;:!?*") for link in found)
     # A bracket at the end belongs to the text around the link, unless it was opened inside it.
     links = (link[:-1] if link.endswith(")") and "(" not in link else link for link in links)
-    return [link[:2000] for link in dict.fromkeys(links) if _site(link)]
+    return [link[:2000] for link in dict.fromkeys(links) if workers.site_of(link)]
 
 
 @route("/api/import/upload", "POST", "user", to_disk=True)
@@ -218,12 +216,13 @@ def start(stop):
     """Start the workers. `stop` is an event that ends them."""
     with db.session() as con:  # what was being read when the app stopped has to start over
         con.execute("UPDATE import_queue SET state='waiting' WHERE state='reading'")
-    for _ in range(WORKERS):
+    for _ in range(workers.pages()):
         threading.Thread(target=_work, args=(stop,), daemon=True).start()
 
 
 def _work(stop):
     """One worker: reads one thing after another, and sleeps while there are none."""
+    workers.in_background()
     while not stop.is_set():
         try:
             item = _next()
@@ -245,28 +244,25 @@ def _next():
         ).fetchone():
             return None
     with _lock, db.session() as con:
-        for site in [name for name, moment in _sites.items() if moment < now]:
-            del _sites[site]
         con.execute("BEGIN IMMEDIATE")
+        # Reading photos and documents is work for the processor. So many at a time, and links go on beside them
+        heavy = con.execute(f"SELECT COUNT(*) FROM import_queue WHERE state='reading' AND kind IN {HEAVY}")
+        full = heavy.fetchone()[0] >= workers.files()
         rows = con.execute(
-            "SELECT * FROM import_queue WHERE state='waiting' AND after<=? ORDER BY id LIMIT 500", (now,)
+            "SELECT id, kind, url FROM import_queue WHERE state='waiting' AND after<=? "
+            f"AND (kind NOT IN {HEAVY} OR NOT ?) ORDER BY id",
+            (now, full),
         )
+        busy = set()  # a list can have hundreds of links to one site after another: look beyond those
         for row in rows.fetchall():
-            site = _site(row["url"]) if row["kind"] == "url" else ""
-            if _sites.get(site, 0) <= now:
-                if site:
-                    _sites[site] = now + 120  # nobody else asks this site meanwhile; _read() shortens it
+            site = workers.site_of(row["url"]) if row["kind"] == "url" else ""
+            if site in busy:
+                continue
+            if workers.turns.take(site):
                 con.execute("UPDATE import_queue SET state='reading' WHERE id=?", (row["id"],))
-                return dict(row)
+                return dict(con.execute("SELECT * FROM import_queue WHERE id=?", (row["id"],)).fetchone())
+            busy.add(site)
     return None
-
-
-def _site(url):
-    """The name of the site in a link."""
-    try:
-        return urlsplit(url if "://" in url else "https://" + url).netloc.lower()
-    except ValueError:
-        return ""
 
 
 def _context(con, user_id):
@@ -305,8 +301,7 @@ def _read(item):
         return "failed", "Something went wrong on the server. The log has the details."
     finally:
         if item["kind"] == "url":
-            with _lock:
-                _sites[_site(item["url"])] = time.time() + SAME_SITE_WAIT
+            workers.turns.done(workers.site_of(item["url"]), SAME_SITE_WAIT)
 
 
 def _bytes_of(item):

@@ -437,7 +437,7 @@ export async function pantryPage(root) {
 
   /** "2 lb", "Always there" or "Ran out". */
   function amountOf(food) {
-    if (food.qty === null) return 'Always there'
+    if (food.qty === null) return 'Always in stock'
     if (!food.qty) return 'Ran out'
     if (food.unit === 'serving') return plural(food.qty, 'serving')
     return showAmount(food.qty, food.unit) || String(food.qty)
@@ -535,7 +535,7 @@ export async function pantryPage(root) {
       capital(food.name),
       () => [
         toggle(
-          'Always there',
+          'Always in stock',
           'For things you never run out of, such as salt.',
           always,
           (on) => ((always = on), update()),

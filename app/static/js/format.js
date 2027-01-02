@@ -60,7 +60,7 @@ export function showMinutes(minutes) {
 }
 
 /** "1 recipe", "2 recipes". Pass the plural when adding an s isn't enough. */
-export const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
+export const plural = (count, one, many = `${one}s`) => `${Number(count).toLocaleString()} ${count === 1 ? one : many}`
 
 /** First letter in upper case, for standard names shown at the start of a line. */
 export const capital = (text) => (text ? text[0].toUpperCase() + text.slice(1) : '')

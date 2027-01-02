@@ -1,5 +1,16 @@
 # What changed in each version, newest first. The interface shows this under Settings, About.
 
+## 1.15.0, 2027-01-02
+- Buttons and headings say what they do, and the same thing has the same name everywhere. Under Settings, Tools: Fill gaps from the web is now Get missing data from the original websites, Let AI go over everything is Improve recipes with AI, Read everything again is Recalculate tags and nutrition, and Looking after the site is Maintenance. Only the first of them opens websites, and it comes first. Backup says Restore instead of Put back.
+- Adding a list of thousands of links is about four times faster, and no longer slows down as the library grows. Long pages are searched once instead of dozens of times, and a new recipe is compared with those that have a similar name instead of with all of them. Pages are read exactly as before, which was checked with 1,170 saved ones.
+- A list with many links to one site after another goes on with the other sites in the meantime. Links with and without "www." count as one site, which is asked for one page at a time.
+- The page that shows how far a long list is asks the server less often.
+
+## 1.14.1, 2027-01-01
+- Settings, Tools, Fill gaps from the web can now open the page of every recipe again, also of those that seem complete. That completes recipes that got only part of their ingredients from an older version. A list that somebody changed here is left alone.
+- Long jobs work on several recipes at once. Filling gaps from the web is about ten times faster with recipes from many sites, and letting AI go over everything up to four times with a service on the internet. How many at once is worked out from the processor and memory, and shown under Settings, About. No site is asked more often than before.
+- The site stays quick while such a job runs.
+
 ## 1.14.0, 2027-01-01
 - The pattern behind the pages is the faint grain of a wood table now, in thin green lines, with no two boards alike. The herbs are scattered at random and are fainter too. Checks and plain white are still there, under Settings, Preferences. Tiles are gone.
 - A security review of everything that can be typed, uploaded or sent, and of the rest of the code. What it found is fixed. The README lists it, under Security.

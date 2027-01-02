@@ -137,9 +137,9 @@ export async function collectionPage(root, params, id) {
   const share = guard(async () => (await shareCollection(collection)) && reload())
   const leaveCollection = guard(async () => {
     const question = [
-      `Take ${collection.name} off your list?`,
+      `Remove ${collection.name} from your list?`,
       `It stays with ${collection.owner}. You no longer see the private recipes in it. If it was shared with your household and you manage that, it is gone for everybody there.`,
-      'Take off my list',
+      'Remove from my list',
     ]
     if (!(await confirmAction(...question))) return
     await api(`/api/collections/${id}/leave`, 'POST')
@@ -168,7 +168,7 @@ export async function collectionPage(root, params, id) {
     (collection.mine || collection.shared) &&
       state.selected.size > 0 &&
       menuItem('x', 'Remove selected recipes', removeSelected),
-    collection.shared && menuItem('x', 'Take off my list', leaveCollection, true),
+    collection.shared && menuItem('x', 'Remove from my list', leaveCollection, true),
     collection.mine && menuItem('trash', 'Delete', removeCollection, true),
   ]
   const empty = h(

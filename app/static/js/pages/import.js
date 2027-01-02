@@ -136,8 +136,12 @@ export function extensionHelp() {
 
 /** The groups in which the items are shown: name, title, and which items belong to it. Added ones go last. */
 const GROUPS = [
-  ['yours', 'Ask for a person', (item) => item.state === 'failed' && ['blocked', 'no_browser'].includes(item.code)],
-  ['similar', 'Look like one you have', (item) => item.state === 'similar'],
+  [
+    'yours',
+    'Need you to open them',
+    (item) => item.state === 'failed' && ['blocked', 'no_browser'].includes(item.code),
+  ],
+  ['similar', 'Possible duplicates', (item) => item.state === 'similar'],
   ['incomplete', 'Not a whole recipe', (item) => item.state === 'incomplete'],
   ['failed', 'Couldn’t be read', (item) => item.state === 'failed'],
   ['check', 'Added, please check', (item) => item.state === 'added' && item.note],
@@ -167,6 +171,7 @@ async function followBatch(place, params, addMore, lookAt) {
       busy = draw(await load())
     })
   const load = () => api('/api/import/batch')
+  let howMany = 0 // things on the list
   const open = new Map() // group -> whether the person opened or closed it, so redrawing doesn't change that
 
   /** Empties the list. Asks first when there are things in it that haven't become recipes. */
@@ -244,17 +249,18 @@ async function followBatch(place, params, addMore, lookAt) {
               busy = draw(await load())
             }),
           },
-          'Open here',
+          'Open in Ladle',
         ),
       group === 'yours' && h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in a tab'),
       ['similar', 'incomplete'].includes(item.state) && again('Save anyway', true),
-      item.state === 'incomplete' && h('button.link', { type: 'button', onclick: () => lookAt(item) }, 'Look at it'),
+      item.state === 'incomplete' && h('button.link', { type: 'button', onclick: () => lookAt(item) }, 'Check it'),
       item.state === 'failed' && again('Try again', false),
     )
   }
 
   /** Draws the list, and tells whether there is more to come. */
   function draw({ items, counts, busy }) {
+    howMany = items.length
     const left = [...items]
     const groups = GROUPS.map(([name, label, belongs]) => {
       const rows = left.filter(belongs)
@@ -273,18 +279,18 @@ async function followBatch(place, params, addMore, lookAt) {
           open: open.get(name) ?? NEED_A_LOOK.includes(name),
           ontoggle: () => open.set(name, box.open),
         },
-        h('summary', `${label} (${rows.length})`),
+        h('summary', `${label} (${rows.length.toLocaleString()})`),
         name === 'yours' &&
           h(
             'div.stack.your-browser',
             h(
               'p',
               state.site.browser
-                ? 'These sites want to see a person first. Open them here, one after another, and answer what each asks. The recipe is added, and the other links of that site are tried again.'
+                ? 'These sites want to see a person first. Open them in Ladle, one after another, and answer what each asks. The recipe is added, and the other links of that site are tried again.'
                 : 'These sites turn away servers, but open for you.',
             ),
             state.site.browser &&
-              h('div', h('button.btn.main', { type: 'button', onclick: openAll(rows) }, 'Open them here')),
+              h('div', h('button.btn.main', { type: 'button', onclick: openAll(rows) }, 'Open them in Ladle')),
             !state.site.browser && browserHelp(),
             h(
               'details',
@@ -293,7 +299,7 @@ async function followBatch(place, params, addMore, lookAt) {
             ),
           ),
         h('div', rows.slice(0, MOST_ROWS).map(row(name))),
-        rows.length > MOST_ROWS && h('p.help', `And ${rows.length - MOST_ROWS} more.`),
+        rows.length > MOST_ROWS && h('p.help', `And ${(rows.length - MOST_ROWS).toLocaleString()} more.`),
       )
       return box
     }
@@ -308,7 +314,12 @@ async function followBatch(place, params, addMore, lookAt) {
       h(
         'div',
         { role: 'status' },
-        h('h2', busy ? `${done} of ${items.length} done` : `Finished: ${counts.added || 0} of ${recipes} added`),
+        h(
+          'h2',
+          busy
+            ? `${done.toLocaleString()} of ${items.length.toLocaleString()} done`
+            : `Finished: ${(counts.added || 0).toLocaleString()} of ${recipes.toLocaleString()} added`,
+        ),
       ),
       bar,
       busy && h('p.soft', 'This goes on by itself. You can leave this page and come back.'),
@@ -341,11 +352,13 @@ async function followBatch(place, params, addMore, lookAt) {
   let busy = draw(await load())
   fill(place, view)
   let rounds = 0
-  const timer = setInterval(async () => {
-    if (!params.isOpen() || !place.contains(view)) return clearInterval(timer) // something else is shown now
+  const look = async () => {
+    if (!params.isOpen() || !place.contains(view)) return // something else is shown now
     // When nothing is going on here, the extension may still be adding things.
     if (busy || ++rounds % 6 === 0) busy = await load().then(draw, () => true) // no connection: look again later
-  }, LOOK_AGAIN)
+    setTimeout(look, LOOK_AGAIN + howMany) // a list of thousands is work to send, and it needn't be to the second
+  }
+  setTimeout(look, LOOK_AGAIN + howMany)
 }
 
 /** Sends one file as it is, and tells how far it is. Resolves to the server's answer. */
@@ -581,12 +594,12 @@ export default async function importPage(root, params) {
             state.site.browser &&
               h(
                 'div.stack',
-                h('h2', 'Open it here'),
+                h('h2', 'Open it in Ladle'),
                 h(
                   'p',
                   'You see the page as the browser of this server shows it. If the site asks whether you are a person, answer that, and the recipe is read.',
                 ),
-                h('div', h('button.btn.main', { type: 'button', onclick: openHere }, 'Open the page here')),
+                h('div', h('button.btn.main', { type: 'button', onclick: openHere }, 'Open the page in Ladle')),
               ),
             !state.site.browser && !state.site.offline && browserHelp(),
             h('h2', state.site.browser ? 'If that doesn’t work: your own browser' : 'Open it in your own browser'),
@@ -601,7 +614,7 @@ export default async function importPage(root, params) {
         !isSeveral &&
           h(
             'div.row',
-            error.code === 'no_recipe' && !last.force_ai && aiButton('Read it with AI'),
+            error.code === 'no_recipe' && !last.force_ai && aiButton('Read with AI'),
             switchTo('text', 'copy', 'Paste the text'),
             switchTo('file', 'camera', 'Use a photo or file'),
             h('a.btn', { href: '/new' }, icon('edit'), 'Type it in'),

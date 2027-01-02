@@ -326,6 +326,12 @@ CREATE TABLE IF NOT EXISTS jobs(
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   finished_at TEXT NOT NULL DEFAULT '');
 
+-- The recipes that a job is through with, while it runs. Several are worked on at once, so they don't end in order
+CREATE TABLE IF NOT EXISTS job_done(
+  job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  recipe_id INTEGER NOT NULL,
+  PRIMARY KEY(job_id, recipe_id)) WITHOUT ROWID;
+
 -- The recipes that a job couldn't do anything for, and why. code: the same for the program, such as "blocked"
 CREATE TABLE IF NOT EXISTS job_problems(
   job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,

@@ -230,7 +230,7 @@ export async function substitutesPage(root) {
       h(
         'td.number',
         (sub.state === 'changed' || sub.state === 'removed') &&
-          h('button.link', { type: 'button', onclick: putBack(sub) }, 'Put back'),
+          h('button.link', { type: 'button', onclick: putBack(sub) }, 'Restore the built-in one'),
         sub.state !== 'removed' && [
           ' ',
           h(

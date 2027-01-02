@@ -214,7 +214,7 @@ export default async function databasesPage(root) {
   draw(found.waiting)
 
   const line = ([name, text, href]) =>
-    h('div.line', h('span.grow', h('b', name), h('span.help', text)), href && h('a', { href }, 'Look'))
+    h('div.line', h('span.grow', h('b', name), h('span.help', text)), href && h('a', { href }, 'Open'))
   const source = (one) =>
     h(
       'div.line',

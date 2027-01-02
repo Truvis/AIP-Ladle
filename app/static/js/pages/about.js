@@ -1,7 +1,7 @@
 /** /settings/about: which version this is, what is installed, and what changed. See app/about.py. */
 import { api, state } from '../api.js'
 import { h } from '../dom.js'
-import { showDay } from '../format.js'
+import { plural, showDay } from '../format.js'
 import { copyText, guard, toast } from '../widgets.js'
 import { layout, section } from './settings.js'
 
@@ -19,6 +19,10 @@ function installedLines(found) {
     ['Browser for difficult sites', browser || 'Not set up'],
     ['AI', AI[found.ai] || 'Off'],
     ['Email', found.mail ? 'Set up' : 'Not set up'],
+    [
+      'At the same time',
+      `${plural(found.workers.pages, 'web page')} and ${plural(found.workers.files, 'file')}, for ${plural(found.workers.cores, 'processor')}`,
+    ],
     ['Python', found.python],
     ['SQLite', found.sqlite],
   ]

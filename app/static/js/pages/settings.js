@@ -23,7 +23,7 @@ import { mailSection } from './mail.js'
 /** Draws the title and tabs that all these pages share. */
 export function layout(root, current, ...sections) {
   const tabs = [
-    ['/settings', 'You'],
+    ['/settings', 'My account'],
     ['/settings/households', 'Households'],
   ]
   if (state.user.admin)
@@ -33,7 +33,7 @@ export function layout(root, current, ...sections) {
       ['/settings/names', 'Standard names'],
       ['/settings/nutrition', 'Nutrition'],
       ['/settings/substitutes', 'Substitutes'],
-      ['/settings/databases', 'Databases'],
+      ['/settings/databases', 'Food databases'],
       ['/settings/tools', 'Tools'],
       ['/settings/backup', 'Backup'],
     )
@@ -119,7 +119,7 @@ export default async function yourSettingsPage(root) {
 
   const forgetSites = guard(async () => {
     await api('/api/import/visit', 'DELETE')
-    toast('Those sites no longer know you here')
+    toast('Deleted. Those sites may ask you again')
   })
   const signOut = guard(async () => {
     await api('/api/logout', 'POST')
@@ -233,7 +233,7 @@ export default async function yourSettingsPage(root) {
       ),
     ),
     section(
-      'Tidy up',
+      'Duplicates',
       'Finds recipes that are there more than once.',
       h('div', h('a.btn', { href: '/duplicates' }, icon('copy'), 'Look for duplicates')),
     ),
@@ -241,9 +241,9 @@ export default async function yourSettingsPage(root) {
     section('Bookmark button', 'The same without an extension, one page at a time.', bookmarkHelp()),
     state.site.browser &&
       section(
-        'Sites that know you',
-        'When you answer a difficult site inside Ladle, or sign in there, its cookies are kept on this server for you alone.',
-        h('div', h('button.btn', { type: 'button', onclick: forgetSites }, 'Make them forget me')),
+        'Website cookies',
+        'When you open a difficult site inside Ladle, or sign in there, its cookies are kept on this server for you alone. Delete them to start over.',
+        h('div', h('button.btn', { type: 'button', onclick: forgetSites }, 'Delete these cookies')),
       ),
     section(
       'Meals in your calendar app',
@@ -701,7 +701,7 @@ export async function namesPage(root, params) {
           'tr',
           h('td', h('b', item.name), h('div.help', item.example)),
           h('td', String(item.uses)),
-          h('td', h('button.link', { type: 'button', onclick: () => explain(item) }, 'Set')),
+          h('td', h('button.link', { type: 'button', onclick: () => explain(item) }, 'Choose food')),
         )
       const part = (title, help, items, ...more) =>
         items.length > 0 &&

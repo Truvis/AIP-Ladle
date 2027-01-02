@@ -16,5 +16,5 @@ if __name__ == "__main__":
     if lost:
         print(
             f"This backup has no pictures, and {lost} of them aren't on this machine. Settings, Tools, "
-            "“Fill in from the original pages” gets those of recipes from the web."
+            "“Get missing data from the original websites” gets those of recipes from the web."
         )

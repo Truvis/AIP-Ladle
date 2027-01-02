@@ -1103,7 +1103,7 @@ Start a job: {"kind"}, one of KINDS. For "refetch" and "ai" also:
 
 ```text
 gap     only recipes that miss this, one of recipes.GAPS
-again   for "refetch": true to open pages that were read before too
+again   for "refetch": true to open the page of every recipe, also those that were read before or seem complete
 only    for "ai": "gaps" (the default) for recipes that miss something or have vague steps, or "all"
 apply   for "ai": true to use what passes the checks straight away. Otherwise everything waits for somebody to look.
 then    for "refetch": "ai" to have AI go over the gaps that are left, once it is done
@@ -1209,7 +1209,7 @@ Look after the site now instead of tonight, and read everything. Answers like GE
 
 For: admins
 
-Forget the pictures that lost their file, so that "Fill in from the original pages" gets them again. Returns how many.
+Forget the pictures that lost their file, so that "Get missing data from the original websites" gets them again. Returns how many.
 
 ## Backups of a part, and putting them back
 

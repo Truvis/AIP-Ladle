@@ -67,7 +67,7 @@ def check_backup(file):
                     raise Fail(f"The database in {file.name} is damaged.")
                 return {"recipes": con.execute("SELECT COUNT(*) FROM recipes").fetchone()[0]}
     except (OSError, zipfile.BadZipFile, KeyError, sqlite3.DatabaseError) as e:
-        raise Fail(f"{file.name} is damaged, and can’t be put back.") from e
+        raise Fail(f"{file.name} is damaged, and can’t be restored.") from e
 
 
 def newest_backup():
@@ -101,7 +101,7 @@ def find_problems(con, thorough):
         )
     if thorough:
         if damage := check_database(con):
-            problems.append(f"The database is damaged. Put back a backup. Found: {'; '.join(damage[:3])}")
+            problems.append(f"The database is damaged. Restore a backup. Found: {'; '.join(damage[:3])}")
         if lost := lost_pictures(con):
             problems.append(
                 f"{len(lost)} {'picture has' if len(lost) == 1 else 'pictures have'} lost their file. "
@@ -254,7 +254,7 @@ def look_now(ctx):
 
 @route("/api/care/pictures", "POST", "admin", slow=True)
 def pictures_again(ctx):
-    """Forget the pictures that lost their file, so that "Fill in from the original pages" gets them again. Returns how many."""
+    """Forget the pictures that lost their file, so that "Get missing data from the original websites" gets them again. Returns how many."""
     from . import manage  # here, because that module needs this one
 
     forgotten = manage.forget_lost_pictures()

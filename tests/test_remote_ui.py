@@ -69,7 +69,7 @@ def test_one_link_answered_in_ladle(page, guarded):  # noqa: F811
     page.goto("/import")
     page.get_by_label("Recipe link").fill(guarded + "/person")
     press(page, "Get recipe")
-    press(page, "Open the page here")
+    press(page, "Open the page in Ladle")
     answer(page)
     expect(page.locator("[name=title]")).to_have_value("Hidden soup")
     expect(page.locator("dialog")).to_have_count(0)
@@ -84,30 +84,30 @@ def test_closing_it_changes_nothing(page, guarded):  # noqa: F811
     page.goto("/import")
     page.get_by_label("Recipe link").fill(guarded + "/captcha")
     press(page, "Get recipe")
-    press(page, "Open the page here")
+    press(page, "Open the page in Ladle")
     expect(page.locator("img.remote")).to_have_attribute("src", re.compile("^data:image/jpeg"))
     page.locator("dialog").get_by_role("button", name="Close").click()
-    expect(page.get_by_role("button", name="Open the page here")).to_be_visible()
+    expect(page.get_by_role("button", name="Open the page in Ladle")).to_be_visible()
 
 
 def test_a_list_of_links_without_the_extension(page, guarded):  # noqa: F811
     """One answer for a site is enough for all of its links, and a site can be skipped."""
     page.goto("/settings")
-    press(page, "Make them forget me")  # it knew us from before
-    expect(page.get_by_text("Those sites no longer know you here")).to_be_visible()
+    press(page, "Delete these cookies")  # it knew us from before
+    expect(page.get_by_text("Deleted. Those sites may ask you again")).to_be_visible()
     other = guarded.replace("127.0.0.1", "localhost") + "/captcha"
     links = [guarded + "/person?1", guarded + "/person?2", other]
     page.goto("/import")
     page.get_by_label("Recipe link").fill("\n".join(links))
     press(page, "Add 3 recipes")
     batch = page.locator(".batch")
-    expect(batch).to_contain_text("Ask for a person (3)", timeout=60000)
-    press(page, "Open them here")
+    expect(batch).to_contain_text("Need you to open them (3)", timeout=60000)
+    press(page, "Open them in Ladle")
     expect(page.get_by_role("heading", name="1 of 2: 127.0.0.1")).to_be_visible()
     answer(page)
     expect(page.get_by_role("heading", name="2 of 2: localhost")).to_be_visible()
     press(page, "Skip this site")
     expect(page.locator("dialog")).to_have_count(0)
-    expect(batch).to_contain_text("Ask for a person (1)", timeout=60000)
+    expect(batch).to_contain_text("Need you to open them (1)", timeout=60000)
     expect(batch).to_contain_text("Added (1)")  # and the other link of that site was the same recipe
     expect(batch).to_contain_text("Already here (1)")

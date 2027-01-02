@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import re
+import sys
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -42,6 +43,7 @@ from . import (  # noqa: F401  (importing them adds their addresses)
     substitutes,
     tools,
     web,
+    workers,
 )
 
 STATIC = Path(__file__).parent / "static"
@@ -103,6 +105,8 @@ def _upkeep(stop):
 async def lifespan(app):
     """Before the first request, and after the last."""
     db.init()
+    sys.setswitchinterval(workers.TURN)
+    log.info("Reads %s pages and %s files at a time in the background", workers.pages(), workers.files())
     stop = threading.Event()
     threading.Thread(target=_upkeep, args=(stop,), daemon=True).start()
     batch.start(stop)

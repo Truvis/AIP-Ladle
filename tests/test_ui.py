@@ -390,9 +390,9 @@ def test_several_links_at_once(visit, web, people, add):
     page.get_by_role("button", name="Show", exact=True).click()
     expect(batch.get_by_role("heading")).to_contain_text("Finished: 1 of 5 added", timeout=40000)
     for group in (
-        "Look like one you have (1)",
+        "Possible duplicates (1)",
         "Not a whole recipe (1)",
-        "Ask for a person (1)",
+        "Need you to open them (1)",
         "Already here (1)",
         "Added (1)",
     ):
@@ -404,7 +404,7 @@ def test_several_links_at_once(visit, web, people, add):
     expect(batch.get_by_role("link", name="Grandma's Beef Stew").first).to_be_visible()
     press(page, "Try again")
     expect(batch.get_by_role("heading")).to_contain_text("Finished", timeout=20000)
-    press(page, "Look at it")
+    press(page, "Check it")
     expect(page.locator("[name=title]")).to_have_value("Dip")
     page.goto("/import")
     page.get_by_role("button", name="Show", exact=True).click()
@@ -454,7 +454,7 @@ def test_what_the_site_said(visit, web):
     press(page, "Save recipe")
     page.wait_for_url(re.compile(r"/recipe/\d+$"))
     for words in (
-        "4.5 out of 5, from 1812 ratings",
+        "4.5 out of 5, from 1,812 ratings",
         "Tex-Mex",
         "crowd pleaser",
         "Dutch oven, Blender",
@@ -633,7 +633,7 @@ def test_ai(visit, people, web):
     page.goto("/import")
     page.get_by_label("Recipe link").fill(web + "/story")
     page.keyboard.press("Enter")
-    press(page, "Read it with AI")
+    press(page, "Read with AI")
     expect(page.locator("[name=title]")).to_have_value("Cacio e Pepe")
     people["boss"]("PUT", "/api/settings", {"ai_provider": "off", "ai_url": "", "ai_auto": True})
 
@@ -1774,13 +1774,13 @@ def test_standard_names(visit, people, add):
     page.goto("/settings/names")
     dialog = page.locator("dialog")
     press(page, re.compile("^To check"), exact=False)
-    page.locator("tr", has_text="flumpet").get_by_role("button", name="Set").click()
+    page.locator("tr", has_text="flumpet").get_by_role("button", name="Choose food").click()
     page.get_by_label("It’s the same as…").fill("sour cr")
     page.locator(".suggest li", has_text=re.compile("^sour cream$")).click()
     toast(page, "now means sour cream")
     # Saving stays on the same tab, so the next one can be done
     expect(page.locator("tr", has_text="zorble")).to_be_visible()
-    page.locator("tr", has_text="zorble").get_by_role("button", name="Set").click()
+    page.locator("tr", has_text="zorble").get_by_role("button", name="Choose food").click()
     press(page, "Add it as a new food")
     expect(dialog.get_by_label("Standard name")).to_have_value("zorble")
     dialog.get_by_label("Also written as").fill("zorble root")

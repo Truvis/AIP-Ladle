@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 import requests
 
-from app import ai, config, db, images, recipes, tools
+from app import ai, config, db, images, importer, recipes, tools
 from app.vocab import Vocab
 
 VAGUE = "Mix the sauce ingredients in a small dish for 5 minutes. See notes."
@@ -180,6 +180,26 @@ def test_filling_in_from_the_original_page(boss, web, monkeypatch):
     why = boss.get(f"/api/recipes/{gaps}/versions")["versions"][0]
     assert why["why"] == "Filled in from the original page" and why["data"]["servings"] is None
     assert run(boss, "refetch")["changed"] == 0
+
+
+def test_a_recipe_that_seems_complete_is_completed(boss, web, monkeypatch):
+    """An older version could get half of a list. Such a recipe misses nothing that can be seen, so every page is opened."""
+    monkeypatch.setattr(tools, "BETWEEN_PAGES", 0)
+    page = importer.read_html(requests.get(web + "/jsonld", timeout=10).text, web + "/jsonld")
+    whole = [row["text"] for row in page["ingredients"]]
+    full = {"steps": [row["text"] for row in page["steps"]], "servings": 4, "total_min": 35, "author": "Sam"}
+    full |= {"notes": "Good.", "source_url": web + "/jsonld"}
+    half = add(boss, "Half", **{**full, "ingredients": whole[:2]})
+    mine = add(boss, "Mine", **{**full, "ingredients": whole})
+    shorter = {**boss.get(f"/api/recipes/{mine}"), **full, "ingredients": whole[:2]}
+    boss("PUT", f"/api/recipes/{mine}", shorter)  # somebody doesn't want the rest
+    lines = lambda rid: [line["original"] for line in boss.get(f"/api/recipes/{rid}")["ingredients"]]
+    assert len(whole) > 4 and lines(half) == lines(mine) == whole[:2]
+    with db.session() as con:  # nothing that the counts could see
+        con.execute("UPDATE recipes SET details='{\"x\": 1}', looked_at='2026-01-01', unclear=0")
+    assert run(boss, "refetch", again=True)["done"] == 2
+    assert lines(half) == whole and lines(mine) == whole[:2]
+    assert run(boss, "refetch", again=True)["changed"] == 0
 
 
 # --- AI over everything --------------------------------------------------------------------------

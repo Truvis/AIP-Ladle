@@ -9,6 +9,7 @@ The second kind is a guess, so it never stops anybody: the interface shows it, a
 """
 
 from collections import Counter
+from functools import lru_cache
 
 from .recipes import full, visible
 from .vocab import Vocab, tokens
@@ -25,8 +26,10 @@ FILLER = set(
 
 
 MOST_GROUPS = 100  # in one answer. The others follow once these are dealt with.
+LEAST_ALIKE = 0.3  # how much two titles share at the least, for is_similar() to say yes
 
 
+@lru_cache(maxsize=20_000)  # the same titles are compared with every recipe that is added
 def _title_words(title):
     """The words of a title that matter for comparing."""
     words = {word for word in tokens(title) if word not in FILLER and not word.isdigit()}
@@ -70,13 +73,16 @@ def is_similar(one, other):
     """
     if one[2] and other[2] and one[2] != other[2]:
         return False
-    title, foods = _overlap(one[0], other[0]), _overlap(one[1].keys(), other[1].keys())
+    title = _overlap(one[0], other[0])
     if not one[1] or not other[1]:  # one of them has no ingredients, so the title is all there is
         return title == 1
+    if title < LEAST_ALIKE:  # as for nearly all: this is asked for hundreds of thousands of pairs
+        return False
+    foods = _overlap(one[1].keys(), other[1].keys())
     alike = (
         (title == 1 and foods >= 0.5)
         or (title >= 0.6 and foods >= 0.7)
-        or (title >= 0.3 and foods >= 0.9 and len(one[1]) >= 5)
+        or (title >= LEAST_ALIKE and foods >= 0.9 and len(one[1]) >= 5)
     )
     return alike and _same_amounts(one[1], other[1])
 
@@ -114,8 +120,12 @@ def find(ctx, title, ingredients, source_url="", vocab=None):
     items = parse_block(ingredients, vocab or Vocab(ctx.con))
     foods = _foods((item["name"], item["qty"], item["unit"]) for item in items)
     new = (_title_words(title), foods, _numbers(title))
-    for rid, other in _library(ctx).items():
-        if new[0] & other[0] and is_similar(new, other):
+    # The titles first, and the ingredients only of those that come near. Reading all of them for every recipe that is added
+    # takes longer with each one, and nobody else can save in the meantime.
+    titles = ctx.con.execute(f"SELECT r.id, r.title FROM recipes r WHERE {visible(ctx)}")
+    near = [rid for rid, other in titles.fetchall() if _overlap(new[0], _title_words(other)) >= LEAST_ALIKE]
+    for rid, other in _library(ctx, f"r.id IN ({','.join(map(str, near))})").items() if near else ():
+        if is_similar(new, other):
             return {**ctx.one("SELECT id, title FROM recipes WHERE id=?", rid), "why": "similar"}
     return None
 

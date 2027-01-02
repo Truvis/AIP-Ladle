@@ -139,7 +139,7 @@ export const showVersions = guard(async (id, ondone) => {
         const { data } = version
         const restore = guard(async () => {
           const text = 'The recipe goes back to how it was then. How it is now is kept in this list.'
-          if (await confirmAction('Bring this version back?', text, 'Bring back', false)) close(version.id)
+          if (await confirmAction('Restore this version?', text, 'Restore', false)) close(version.id)
         })
         return h(
           'details.version',
@@ -160,7 +160,7 @@ export const showVersions = guard(async (id, ondone) => {
               data.steps.map((step) => [step.section, step.text]),
               true,
             ),
-            h('div', h('button.btn', { type: 'button', onclick: restore }, 'Bring this version back')),
+            h('div', h('button.btn', { type: 'button', onclick: restore }, 'Restore this version')),
           ),
         )
       }
@@ -171,6 +171,6 @@ export const showVersions = guard(async (id, ondone) => {
   )
   if (!back) return
   await api(`/api/recipes/${id}/versions/${back}`, 'POST')
-  toast('Brought back')
+  toast('Restored')
   ondone()
 })

@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from . import config
+from . import config, workers
 from .download import is_outside
 from .ingredients import normalise_fractions, to_number
 from .nutrition import FACTS, IN_TABLE
@@ -80,6 +80,8 @@ ingredients [{{section, text}}], steps [{{section, text}}], tags, notes. No othe
 class AIError(Exception):
     """AI couldn't help. The message is for the person."""
 
+    wait = 0  # seconds after which to ask again, if the service only said that it was too much at once
+
 
 def enabled(settings):
     """Whether AI is switched on and has a model to use."""
@@ -92,6 +94,11 @@ def enabled(settings):
 def _address(settings):
     """Where the service is: the address from Settings, or the usual one."""
     return (settings["ai_url"] or DEFAULT_URL[settings["ai_provider"]]).rstrip("/")
+
+
+def at_once(settings):
+    """How many questions this service gets at the same time."""
+    return workers.questions(is_outside(urlsplit(_address(settings)).hostname or ""))
 
 
 def _stay_inside(settings):
@@ -110,9 +117,13 @@ def _raise_for(answer):
         text = error.get("message") if isinstance(error, dict) else error
     except (ValueError, AttributeError):
         text = ""
-    raise AIError(
+    problem = AIError(
         f"The AI service answered with an error ({answer.status_code}). {str(text or '')[:200]}".strip()
     )
+    if answer.status_code in (429, 503, 529):
+        after = answer.headers.get("Retry-After", "")
+        problem.wait = min(120, max(1, int(after[:6]))) if after.isdecimal() else 10
+    raise problem
 
 
 def _post(settings, path, headers, body):

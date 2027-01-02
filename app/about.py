@@ -12,7 +12,7 @@ from functools import cache
 from importlib import metadata
 from pathlib import Path
 
-from . import CONTACT, OWNER, REPOSITORY, SINCE, VERSION, ai, browser, config, mail
+from . import CONTACT, OWNER, REPOSITORY, SINCE, VERSION, ai, browser, config, mail, workers
 from .recipes import visible
 from .web import route
 
@@ -81,6 +81,7 @@ def about(ctx):
             "browser": (browser.health() or "off") if browser.available() else "",
             "ai": ctx.settings["ai_provider"] if ai.enabled(ctx.settings) else "",
             "mail": mail.enabled(ctx.settings),
+            "workers": {"cores": workers.cores(), "pages": workers.pages(), "files": workers.files()},
             "python": platform.python_version(),
             "sqlite": sqlite3.sqlite_version,
         }

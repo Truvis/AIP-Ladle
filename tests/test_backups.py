@@ -182,7 +182,7 @@ def test_recipes_come_back_as_they_were(boss, people):
     assert found["areas"] == {"recipes": 2} and found["pictures"] and not found["everything"]
     job = finished(boss, boss("POST", "/api/backup/restore", {"areas": ["recipes"]})["id"])
     assert job["state"] == "done" and (job["changed"], job["failed"]) == (1, 0)
-    assert job["note"] == "1 of 2 recipes put back, 1 were here already."
+    assert job["note"] == "1 of 2 recipes restored, 1 were here already."
     after = boss.get(f"/api/recipes/{boss.get('/api/recipes?q=pudding')['recipes'][0]['id']}")
     same = (
         "title",

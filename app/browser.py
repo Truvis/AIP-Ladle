@@ -4,10 +4,16 @@ The browser is a small server of its own (browser/serve.py), in a container with
 optional: without BROWSER_URL, everything here says that there is none, and Ladle goes on as if nobody had asked.
 """
 
+import threading
+from contextlib import nullcontext
+
 import requests
 
 from . import config, download
 from .download import MAX_IMAGE, MAX_PAGE, ImportProblem, check_host
+
+# Questions that may be there at once. The rest waits here, where waiting doesn't count as an answer that never came
+_places = threading.BoundedSemaphore(4)
 
 WAIT = (5, 90)  # seconds to connect, and to get an answer. The browser itself gives up well before that.
 
@@ -22,7 +28,7 @@ def _ask(address, limit, **question):
     if "url" in question:
         check_host(question["url"])  # the browser checks as well, at the moment it connects
     try:
-        with requests.Session() as session:
+        with _places if address in ("open", "picture") else nullcontext(), requests.Session() as session:
             session.trust_env = False  # it is next door, so never through a proxy
             answer = session.post(f"{config.BROWSER_URL}/{address}", json=question, timeout=WAIT)
     except requests.RequestException as e:

@@ -15,7 +15,7 @@ import json
 import logging
 import threading
 
-from . import ai, browser, care, config, db, download, importer, nutrition, upkeep
+from . import ai, browser, care, config, db, download, importer, nutrition, upkeep, workers
 from .importing import _copy_pictures, _dish_tags, _read_link, _who
 from .recipes import GAPS, get_editable, get_visible, remember, visible, write
 from .vocab import FOOD_KINDS, Vocab
@@ -80,7 +80,7 @@ def job_start(ctx):
     """Start a job: {"kind"}, one of KINDS. For "refetch" and "ai" also:
 
     gap     only recipes that miss this, one of recipes.GAPS
-    again   for "refetch": true to open pages that were read before too
+    again   for "refetch": true to open the page of every recipe, also those that were read before or seem complete
     only    for "ai": "gaps" (the default) for recipes that miss something or have vague steps, or "all"
     apply   for "ai": true to use what passes the checks straight away. Otherwise everything waits for somebody to look.
     then    for "refetch": "ai" to have AI go over the gaps that are left, once it is done
@@ -265,6 +265,8 @@ def _work(stop):
 def _run(job, stop):
     """Run one job and write down how it ended."""
     ending, note = "done", ""
+    with db.session() as con:  # of jobs that somebody stopped
+        con.execute("DELETE FROM job_done WHERE job_id NOT IN (SELECT id FROM jobs WHERE state='running')")
     from . import backups  # here, because that module needs this one
 
     work = {
@@ -322,25 +324,50 @@ def context(con, job):
     return Ctx(None, con, dict(user), db.get_settings(con), {}, {})
 
 
-def _each_recipe(job, stop, condition, work, wait=0.0):
-    """Do something with each recipe that fits a condition, going on after the last one if the job was cut off.
+def _each_recipe(job, stop, condition, work, many=1, pause=None):
+    """Do something with each recipe that fits a condition, several at a time. After a restart it goes on with the rest.
 
-    work: called with (ctx, recipe id). Returns whether the recipe changed. A Fail or ImportProblem counts as failed.
+    work:  called with (ctx, recipe id). Returns whether the recipe changed. A Fail or ImportProblem counts as failed.
+    many:  how many are worked on at the same time
+    pause: seconds between two recipes from one site. None if the sites aren't asked
     """
     with db.session() as con:
         ctx = context(con, job)
-        where = f"{visible(ctx, shared=False)} AND ({condition})"
-        ids = [
-            row["id"]
-            for row in ctx.all(
-                f"SELECT r.id FROM recipes r WHERE {where} AND r.id>? ORDER BY r.id", job["position"]
-            )
-        ]
-        step(con, job, stop, total=job["done"] + len(ids))
-    for rid in ids:
+        rows = ctx.all(
+            f"SELECT r.id, r.source_url FROM recipes r WHERE {visible(ctx, shared=False)} AND ({condition}) AND r.id>? "
+            "AND r.id NOT IN (SELECT recipe_id FROM job_done WHERE job_id=?) ORDER BY r.id",
+            job["position"],  # where a version before this one was, which did them in order
+            job["id"],
+        )
+        step(con, job, stop, total=job["done"] + len(rows))
+    line = workers.Line(
+        ("" if pause is None else workers.site_of(row["source_url"]), row["id"]) for row in rows
+    )
+    count = threading.Lock()
+
+    def go_on(over):
+        """What each thread does: one recipe after another, until none is left."""
+        while not over():
+            try:
+                found = line.take()
+            except IndexError:
+                return
+            if not found:  # only sites that were just asked are left
+                stop.wait(0.1)
+                continue
+            site, rid = found
+            try:
+                one(rid)
+            finally:
+                if site:
+                    workers.turns.done(site, pause)
+
+    def one(rid):
+        """One recipe, and how it went."""
         changed = failed = 0
         with db.session() as con:
             ctx = context(con, job)
+            problem = None
             try:
                 if ctx.one("SELECT 1 FROM recipes WHERE id=?", rid):  # it may have been deleted meanwhile
                     changed = int(bool(work(ctx, rid)))
@@ -348,24 +375,31 @@ def _each_recipe(job, stop, condition, work, wait=0.0):
             except (Fail, download.ImportProblem) as e:
                 con.rollback()
                 log.info("Recipe %s was left as it is: %s", rid, e)
-                failed = 1
-                code = e.code if isinstance(e, download.ImportProblem) else e.extra.get("code") or ""
-                con.execute(
-                    "INSERT OR REPLACE INTO job_problems(job_id, recipe_id, code, note) "
-                    "SELECT ?, id, ?, ? FROM recipes WHERE id=?",
-                    (job["id"], code, str(e)[:300], rid),
+                failed, problem = 1, e
+            with count:  # after the commit: nobody may wait for this while holding the lock of the database
+                if problem:
+                    known = isinstance(problem, download.ImportProblem)
+                    code = problem.code if known else problem.extra.get("code") or ""
+                    con.execute(
+                        "INSERT OR REPLACE INTO job_problems(job_id, recipe_id, code, note) "
+                        "SELECT ?, id, ?, ? FROM recipes WHERE id=?",
+                        (job["id"], code, str(problem)[:300], rid),
+                    )
+                con.execute("INSERT OR IGNORE INTO job_done(job_id, recipe_id) VALUES(?,?)", (job["id"], rid))
+                step(
+                    con,
+                    job,
+                    stop,
+                    done=job["done"] + 1,
+                    changed=job["changed"] + changed,
+                    failed=job["failed"] + failed,
                 )
-            step(
-                con,
-                job,
-                stop,
-                position=rid,
-                done=job["done"] + 1,
-                changed=job["changed"] + changed,
-                failed=job["failed"] + failed,
-            )
-        if wait and stop.wait(wait):
-            raise _Stopped
+
+    workers.share(go_on, max(1, min(many, len(rows))), stop)
+    if stop.is_set():
+        raise _Stopped
+    with db.session() as con:
+        con.execute("DELETE FROM job_done WHERE job_id=?", (job["id"],))
 
 
 # --- the jobs ------------------------------------------------------------------------------------
@@ -420,19 +454,24 @@ def _check(job, stop):
 
 
 def _refetch(job, stop):
-    """Fill gaps from the pages the recipes came from. A page that was read before is left alone, unless somebody asks."""
+    """Fill gaps from the pages the recipes came from. A page that was read before is left alone, unless somebody asks.
+
+    Then every page is opened, also of a recipe that seems to miss nothing: an older version may have got half of its list.
+    """
     options = json.loads(job["options"])
-    wanted = [ON_PAGE] + ([GAPS[options["gap"]]] if options.get("gap") else [])
+    wanted = ["r.source_url<>''" if options.get("again") else ON_PAGE]
+    wanted += [GAPS[options["gap"]]] if options.get("gap") else []
     if not options.get("again"):
         wanted.append("r.looked_at=''")
-    _each_recipe(job, stop, " AND ".join(wanted), fill_from_site, BETWEEN_PAGES)
+    _each_recipe(job, stop, " AND ".join(wanted), fill_from_site, workers.pages(), BETWEEN_PAGES)
 
 
 def fill_from_site(ctx, rid, page=""):
     """Open the page a recipe came from, and take over what is missing here. page: its HTML, if somebody has it already
 
     Nothing that is there is replaced, with one exception: a list of which every word is on the page too, where the page
-    says more, such as the amounts. Somebody's own changes aren't on the page, so those always stay.
+    says more, such as the amounts. Somebody's own changes aren't on the page, so those always stay. A list that somebody
+    changed here is never replaced, because they may have taken something out.
     """
     data = upkeep.as_data(ctx.con, rid)
     if page:
@@ -452,8 +491,17 @@ def fill_from_site(ctx, rid, page=""):
         "notes",
     ):
         new[name] = data[name] or found.get(name)
+    edits = [
+        json.loads(row["data"])
+        for row in ctx.all(
+            "SELECT data FROM revisions WHERE recipe_id=? AND why IN ('Edited', 'Went back to an earlier version')",
+            rid,
+        )
+    ]
     for name in ("ingredients", "steps"):
         new[name] = data[name] or found[name]
+        if any(before.get(name) != data[name] for before in edits):
+            continue
         mine, theirs = (importer.words_in(rows) for rows in (new[name], found[name]))
         if theirs.total() > 1.15 * mine.total() + 3 and not mine - theirs:
             new[name] = found[name]
@@ -471,6 +519,8 @@ def fill_from_site(ctx, rid, page=""):
     if not ctx.one("SELECT 1 FROM images WHERE recipe_id=?", rid) and found["images"]:
         new["images"] = _copy_pictures(ctx, found["images"], data["source_url"], 1)
     ctx.lock()
+    if upkeep.as_data(ctx.con, rid) != data:
+        raise Fail("Somebody changed this recipe just now, so it was left as it is.", 409)
     ctx.con.execute("UPDATE recipes SET looked_at=CURRENT_TIMESTAMP WHERE id=?", (rid,))
     if new == data:
         return False
@@ -494,7 +544,13 @@ def _improve(job, stop):
         if not ai.enabled(ctx.settings):
             raise ai.AIError("AI was switched off.")
         try:
-            changes, warnings = _ask_ai(ctx, rid, Vocab(ctx.con))
+            for again in (True, True, True, False):
+                try:
+                    changes, warnings = _ask_ai(ctx, rid, Vocab(ctx.con))
+                    break
+                except ai.AIError as e:  # too much at once: wait as long as the service asks for
+                    if not (again and e.wait) or stop.wait(e.wait):
+                        raise
             unanswered = 0
         except ai.AIError as e:
             unanswered += 1
@@ -509,7 +565,9 @@ def _improve(job, stop):
             _keep_suggestion(ctx.con, rid, changes, warnings)
         return bool(changes)
 
-    _each_recipe(job, stop, "1" if options.get("only") == "all" else gaps, work)
+    with db.session() as con:
+        many = ai.at_once(db.get_settings(con))
+    _each_recipe(job, stop, "1" if options.get("only") == "all" else gaps, work, many)
 
 
 # --- what AI suggests ----------------------------------------------------------------------------

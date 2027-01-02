@@ -348,7 +348,7 @@ def read(ctx):
     Returns when it was "made", by which "version", whether it has "pictures", and the count of each of its "areas".
     """
     if ctx.one("SELECT 1 FROM jobs WHERE state='running' AND kind='restore'"):
-        raise Fail("A backup is being put back already. Wait until that is done.")
+        raise Fail("A backup is being restored already. Wait until that is done.")
     place = _place(ctx)
     ctx.files["file"][0][1].replace(place)
     try:
@@ -375,7 +375,7 @@ def restore(ctx):
     """
     areas = [name for name in AREAS if name in ctx.items("areas")]
     if not areas:
-        raise Fail("Choose what to put back.")
+        raise Fail("Choose what to restore.")
     if not _place(ctx).exists():
         raise Fail("Send the backup again.", 404)
     options = {"file": _place(ctx).name, "areas": areas, "replace": ctx.data.get("replace") is True}
@@ -446,14 +446,14 @@ def put_back(job, stop):
     if "recipes" in areas:
         there = job["done"] - job["changed"] - job["failed"]
         parts = [
-            f"{job['changed']} of {len(recipes)} recipes put back",
+            f"{job['changed']} of {len(recipes)} recipes restored",
             f"{there} were here already" if there else "",
         ]
         parts.append(f"{job['failed']} couldn't be read" if job["failed"] else "")
     if others:
         words = {"kitchen": "calendar, lists and pantry", "names": "standard names"}
         parts.append(
-            "also " * bool(parts) + ", ".join(words.get(name, name) for name in others) + " put back"
+            "also " * bool(parts) + ", ".join(words.get(name, name) for name in others) + " restored"
         )
     text = ", ".join(filter(None, parts)) + "."
     return text[0].upper() + text[1:]
@@ -497,7 +497,7 @@ def _put_recipe(ctx, archive, one, replace):
         return False
     recipe = {name: value for name, value in said.items() if name not in ("visibility", "household_id")}
     if there:
-        remember(ctx, there, "Put back from a backup")
+        remember(ctx, there, "Restore from a backup")
     rid, _ = write(ctx, recipe, there)
     pictures = _put_pictures(ctx, archive, one.get("images") or [])
     if pictures:

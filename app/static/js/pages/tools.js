@@ -10,11 +10,11 @@ import { layout, section } from './settings.js'
 const LOOK_AGAIN = 1000 // milliseconds between looking how far a job is
 
 const JOBS = {
-  rebuild: 'Work out tags, nutrition and search again',
-  refetch: 'Fill in from the original pages',
-  ai: 'Let AI go over the recipes',
+  rebuild: 'Recalculate tags and nutrition',
+  refetch: 'Get missing data from the original websites',
+  ai: 'Improve recipes with AI',
   check: 'Check for damage',
-  restore: 'Put back from a backup',
+  restore: 'Restore from a backup',
 }
 const CHECK_NAMES = '/settings/names?show=check'
 /** Whether there is anything that a job could fill in. */
@@ -25,8 +25,8 @@ const STATES = { running: 'Running', done: 'Done', stopped: 'Stopped', failed: '
 function outcome(job) {
   if (job.note) return job.note
   const did = {
-    rebuild: `${plural(job.done, 'recipe')} read again, ${job.changed} changed`,
-    refetch: `${plural(job.done, 'page')} opened, ${plural(job.changed, 'recipe')} filled in`,
+    rebuild: `${plural(job.done, 'recipe')} recalculated, ${job.changed} changed`,
+    refetch: `${plural(job.done, 'website page')} opened, ${plural(job.changed, 'recipe')} improved`,
     ai: `${plural(job.done, 'recipe')} looked at, ${job.changed} with something to change`,
     check: '',
   }[job.kind]
@@ -60,7 +60,7 @@ export default async function toolsPage(root, params) {
               ...(fillButton.dataset.kind === 'refetch' && state.site.ai && { then: 'ai' }),
             })(event),
         },
-        'Fill in what is missing',
+        'Fix these automatically',
       ),
     ),
     fillText,
@@ -80,8 +80,8 @@ export default async function toolsPage(root, params) {
         'div.line',
         h('b.count-number', count.toLocaleString()),
         h('span.grow', text, help && h('span.help', help)),
-        why && h('a', { href: why }, 'Why, and what helps'),
-        href && h('a', { href }, 'Look'),
+        why && h('a', { href: why }, 'Why, and how to fix it'),
+        href && h('a', { href }, href === CHECK_NAMES ? 'Check the names' : 'Show recipes'),
       )
     const gap = (name, text, help) => line(found[name], text, help, `/?gap=${name}`, `/settings/tools/why/${name}`)
     const online = !state.site.offline
@@ -91,10 +91,10 @@ export default async function toolsPage(root, params) {
       online &&
         gap(
           'no_notes',
-          'came from the web, and their page hasn’t been read for notes yet',
-          'Many pages have none. Once a page was read, it no longer counts here.',
+          'came from a website that hasn’t been opened for notes yet',
+          'Many pages have none. Once a page was opened, it no longer counts here.',
         ),
-      gap('unclear', 'have steps that leave the cook guessing, such as “mix the sauce ingredients”'),
+      gap('unclear', 'have unclear steps, such as “mix the sauce ingredients” without saying which those are'),
       gap(
         'no_nutrition',
         'have no nutrition at all',
@@ -107,13 +107,13 @@ export default async function toolsPage(root, params) {
       gap('no_steps', 'have no steps'),
       line(
         found.unread,
-        'have a line in which no food was found',
-        'Say what each word is, or that it isn’t a food.',
+        'have an ingredient that Ladle doesn’t recognize',
+        'Say which food it is, or that it isn’t a food.',
         CHECK_NAMES,
       ),
       line(
         found.learned,
-        'foods were learned from recipes and not checked yet',
+        'new foods were added from recipes, and nobody has checked their names yet',
         'You can approve them all at once.',
         CHECK_NAMES,
       ),
@@ -128,7 +128,7 @@ export default async function toolsPage(root, params) {
     fillButton.hidden = !pages && !(state.site.ai && hasGaps(found))
     fillButton.dataset.kind = pages ? 'refetch' : 'ai'
     fillText.textContent = pages
-      ? `Opens ${plural(pages, 'page')} that ${pages === 1 ? 'recipe' : 'recipes'} came from, a few seconds for each. ${state.site.ai ? `Then ${byAi}` : ''}`
+      ? `Opens the original website of ${plural(pages, 'recipe')} and gets what is missing. ${state.site.ai ? `Then ${byAi}` : ''}`
       : byAi
   }
 
@@ -200,9 +200,10 @@ export default async function toolsPage(root, params) {
                   await draw()
                 }),
               },
-              'Open here',
+              'Open in Ladle',
             ),
-          one.source_url && h('a', { href: one.source_url, target: '_blank', rel: 'noopener noreferrer' }, 'Its page'),
+          one.source_url &&
+            h('a', { href: one.source_url, target: '_blank', rel: 'noopener noreferrer' }, 'Original page'),
         )
       fill(
         list,
@@ -256,10 +257,10 @@ export default async function toolsPage(root, params) {
         const text = yes
           ? 'Every change without a warning is made. How each recipe was is kept under “Earlier versions”.'
           : 'The recipes stay as they are.'
-        const title = yes ? 'Use all that passed the checks?' : 'Drop all suggestions?'
-        if (!(await confirmAction(title, text, yes ? 'Use them' : 'Drop them', !yes))) return
+        const title = yes ? 'Accept all that passed the checks?' : 'Reject all suggestions?'
+        if (!(await confirmAction(title, text, yes ? 'Accept them' : 'Reject them', !yes))) return
         const { done } = await api('/api/tools/suggestions', 'POST', { apply: yes })
-        toast(yes ? `${plural(done, 'recipe')} changed` : 'Dropped')
+        toast(yes ? `${plural(done, 'recipe')} changed` : 'Rejected')
         await load()
         await drawSuggestions()
       })
@@ -270,8 +271,8 @@ export default async function toolsPage(root, params) {
       answer.total > answer.suggestions.length && h('p.help', `Showing the first ${answer.suggestions.length}.`),
       h(
         'div.row',
-        h('button.btn', { type: 'button', onclick: all(true) }, 'Use all that passed the checks'),
-        h('button.btn.danger', { type: 'button', onclick: all(false) }, 'Drop all'),
+        h('button.btn', { type: 'button', onclick: all(true) }, 'Accept all that passed the checks'),
+        h('button.btn.danger', { type: 'button', onclick: all(false) }, 'Reject all'),
       ),
     )
   })
@@ -375,32 +376,27 @@ export default async function toolsPage(root, params) {
     trouble,
     suggestions,
     section('Your library', 'What could be better, and what helps.', counts, fillButton),
-    section(
-      'Read everything again',
-      'After an update, or a change to the standard names, this happens by itself.',
-      h(
-        'p',
-        'Goes through the text of every recipe and works out the foods, tags, cooking style, nutrition and search again. What you typed is never changed.',
-      ),
-      h('div', jobButton('rebuild', 'Read all recipes again')),
-    ),
     !state.site.offline &&
       section(
-        'Fill gaps from the web',
-        null,
+        'Get missing data from the original websites',
+        'For recipes that came from a website. Use this to get better data after an update.',
         h(
           'p',
-          'Opens the page each recipe came from once more, and fills in what is missing here: a picture, times, servings, nutrition, notes and headings for the ingredients. What you changed yourself stays as it is.',
+          'Opens the page that each recipe came from, and adds what is missing here: a picture, times, servings, nutrition, notes and headings for the ingredients. A list that is only half of what the page has is completed. What you changed yourself stays as it is.',
         ),
-        checkbox('Also open pages that were read before', false, (on) => (again = on)),
+        checkbox(
+          'Open the page of every recipe, also those that were opened before or seem complete',
+          false,
+          (on) => (again = on),
+        ),
         h(
           'div',
-          jobButton('refetch', 'Fill in from the original pages', () => ({ again })),
+          jobButton('refetch', 'Get missing data from the original websites', () => ({ again })),
         ),
         browser,
       ),
     section(
-      'Let AI go over everything',
+      'Improve recipes with AI',
       state.site.ai ? null : 'AI is off. It can be turned on under Site and AI.',
       h(
         'p',
@@ -415,28 +411,41 @@ export default async function toolsPage(root, params) {
         (value) => (onlyGaps = value === 'gaps'),
         'Which recipes',
       ),
-      checkbox('Use what passes the checks by itself, without asking me', false, (on) => (apply = on)),
+      checkbox('Accept changes that pass the checks automatically, without asking me', false, (on) => (apply = on)),
       h(
         'p.help',
         'Every recipe is kept as it was, under “Earlier versions” in its menu. Other people’s private recipes are left alone. With a model on your own computer this can take a minute for each recipe.',
       ),
       h(
         'div',
-        state.site.ai && jobButton('ai', [icon('spark'), 'Start'], () => ({ only: onlyGaps ? 'gaps' : 'all', apply })),
+        state.site.ai &&
+          jobButton('ai', [icon('spark'), 'Improve recipes with AI'], () => ({
+            only: onlyGaps ? 'gaps' : 'all',
+            apply,
+          })),
       ),
     ),
     section(
-      'Looking after the site',
+      'Recalculate tags and nutrition',
+      'Uses only what is already saved here. It doesn’t open any websites.',
+      h(
+        'p',
+        'Works out the foods, tags, cooking style, nutrition and search of every recipe again from its text. This happens by itself after an update or a change to the standard names, so you rarely need it. What you typed is never changed.',
+      ),
+      h('div', jobButton('rebuild', 'Recalculate tags and nutrition')),
+    ),
+    section(
+      'Maintenance',
       'This happens by itself every night.',
       h(
         'p',
         'Ladle makes a backup and tries it out, looks for damage and lost pictures, keeps the database quick, and throws away what has run out, such as old sign-ins.',
       ),
       careBox,
-      h('div', h('button.btn', { type: 'button', onclick: lookNow }, 'Check now')),
+      h('div', h('button.btn', { type: 'button', onclick: lookNow }, 'Run maintenance now')),
       state.site.mail && mailToggle,
     ),
-    section('What ran before', null, history),
+    section('Earlier runs', null, history),
   )
   await load()
   await drawSuggestions()

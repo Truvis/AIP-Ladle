@@ -17,7 +17,7 @@ const PASSED_ON = ['Enter', 'Backspace', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLe
  * @param {{title?: string, canSkip?: boolean}} [options] canSkip: for one of several, with a button to go to the next.
  * @returns {Promise<{url: string, html: string}|'skip'|undefined>} The page as it is then. undefined when it was closed.
  */
-export async function openRemote(url, { title = 'Open the page here', canSkip = false } = {}) {
+export async function openRemote(url, { title = 'Open the page in Ladle', canSkip = false } = {}) {
   const width = Math.max(300, Math.min(632, window.innerWidth - 40))
   const height = Math.max(360, Math.min(900, Math.round(window.innerHeight * 0.5)))
   const say = (what, more = {}) => api('/api/import/visit', 'POST', { id, what, ...more })

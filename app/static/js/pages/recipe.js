@@ -146,13 +146,13 @@ function about(recipe) {
     ['Rated there', site.rating && `${site.rating}${votes}`],
     ['Category', list(site.category)],
     ['Cuisine', list(site.cuisine)],
-    ['Their labels', list([...(site.keywords || []), ...(site.diet || [])].slice(0, 15))],
+    ['Tags on their site', list([...(site.keywords || []), ...(site.diet || [])].slice(0, 15))],
     ['How it’s cooked', site.method],
     ['Equipment', list(site.equipment)],
     ['Cost', site.cost],
     ['Difficulty', site.difficulty],
-    ['Brought over from', site.from_app],
-    ['First kept', date(/^\d{4}-\d\d-\d\d$/.test(site.added) && site.added)],
+    ['Imported from', site.from_app],
+    ['Saved there on', date(/^\d{4}-\d\d-\d\d$/.test(site.added) && site.added)],
     ['Found on', foundOn],
     ['Video', video],
     ['Photo by', site.photo_credit],
@@ -474,7 +474,10 @@ export default async function recipePage(root, params, id, token) {
             'Edit nutrition',
             guard(async () => (await editNutrition(recipe)) && reload()),
           ),
-          member && recipe.source_url && !state.site.offline && menuItem('link', 'Fill in from its page', fillIn),
+          member &&
+            recipe.source_url &&
+            !state.site.offline &&
+            menuItem('link', 'Get missing data from its website', fillIn),
           member && state.site.ai && menuItem('spark', 'Improve with AI', () => improve(recipe.id, reload)),
           member && menuItem('clock', 'Earlier versions', () => showVersions(recipe.id, reload)),
           recipe.can_decide && menuItem('trash', 'Delete', remove, true),

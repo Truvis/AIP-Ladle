@@ -8,8 +8,8 @@ import { guard, iconButton, toast } from '../widgets.js'
 import { layout } from './settings.js'
 
 const TITLES = {
-  no_notes: 'Pages that haven’t been read for notes',
-  unclear: 'Steps that leave the cook guessing',
+  no_notes: 'Websites that haven’t been opened for notes',
+  unclear: 'Unclear steps',
   no_nutrition: 'No nutrition',
   no_servings: 'No servings',
   no_time: 'No time',
@@ -85,7 +85,7 @@ export default async function gapsPage(root, params, gap) {
           reload()
         }),
       },
-      'Open here',
+      'Open in Ladle',
     )
 
   const row = (fix) => (recipe) =>
@@ -106,7 +106,7 @@ export default async function gapsPage(root, params, gap) {
       fix === 'open' && state.site.browser && openHere(recipe),
       !hasRoom && fix !== 'none' && h('a', { href: `/recipe/${recipe.id}/edit` }, 'Edit'),
       recipe.source_url &&
-        h('a', { href: recipe.source_url, target: '_blank', rel: 'noopener noreferrer' }, 'Its page'),
+        h('a', { href: recipe.source_url, target: '_blank', rel: 'noopener noreferrer' }, 'Original page'),
     )
 
   /** The button that deals with all recipes of a cause at once, if there is one. */
@@ -115,12 +115,12 @@ export default async function gapsPage(root, params, gap) {
       h('div', h('button.btn.main', { type: 'button', onclick }, name && icon(name), label))
     const link = (label, href) => h('div', h('a.btn', { href }, label))
     if (fix === 'read' && !state.site.offline)
-      return button(`Read ${plural(count, 'page')} again`, startJob('refetch', { again: gap === 'unclear' }))
+      return button(`Open ${plural(count, 'original page')} again`, startJob('refetch', { again: gap === 'unclear' }))
     if (fix === 'ai' && state.site.ai) return button('Let AI write them out', startJob('ai'), 'spark')
     if (fix === 'ai') return h('p.help', 'AI is off. It can be turned on under Site and AI.')
     if (fix === 'servings') return link('Fill in the servings', '/settings/tools/why/no_servings')
-    if (fix === 'foods') return link('Fill in what these foods contain', '/settings/nutrition')
-    if (fix === 'names') return link('Say what the words are', '/settings/names?show=check')
+    if (fix === 'foods') return link('Fill in nutrition for these foods', '/settings/nutrition')
+    if (fix === 'names') return link('Check the names', '/settings/names?show=check')
     const guessed = recipes.filter((recipe) => recipe.suggest)
     if (fix !== 'fill' || !hasRoom) {
       const canAsk = state.site.ai && ['no_servings', 'no_time', 'no_nutrition'].includes(gap) && fix === 'fill'

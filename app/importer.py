@@ -37,7 +37,7 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
-from . import page, sense
+from . import page, sense, workers
 from .download import ImportProblem
 from .ingredients import LONGEST, QTY, find_headings, is_heading, normalise_fractions
 from .nutrition import numbers
@@ -519,12 +519,17 @@ def read_scrapers(html, base):
 def meta(soup, base):
     """What a page says about itself: title, description, picture, author, date and the site's name."""
 
+    said: dict = {"property": {}, "name": {}}  # of each name, only the first counts
+    for tag in soup.find_all("meta"):
+        for mark, known in said.items():
+            known.setdefault(tag.get(mark), tag.get("content"))
+
     def content(*names):
         """The first of these that the head of the page has."""
         for name in names:
-            tag = soup.find("meta", attrs={"property": name}) or soup.find("meta", attrs={"name": name})
-            if tag and tag.get("content"):
-                return clean(tag["content"])
+            found = said["property"][name] if name in said["property"] else said["name"].get(name)
+            if found:
+                return clean(found)
         return ""
 
     heading = soup.find("h1")
@@ -1101,6 +1106,14 @@ def read_html(html, url="", ai=None):
 
     Returns what finish() makes. Raises ImportProblem if there is nothing to be found.
     """
+    if ai:  # waiting for an answer isn't computing
+        return _read_html(html, url, ai)
+    with workers.computing():
+        return _read_html(html, url)
+
+
+def _read_html(html, url="", ai=None):
+    """The work of read_html()."""
     page.start_clock()
     html = page.shorten(html)
     soup = BeautifulSoup(html, "lxml")
