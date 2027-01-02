@@ -27,6 +27,8 @@ from . import (
     cookbook,
     download,
     duplicates,
+    diets,
+    dishes,
     files,
     images,
     importer,
@@ -85,6 +87,15 @@ def preview(ctx, vocab, recipe):
     keywords = list(dict.fromkeys(recipe.pop("keywords")))[:60]
     found = parse_block(recipe["ingredients"], vocab)
     recipe["tags"] = _dish_tags(vocab, keywords)
+    wrong = diets.contradicted(vocab, [name for name in recipe["tags"] if name in diets.KNOWN], found)
+    recipe["tags"] = [name for name in recipe["tags"] if name not in wrong]
+    if "quick" in recipe["tags"] and (recipe["total_min"] or 0) > dishes.NOT_QUICK:
+        recipe["tags"].remove("quick")
+    recipe["details"]["doubted"] = [f"{diet}: {food}" for diet, food in wrong.items()]
+    recipe["warnings"] += [
+        f"The site says {diet}, but it has {food}. So it isn't tagged as that."
+        for diet, food in wrong.items()
+    ]
     foods, dish = _automatic(vocab, recipe, found, recipe["tags"])
     recipe["auto_tags"] = foods + dish
     recipe["ignored_keywords"] = [word for word in keywords if not vocab.tag_for(word)[0]][:20]

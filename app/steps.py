@@ -25,6 +25,7 @@ put headings on the ingredients (see tools.py).
 """
 
 import re
+from functools import lru_cache
 
 from .ingredients import NUMBER, UNITS, VOL, WEIGHT, add_amounts, heading_places, normalise_fractions, parse
 from .vocab import DESCRIPTORS, HEAD_ENDS, TOO_GENERAL, key, strip_descriptors, tokens
@@ -475,6 +476,18 @@ class _Said:
         self.amount, self.ready, self.puts, self.greasing = ("all",), False, True, False
 
 
+@lru_cache(maxsize=200)  # the same step is asked about several times in a row
+def _away(text):
+    """Where a step speaks of what isn't put in now. See AWAY."""
+    return tuple(found.span() for found in AWAY.finditer(text))
+
+
+@lru_cache(maxsize=200)
+def _greasing(text):
+    """Where a step says to grease something. See GREASING."""
+    return tuple(found.span() for found in GREASING.finditer(text))
+
+
 class _Text:
     """The words of a step, each with its place in the text, so that what stands around them can be looked at."""
 
@@ -489,8 +502,6 @@ class _Text:
                 self.words.append(("|", *found.span()))
             else:
                 self.words += [(word, *found.span()) for word in tokens(found.group())]
-        self.away = [found.span() for found in AWAY.finditer(text)]
-        self.greasing = [found.span() for found in GREASING.finditer(text)]
         self.taken = [word == "|" for word, _, _ in self.words]
         self.at: dict[str, list[int]] = {}  # {word: its places in self.words}
         for place, (word, _, _) in enumerate(self.words):
@@ -513,7 +524,7 @@ class _Text:
     def said(self, lines, first, last, many=False):
         """What the step says about the ingredients that it names here, as a _Said, or None if they aren't meant."""
         start, end = self.words[first][1], self.words[last - 1][2]
-        if any(a <= start < b for a, b in self.away):
+        if any(a <= start < b for a, b in _away(self.text)):
             return None
         if self._is_part_of_a_name(lines, first, last):
             return None
@@ -524,8 +535,8 @@ class _Text:
         is_water = all(line.food == "water" for line in lines)
         if is_water and out.amount[0] != "is" and POT_OF_WATER.search(self.text[max(0, start - 60) : start]):
             return None
-        out.greasing = any(a <= start < b for a, b in self.greasing) and all(
-            GREASY.search(line.food or line.food_key) for line in lines
+        out.greasing = all(GREASY.search(line.food or line.food_key) for line in lines) and any(
+            a <= start < b for a, b in _greasing(self.text)
         )
         self._doing(out, first, start, end)
         return out
@@ -1134,11 +1145,10 @@ def _meant(pattern, text):
 
     Returns "in", or "ready" for "chop the vegetables", or "".
     """
-    away = [found.span() for found in AWAY.finditer(text)]
     for found in pattern.finditer(text):
         before = re.split(r"[.;!?]", text[max(0, found.end() - NEAR) : found.end()])[-1]
         verbs = [word for word in re.finditer(r"[^\W\d_]+", before) if set(tokens(word.group())) & VERBS]
-        if not verbs or any(a <= found.start() < b for a, b in away):
+        if not verbs or any(a <= found.start() < b for a, b in _away(text)):
             continue
         verb = tokens(verbs[-1].group())[0]
         if ONTO.search(before, verbs[-1].end()) or verb in TO_IT:

@@ -51,6 +51,37 @@ def lost_pictures(con):
     ]
 
 
+def mend_pictures(con):
+    """Make the small version of pictures again that lost it, from the large one. Returns how many."""
+    made = 0
+    for row in con.execute("SELECT id FROM images").fetchall():
+        if not images.path(row["id"], "card").exists() and images.path(row["id"]).exists():
+            try:
+                images.make_card(row["id"])
+                made += 1
+            except Exception:  # Pillow raises many different errors for damaged files
+                log.exception("The picture %s can't be read", row["id"])
+    return made
+
+
+def mend_links(con):
+    """Clear rows that point at something that is gone, the way the database does it when that is deleted. Returns how many.
+
+    It happens when a file was changed with another program, or came out of a damaged disk. What is cleared belongs to a
+    recipe, person or list that is no longer there, so nobody could see it anyway.
+    """
+    mended = 0
+    for table, row, _, number in con.execute("PRAGMA foreign_key_check").fetchall():
+        link = [one for one in con.execute(f"PRAGMA foreign_key_list({table})") if one["id"] == number][0]
+        if row is None:
+            continue
+        if link["on_delete"] == "CASCADE":
+            mended += con.execute(f"DELETE FROM {table} WHERE rowid=?", (row,)).rowcount
+        elif link["on_delete"] == "SET NULL":
+            mended += con.execute(f"UPDATE {table} SET {link['from']}=NULL WHERE rowid=?", (row,)).rowcount
+    return mended
+
+
 def check_backup(file):
     """Try out a backup without putting it back: {"recipes"} with how many are in it. Raises Fail if it couldn't be restored.
 
@@ -246,7 +277,7 @@ def look_now(ctx):
     from . import manage  # here, because that module needs this one
 
     started = time.monotonic()
-    manage.nightly_backup()  # does nothing when there is one from today
+    manage.nightly_backup(look=True)  # does nothing when there is a good one from today
     daily(now=True)
     log.info("The site was looked after in %.1f s", time.monotonic() - started)
     return report(ctx)

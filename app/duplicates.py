@@ -10,6 +10,7 @@ The second kind is a guess, so it never stops anybody: the interface shows it, a
 
 from collections import Counter
 from functools import lru_cache
+from itertools import chain
 
 from .recipes import full, visible
 from .vocab import Vocab, tokens
@@ -145,22 +146,17 @@ def duplicates(ctx):
     links: dict[str, list[int]] = {}
     for row in ctx.all(f"SELECT r.id, r.source_key FROM recipes r WHERE r.source_key<>'' AND {visible(ctx)}"):
         links.setdefault(row["source_key"], []).append(row["id"])
-    # Only recipes that share a word in their title are compared, or thousands of them would take minutes.
+    pairs = {(min(a, b), max(a, b)) for ids in links.values() for a in ids for b in ids if a != b}
+    # Only recipes whose titles share enough words are compared, or thousands of them would take minutes. Going through them one
+    # by one, everything that came before is found by its words, with how many of them it shares.
     by_word: dict[str, list[int]] = {}
     for rid, (words, *_) in library.items():
+        for other, shared in Counter(chain.from_iterable(by_word.get(word, ()) for word in words)).items():
+            if shared >= LEAST_ALIKE * (len(words) + len(library[other][0]) - shared):
+                if is_similar(library[rid], library[other]):
+                    pairs.add((min(rid, other), max(rid, other)))
         for word in words:
             by_word.setdefault(word, []).append(rid)
-
-    pairs = {(min(a, b), max(a, b)) for ids in links.values() for a in ids for b in ids if a != b}
-    compared = set()
-    for ids in by_word.values():
-        for place, one in enumerate(ids):
-            for other in ids[place + 1 :]:
-                pair = (min(one, other), max(one, other))
-                if pair not in compared:
-                    compared.add(pair)
-                    if is_similar(library[one], library[other]):
-                        pairs.add(pair)
 
     group_of: dict[int, set[int]] = {}
     for one, other in sorted(pairs - different):

@@ -138,13 +138,18 @@ def test_from_a_count_to_why_and_filling_it_in(visit, add, people):  # noqa: F81
     page.goto("/settings/tools")
     page.locator(".line", has_text="don’t say how many they serve").get_by_role("link", name="Why").click()
     expect(page.locator(".cause")).to_contain_text("didn’t come from a web page", ignore_case=True)
-    press(page, "Put in all 1 suggestions")
-    box = page.locator(".cause input").first
-    expect(box).not_to_have_value("")
-    box.fill("5")
+    expect(page.locator(".cause")).to_contain_text("All of it weighs about")
+    page.locator(".cause input").first.fill("5")
     press(page, "Save what is filled in")
     expect(page.locator("#main")).to_contain_text("None left")
     assert people["boss"].get(f"/api/recipes/{rid}")["servings"] == 5
+
+    more = [add(f"Chops {n}", ["4 pork chops", "2 lb potatoes"], servings=None, who="boss") for n in range(2)]
+    page.reload()
+    page.get_by_role("button", name="Use all 2 suggestions").click()
+    page.get_by_role("button", name="Fill in", exact=True).click()
+    expect(page.locator("#main")).to_contain_text("None left")
+    assert all(people["boss"].get(f"/api/recipes/{one}")["servings"] == 4 for one in more)
     for gap in ("no_nutrition", "unclear", "estimated", "no_time", "no_picture", "odd_servings", "no_notes"):
         page.goto(f"/settings/tools/why/{gap}")
         expect(page.locator(".gap-title")).to_be_visible()

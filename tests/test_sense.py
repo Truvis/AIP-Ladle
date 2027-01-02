@@ -6,7 +6,7 @@ Every example here is from a real page.
 import pytest
 from conftest import ROOT
 
-from app import db, dishes, gaps, importer, nutrition, sense, vocab
+from app import db, dishes, gaps, importer, nutrition, sense, upkeep, vocab
 from app.text import servings
 
 
@@ -197,3 +197,60 @@ def test_ingredients_in_groups():
         "3 cups flour",
         "1 tsp salt",
     ]
+
+
+# --- lines that hold all that follow -------------------------------------------------------------
+
+CAKE = [
+    "1 cupcarrot juice",
+    "2 cups (280 g) all purpose flour",
+    "1/2 cup (65 g) almond meal",
+    "1 tablespoonbaking powder",
+    "3/4 cup(175 mL) cooking oil (like sunflower)",
+    "1 lbs (450 g) carrots, grated",
+    "2 cupcakes for decoration",
+]
+TANGLED = [" ".join(CAKE[place:])[:500] for place in range(len(CAKE))]
+
+
+def test_swallowed_lines_are_taken_apart():
+    """A page that never closes its items gives each line with everything behind it."""
+    found = sense.untangle(TANGLED)
+    assert found[0] == "1 cup carrot juice" and found[3] == "1 tablespoon baking powder"
+    assert found[1:3] == CAKE[1:3] and found[5:] == CAKE[5:]
+
+
+@pytest.mark.parametrize(
+    "fine",
+    [
+        ["1 cup brown sugar", "sugar", "1 lb beef"],
+        ["salt and pepper", "pepper"],
+        ["2 cups flour", "2 cups flour", "1 egg"],
+        ["Mix the eggs. Bake.", "Bake."],
+        [],
+        [""],
+        ["", "", ""],
+    ],
+)
+def test_other_lines_stay_as_they_are(fine):
+    assert sense.untangle(fine) == fine
+
+
+def test_swallowed_lines_in_the_library_are_repaired(people):
+    """An earlier version saved them like that. Working everything out again repairs them, and keeps the old list."""
+    boss = people["admin"]
+    body = {"title": "Carrot cake", "ingredients": TANGLED, "steps": ["Bake it."], "servings": 12}
+    typed = boss("POST", "/api/recipes", body)["id"]
+    page = boss("POST", "/api/recipes", {**body, "title": "From a page", "details": {"read_by": ["jsonld"]}})[
+        "id"
+    ]
+    with db.session() as con:
+        for rid in (typed, page):
+            upkeep.reread(con, rid)
+    lines = lambda rid: [line["original"] for line in boss("GET", f"/api/recipes/{rid}")["ingredients"]]
+    assert lines(page) == sense.untangle(TANGLED)
+    assert lines(typed) == TANGLED  # somebody's own words are left alone
+    versions = boss("GET", f"/api/recipes/{page}/versions")["versions"]
+    assert versions[0]["why"] == "Put right what its page had wrong"
+    for rid in (typed, page):
+        boss("DELETE", f"/api/recipes/{rid}")

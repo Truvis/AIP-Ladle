@@ -228,8 +228,8 @@ def test_the_nutrition_label(visit, salmon, add):  # noqa: F811
     unfold(page, "Nutrition")
     label = page.locator(".facts-label")
     expect(label).to_contain_text("4 servings per recipe")
-    expect(label.locator("tr", has_text="Protein")).to_contain_text("37 g")
-    expect(page.locator("#main")).to_contain_text("Worked out from the ingredients")
+    expect(label.locator("tr", has_text="Protein")).to_contain_text("38 g")  # large oranges, in chunks
+    expect(page.locator("#main")).to_contain_text("Estimate from the ingredients")
     pick_menu(page, "Edit")
     page.get_by_text("Nutrition for one serving").click()
     page.get_by_label("Calories").fill("512")
@@ -495,9 +495,13 @@ def test_the_tools_page(visit, add, people, model):  # noqa: F811
     page = visit("boss")
     page.goto("/settings/tools")
     expect(page.locator("#main")).to_contain_text("have unclear steps")
-    press(page, "Recalculate tags and nutrition")
+    press(page, "Full rebuild")
+    if page.locator("dialog").is_visible():
+        page.locator("dialog").get_by_role("button", name="Full rebuild").click()
     history = page.locator(".setting", has_text="Earlier runs")
-    expect(history).to_contain_text("2 recipes recalculated", timeout=20000)
+    expect(history).to_contain_text("2 recipes worked out again", timeout=20000)
+    # It made a backup and looked for damage, and the page says so without being opened again
+    expect(page.locator(".setting", has_text="Latest backup")).not_to_contain_text("None yet")
     press(page, "Run maintenance now")
     expect(page.locator(".setting", has_text="Maintenance")).to_contain_text("Free on the disk")
     expect(page.locator("#toasts")).to_contain_text(re.compile("All is well|Something needs"), timeout=20000)

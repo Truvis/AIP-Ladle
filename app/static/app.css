@@ -2829,6 +2829,16 @@ input.round:checked::after {
   .gap-line > .grow {
     flex-basis: 100%;
   }
+  /* The links go below the words, or those would be a column of single ones */
+  .count-line {
+    flex-wrap: wrap;
+  }
+  .count-line > .grow {
+    flex-basis: calc(100% - 80px);
+  }
+  .count-line > .grow + a {
+    margin-left: 76px;
+  }
 }
 .job {
   padding: 18px;
@@ -2863,10 +2873,11 @@ input.round:checked::after {
 
 .tabs {
   display: flex;
-  gap: 14px; /* so that the twelve an admin has fit on a wide screen */
+  flex-wrap: wrap; /* the twelve an admin has go on in a second row, rather than behind a scroll bar */
+  gap: 0 13px;
   margin-bottom: 8px;
+  font-size: 0.93rem;
   border-bottom: 1px solid var(--line);
-  overflow-x: auto;
 }
 .tabs a {
   padding: 10px 0;

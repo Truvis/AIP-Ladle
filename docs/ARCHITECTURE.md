@@ -17,6 +17,7 @@ app/workers.py    how many things are done at once in the background, and who ma
    │                                              ├─ app/text.py         cleans up text, times and servings
    │                                              ├─ app/sense.py        the last step: whether that can be right
    │                                              ├─ app/links.py        a page that only points to the recipe
+   │                                              ├─ app/diets.py        whether a diet that a site claims can be right
    │                                              ├─ app/dishes.py       course, cuisine and method from the name
    │                                              ├─ app/browser.py      asks the browser container
    │                                              └─ app/ai.py           asks a model, if it is on
@@ -46,6 +47,7 @@ app/workers.py    how many things are done at once in the background, and who ma
              ├─ app/upkeep.py        everything worked out from a recipe: tags, search, nutrition, hints, versions
              ├─ app/steps.py         which ingredients a step means, and how much of them
              ├─ app/carried.py       recipes as data inside the documents Ladle makes, to read them back
+             ├─ app/portions.py      how many a recipe serves and how long it takes, when it says so in other words
              ├─ app/nutrition.py     nutrition of a site, or estimated
              ├─ app/reference.py     the official food tables, and working our own table out from them
              ├─ app/tables.py        choosing which official table comes first
@@ -93,7 +95,7 @@ When in doubt it shows nothing. If you change it, compare the steps of many real
 1. `app/download.py` gets the page, with the headers a real browser sends. When a site refuses, or the page has no recipe until its scripts run, `app/browser.py` asks the browser container. When a site asks for a person, `visit()` in `app/importing.py` lets somebody look at the page and click in it (`js/remote.js`, `/visit` in `browser/serve.py`). Each person has cookies of their own there, which are kept in a volume of the container. The browser has a real window, on a screen in memory (Xvfb), so that it says everything about itself that any Chrome says. Don't make it claim something that isn't so: when a site isn't satisfied, a person answers it. When that is refused too, the link waits with the code "blocked" for the extension. Before connecting it checks that the address is public, and it checks again at the moment of connecting and after every redirect.
 2. `app/importer.py` tries its readers in order: published data (JSON-LD), microdata, recipe-scrapers, known recipe cards, headings and lists. Each one only fills in what is still missing. AI comes last, if it is on. The page itself is always read too (`app/page.py`), because the data that sites publish never has the notes, and sometimes lacks groups or amounts. A list from the page replaces a published one only if it says the same and more (`_improve()`). If there is no recipe, `app/links.py` looks for the link that leads to it.
 3. It also collects the photos in the main part of the page. `_copy_pictures()` in `app/importing.py` downloads them, and drops small ones and second copies of the same photo.
-4. `preview()` adds standard tags: ingredients from the dictionary, and course and cuisine from the site's own labels or, without those, from `app/dish_seed.txt`. Diet tags only ever come from the site. Before that, `make_sense()` in `app/sense.py` puts right what can't be: a loaf for one person, a list that is there in cups and in grams, a "step" that is a row of buttons. It also looks for the same recipe with `find()` in `app/duplicates.py`. The person checks everything in the form, and only then is it saved.
+4. `preview()` adds standard tags: ingredients from the dictionary, and course and cuisine from the site's own labels or, without those, from `app/dish_seed.txt`. Diet tags only ever come from the site, and `app/diets.py` leaves one off when an ingredient contradicts it beyond doubt. Before that, `make_sense()` in `app/sense.py` puts right what can't be: a loaf for one person, a list that is there in cups and in grams, a "step" that is a row of buttons. It also looks for the same recipe with `find()` in `app/duplicates.py`. The person checks everything in the form, and only then is it saved.
 
 ## A file or photo
 
@@ -111,7 +113,7 @@ Photos that aren't kept are removed by the upkeep after a day.
 
 ## What is worked out
 
-`store()` in `app/upkeep.py` is the only place that saves what follows from a recipe's text: which food each line is, automatic tags, the search index, nutrition and unclear steps. Saving, importing, renaming and the tools all go through it. When you improve how something is worked out, raise `VERSION` there, and each site reads its recipes again the next time it starts.
+`store()` in `app/upkeep.py` is the only place that saves what follows from a recipe's text: which food each line is, automatic tags, the search index, nutrition and unclear steps. Saving, importing, renaming and the tools all go through it. When you improve how something is worked out, raise `VERSION` there, and each site reads its recipes again the next time it starts: `after_update()` in `app/tools.py` does up to 200 right away, and gives more to a job in the background. That is the same job as **Full rebuild** under Settings, Tools, which also makes the search index again and looks for damage. It works in parts of half a second with a pause in between, because SQLite has no queue: without the pauses, somebody who saves would wait until the end. A recipe that fails stays as it was and is listed; trouble with the database itself stops the job.
 
 Four rules hold everywhere: a recipe page shows only what the recipe says or makes certain, never a guess; what a person set is never replaced by something worked out; an estimate says that it is one; and a change made by AI or by fetching again first keeps the old version (`remember()`).
 
@@ -142,6 +144,14 @@ The list starts from `app/substitutes_seed.txt` and lives in the table `substitu
 New lines in the seed file reach existing sites at the next start. What an admin changed or removed stays that way.
 
 `app/substitutes_sources.txt` says what stands behind each: charts from `app/sources.txt`, and in how many published recipes the two are alternatives. A search with `subs=1` goes through the same table from the other side: `main_food_id` is the food that a substitute mainly consists of, and `stands_in` in `app/recipes.py` finds the recipes with an ingredient it could replace.
+
+## How sure nutrition is
+
+The rule is that a number is shown when it can be worked out, and otherwise the page says why not. `reckon()` in `app/nutrition.py` adds up a recipe. It gives no numbers at all when something that matters can't be counted (`_is_main()`), or when less than `ENOUGH` of the lines can. It says between what numbers the calories of a serving probably are (`_unsure()` says how far each line may be off; what goes wrong for one has nothing to do with the next, so it partly evens out), and what small things it went without. `Method` reads the steps for what doesn't end up on the plate.
+
+Without servings there are only the numbers for all of it (`whole`), unless the recipe says in other words for how many it is. `app/portions.py` knows those words, and each of its rules was kept only because it agrees with nine of ten recipes that do give the number. Guessing them from the weight and the name was tried and left out, and so was the usual amount of an ingredient that has none: both were wrong too often.
+
+`store()` keeps the result in the table `nutrition`, together with our own calories next to those of a site (`counted`), and `read()` says what each column is for. `GAPS` in `app/recipes.py` finds the recipes where something is missing or odd, and `app/gaps.py` says why. The page draws the explanation in `noNumbers()` in `app/static/js/pages/recipe.js`. After changing anything here, compare with `tests/fixtures/published.json` and with the sites of a real library.
 
 ## The databases
 
@@ -239,6 +249,8 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_documents.py` | Downloads in every format, changing nutrition, following links |
 | `tests/test_corners.py` | Refusals, odd files, and services that misbehave |
 | `tests/test_foods.py` | Tags for every ingredient, cooking styles, unclear steps, nutrition |
+| `tests/test_estimates.py` | How close estimated nutrition is, what it can't know, and sites whose own numbers can't be right |
+| `tests/test_diets.py` | Diets that a site claims and the ingredients contradict |
 | `tests/test_kitchen.py` | Pantry amounts, collections, calendar ideas, suggestions while typing |
 | `tests/test_access.py` | Sites that refuse, and the browser container's program with a real browser |
 | `tests/test_extension.py` | The extension, in a real Chrome |
@@ -253,6 +265,8 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_security.py` | Who can reach which address, thousands of nonsense requests, sessions, limits, and text, pages and files that are made to do harm |
 | `tests/test_gaps.py` | Why something is missing, and filling it in |
 | `tests/test_sense.py` | What can't be right: servings, doubled lists, units, and the food for an amount |
+| `tests/test_rebuild.py` | The full rebuild: everything comes back, and one broken recipe or a full disk does no harm |
+| `tests/test_intruder.py` | Somebody with an account who tries every address on what is private |
 | `tests/test_care.py` | The nightly check, and what is thrown away |
 | `tests/test_workers.py` | Several things at once: the numbers, that no site is hurried, restarts, stopping |
 | `tests/test_steps.py` | The ingredients below each step |
@@ -262,6 +276,7 @@ After changing an address, run `python docs/make_api.py`.
 | `tests/test_backups.py` | Backups of everything and of a part, filters, and putting them back |
 | `tests/test_regressions.py` | Bugs that were found, so they can't come back. Random input. Many people at once |
 | `tests/test_ui.py` | The interface in Chrome, on a server of its own: every page, six widths, light and dark |
+| `tests/test_ui_odd.py` | The same for what nobody plans for: two people at once, pressing twice, offline |
 | `tests/test_ui_more.py` | The same for collections, typing, nutrition, pantry, files and tools |
 | `tests/test_ui_pattern.py` | The pattern behind the pages: choosing one, and the contrast of every text color on each of them |
 | `tests/test_ui_sharing.py` | The same for sharing, filling in gaps, and looking after the site |

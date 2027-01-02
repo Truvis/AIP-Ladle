@@ -325,8 +325,20 @@ def test_what_kind_of_dish_it_is():
     assert kind("Cheese Scones with Chive Butter", total=25) == ["breakfast", "quick"]
     # The site knows best
     assert "soup" in kind("Ramen", given={"main dish": "course", "korean": "cuisine"})  # "dinner" says little
-    assert "soup" not in kind("Ramen", given={"snack": "course", "korean": "cuisine"})
+    assert "drink" in kind("Green smoothie", given={"breakfast": "course"})  # what it is goes with it
+    assert "dessert" not in kind("Coffee cake", given={"breakfast": "course"})
     assert "japanese" not in kind("Ramen", given={"main dish": "course", "korean": "cuisine"})
+    # "American" is what sites put on everything, so a title that says more goes with it
+    assert "thai" in kind("Thai basil beef", given={"american": "cuisine"})
+    assert "italian" not in kind("Tomato risotto", given={"spanish": "cuisine"})
+    assert "american" not in kind("Korean-style crispy chicken burger")
+    assert "chinese" not in kind("Mandarin Orange, Chicken, and Rice", "chicken")
+    for name in ("Garlic chili oil", "Thai mango, chilli & lime cups"):
+        assert "soup" not in kind(name)
+    assert "soup" in kind("Turkey chili recipe II", "turkey")
+    assert kind("Pea and bacon tart", "peas", "bacon") == kind("Rabbit pie", "rabbit") == ["main dish"]
+    assert kind("Sweet-and-sour spareribs", "pork") == ["main dish", "chinese"]
+    assert "sauce" not in kind("Green salad with lemon vinaigrette", given={"salad": "course"})
     # Nothing ever claims that a dish is safe for a diet
     text = (dishes.Path(dishes.__file__).with_name("dish_seed.txt")).read_text("utf-8")
     assert "## diet" not in text

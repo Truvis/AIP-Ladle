@@ -176,9 +176,10 @@ def test_every_gap_has_a_cause(people, library):
         "Gone": "gone",
     }
     assert found["Makes some"]["suggest"] == 24 and "24 cookies" in found["Makes some"]["from"]
-    assert 6 <= found["By hand"]["suggest"] <= 9 and found["Refused"]["detail"] == "Said no."
+    assert found["By hand"]["suggest"] is None and "weighs about" in found["By hand"]["from"]
+    assert found["Refused"]["detail"] == "Said no."
     found, _ = causes("no_time")
-    assert found["By hand"]["suggest"] == 40 and "30 minutes" in found["By hand"]["from"]
+    assert found["By hand"]["suggest"] is None and "30 minutes" in found["By hand"]["from"]
     found, answer = causes("no_nutrition")
     assert found["By hand"]["cause"] == "no_servings" and found["No amounts"]["cause"] == "no_amounts"
     assert found["No values"]["cause"] == "no_values"
@@ -189,7 +190,9 @@ def test_every_gap_has_a_cause(people, library):
         and found["Mixture"]["detail"] == "Step 1: what is in the glaze"
     )
     assert found["Notes"]["cause"] == "notes"
-    for gap in ("no_picture", "no_steps", "no_notes", "estimated"):
+    found, _ = causes("estimated")
+    assert "By hand" not in found
+    for gap in ("no_picture", "no_steps", "no_notes", "odd_nutrition"):
         causes(gap)
     boss("GET", "/api/tools/gaps/unread", status=404)
     boss("GET", "/api/tools/gaps/nonsense", status=404)

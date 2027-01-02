@@ -138,6 +138,60 @@ def without_copies(rows):
     return kept
 
 
+# --- lines that swallowed the next ones ----------------------------------------------------------
+
+SWALLOWED = 2  # lines after each other that do, before it counts. "1 cup brown sugar" and "sugar" can be a coincidence.
+# "1 cupcarrot juice", where the amount stood in a box of its own. Not "2 cupcakes".
+GLUED = re.compile(
+    r"^([\d\s./½¼¾⅓⅔⅛–-]+)(cup|tablespoon|teaspoon|ounce|pound)(s?)(?!s?\b|ful|cake)(?=[a-z]{3})", re.I
+)
+
+
+def _letters(text):
+    """The letters and digits of a text in small letters, and where in it each of them stands."""
+    places = [place for place, letter in enumerate(text) if letter.isalnum()]
+    return "".join(text[place].lower() for place in places), places
+
+
+def _apart(line):
+    """A line with a space between an amount and the word that is stuck to it. "1 cupsugar" is one cup, and sugar."""
+    m = GLUED.match(line)
+    if not m:
+        return line
+    one = re.fullmatch(r"\s*(?:1|[\d\s]*/\d+|[½¼¾⅓⅔⅛])\s*", m[1])
+    end = m.end(2) if one and m[3] else m.end()
+    return f"{line[:end]} {line[end:]}"
+
+
+def untangle(texts):
+    """Lines without the ones behind them, on a page where each holds all that follow: "1 cup milk 2 eggs", "2 eggs".
+
+    That is what becomes of a list whose items are never closed in the page's code. Returns the same list if it is fine.
+    """
+    plain = [_letters(text) for text in texts]
+    cuts: list = [None] * len(texts)  # where in each line the next one begins
+    for number, ((letters, places), (after, _)) in enumerate(zip(plain, plain[1:], strict=False)):
+        start = letters.find(after[:30], 1) if len(after) > 2 else -1
+        rest = letters[start:] if start > 0 else ""
+        # The end of either can be cut off, because a line has a greatest length
+        if rest and (rest == after or len(after) > 60 and rest[: len(after)] == after[: len(rest)]):
+            cuts[number] = places[start]
+    runs, run = set(), []
+    for number, cut in enumerate([*cuts, None]):
+        if cut is not None:
+            run.append(number)
+            continue
+        if len(run) >= SWALLOWED and len(texts[run[0]]) > 60:
+            runs.update(run)
+        run = []
+    if not runs:
+        return texts
+    return [
+        _apart(text[: cuts[number]].rstrip(" ,;")) if number in runs else _apart(text)
+        for number, text in enumerate(texts)
+    ]
+
+
 # --- what isn't part of a recipe -----------------------------------------------------------------
 
 # Parts of a page around the recipe that were taken for a step
@@ -197,6 +251,10 @@ def make_sense(recipe):
     recipe["servings"], recipe["yield_text"] = servings_of(
         recipe.get("servings"), recipe.get("yield_text") or "", recipe.get("title") or ""
     )
+    for name in ("ingredients", "steps"):
+        if rows := recipe.get(name):
+            texts = untangle([row["text"] for row in rows])
+            recipe[name] = [{**row, "text": text} for row, text in zip(rows, texts, strict=True) if text]
     if recipe.get("ingredients"):
         recipe["ingredients"] = without_copies(recipe["ingredients"])
     if recipe.get("steps"):

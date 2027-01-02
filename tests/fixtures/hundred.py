@@ -40,7 +40,7 @@ Chocolate Chip Cookies|dessert|-|30|2 1/4 cups flour; 1 cup butter; 2 cups semi-
 Thai Green Curry|main dish|thai|35|1 lb chicken thighs; 1 can coconut milk; 3 tbsp green curry paste; 1 cup Thai basil|chicken coconut basil
 Shakshuka|breakfast|middle eastern|30|6 eggs; 1 (28 oz) can crushed tomatoes; 1 red bell pepper; 1/2 cup crumbled feta|eggs tomato bell pepper feta
 Potato Leek Soup|soup|-|45|2 lb Yukon Gold potatoes; 3 leeks; 1/2 cup heavy cream; 6 cups vegetable broth|potato leek cream
-Chicken Quesadillas|sandwich|mexican|20|2 cups shredded chicken; 4 flour tortillas; 2 cups Monterey Jack; 2 green onions|chicken tortilla cheese green onion
+Chicken Quesadillas|main dish|mexican|20|2 cups shredded chicken; 4 flour tortillas; 2 cups Monterey Jack; 2 green onions|chicken tortilla cheese green onion
 Roasted Brussels Sprouts|side dish|-|30|1 1/2 lb Brussels sprouts; 3 slices bacon; 1 tbsp balsamic vinegar|brussels sprouts bacon
 Apple Crisp|dessert|-|60|6 Granny Smith apples; 1 cup rolled oats; 1/2 cup brown sugar; 1 tsp cinnamon|apple oats
 Spaghetti Carbonara|main dish|italian|25|12 oz spaghetti; 4 oz guanciale or pancetta; 3 egg yolks; 1 cup Pecorino Romano|pasta bacon eggs parmesan

@@ -255,9 +255,23 @@ def part(ctx):
     return FileResponse(file, filename=name, background=BackgroundTask(file.unlink, missing_ok=True))
 
 
+def _before_rebuild():
+    """The backup that the last full rebuild made first, or None."""
+    file = config.BACKUP_DIR / manage.BEFORE_REBUILD
+    if not file.exists():
+        return None
+    about = file.stat()
+    return {
+        "name": file.name,
+        "day": datetime.fromtimestamp(about.st_mtime).date().isoformat(),
+        "size": about.st_size,
+    }
+
+
 @route("/api/backups", need="admin")
 def nightly(ctx):
-    """The backups of everything that are made each night, newest first, and how many are kept."""
+    """The backups of everything that are made each night, newest first, and how many are kept. "before_rebuild" is the one that
+    the last full rebuild made first, or null."""
     files = sorted(config.BACKUP_DIR.glob("ladle-*.zip"), reverse=True)
     return {
         "keep": config.KEEP_BACKUPS,
@@ -267,6 +281,7 @@ def nightly(ctx):
             for file in files
             if NIGHTLY.fullmatch(file.name)
         ],
+        "before_rebuild": _before_rebuild(),
     }
 
 
@@ -274,7 +289,10 @@ def nightly(ctx):
 def nightly_get(ctx):
     """Download one of the nightly backups."""
     name = ctx.path["name"]
-    if not NIGHTLY.fullmatch(name) or not (config.BACKUP_DIR / name).exists():
+    if (
+        not (NIGHTLY.fullmatch(name) or name == manage.BEFORE_REBUILD)
+        or not (config.BACKUP_DIR / name).exists()
+    ):
         raise Fail("That backup is no longer kept.", 404)
     return FileResponse(config.BACKUP_DIR / name, filename=name)
 

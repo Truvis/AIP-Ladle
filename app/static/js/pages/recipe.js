@@ -351,7 +351,8 @@ export default async function recipePage(root, params, id, token) {
   /** The label, and what every ingredient adds. Only worked out while it can be seen. */
   function drawNutrition() {
     const each = recipe.facts?.source && swaps.apply(recipe.facts.facts).facts.calories
-    if (each > 0) fill(calories, `${rounded('calories', each)} calories in a serving`)
+    const about = recipe.facts?.source === 'estimate' ? 'About ' : ''
+    if (each > 0) fill(calories, `${about}${rounded('calories', each)} calories in a serving`)
     if (!nutritionFold?.open) return
     const show = () => fill(nutritionBox, nutrition(recipe, swaps, wanted / written, system))
     show()
@@ -577,6 +578,18 @@ export default async function recipePage(root, params, id, token) {
             'Tags',
             plural(recipe.tags.length, 'tag'),
             tagGroups.map((tags) => tags.length > 0 && h('div.chips', tags.map(tagLink))),
+            (recipe.details?.doubted || []).map((doubt) => {
+              const [diet, food] = doubt.split(': ')
+              if (diet === 'quick')
+                return h(
+                  'p.help',
+                  `${recipe.source_name || 'The site'} says quick, but it takes ${showMinutes(Number(food))}.`,
+                )
+              return h(
+                'p.help',
+                `${recipe.source_name || 'The site'} says ${diet}, but it has ${food}. So it isn’t tagged as that.`,
+              )
+            }),
           ),
         !token && fold('reviews', 'Ratings and comments', reviewsHint(recipe), reviews(recipe)),
         fold('about', 'About this recipe', recipe.source_name, about(recipe)),
@@ -609,23 +622,54 @@ function nutrition(recipe, swaps, factor, system) {
     ai: 'AI',
     estimate: theirCalories
       ? `${site} for the calories, the rest worked out from the ingredients`
-      : 'Worked out from the ingredients',
+      : 'Estimate from the ingredients, with official food tables. Brands can differ',
   }[known?.source]
   const added = swaps.count() - unknown.length
   const change = known && Math.round(facts.calories - known.facts.calories)
   const table = ingredientFacts(swaps, recipe, factor, system)
+  const number = (calories) => rounded('calories', calories).toLocaleString()
+  const useIngredients = guard(async () => {
+    await api(`/api/recipes/${recipe.id}/nutrition`, 'PUT', { use: 'ingredients' })
+    toast('Changed. “Edit nutrition” in the menu goes back to the site’s numbers')
+    reload()
+  })
   return [
+    !known && noNumbers(recipe),
     known &&
       h(
         'div.stack.tight',
-        nutritionLabel({ facts }, recipe),
+        known.counted &&
+          h(
+            'div.note.warn',
+            h(
+              'p',
+              `These may be wrong. ${site} says ${number(known.facts.calories)} calories, but the ingredients add up to about ${number(known.counted)}.`,
+            ),
+            recipe.can_edit &&
+              h('button.link', { type: 'button', onclick: useIngredients }, 'Use the numbers from the ingredients'),
+          ),
+        nutritionLabel({ facts }, known.people ? { ...recipe, servings: known.people } : recipe),
+        known.people &&
+          h(
+            'p.help',
+            `There is no number for the servings. ${known.basis}, so this is for ${known.people}.`,
+            recipe.can_edit && [' ', h('a', { href: `/recipe/${recipe.id}/edit` }, 'Fill in the servings')],
+          ),
+        known.low !== null &&
+          known.low !== undefined &&
+          !added &&
+          h('p', `Probably ${number(known.low)} to ${number(known.high)} calories.`),
         added > 0 &&
           h(
             'p.help',
             `With ${plural(added, 'substitute')}: ${change ? `${Math.abs(change)} calories ${change > 0 ? 'more' : 'less'} in a serving than the recipe as written.` : 'the same calories as the recipe as written.'}`,
           ),
         unknown.length > 0 && h('p.help', 'One of the substitutes has no known values, so it isn’t counted.'),
-        origin && h('p.help', `Source: ${origin}`),
+        origin && h('p.help', `Source: ${origin}.`),
+        known.source === 'site' && h('p.help', 'Most recipe sites have these estimated by a program.'),
+        known.source === 'estimate' &&
+          known.left_out.length > 0 &&
+          h('p.help', `Not counted, because the recipe doesn’t say how much: ${known.left_out.join(', ')}.`),
       ),
     table &&
       h(
@@ -638,8 +682,38 @@ function nutrition(recipe, swaps, factor, system) {
             `The label has the numbers from ${site}. These are worked out from the ingredients, so they can differ.`,
           ),
       ),
-    !known && !table && h('p.soft', 'Nothing is known about the nutrition of this recipe.'),
   ]
+}
+
+/** Stands in place of the label when one serving can't be worked out: why that is, what is known, and what solves it. */
+function noNumbers(recipe) {
+  const { whole, missing = [] } = recipe.facts || {}
+  const edit = (label) => recipe.can_edit && h('div', h('a.btn', { href: `/recipe/${recipe.id}/edit` }, label))
+  if (whole)
+    return h(
+      'div.stack.tight',
+      h('div.note', h('p', 'The recipe doesn’t say how many it serves, so these numbers are for all of it together.')),
+      edit('Fill in the servings'),
+      nutritionLabel({ facts: whole }, { whole: true }),
+      h('p.help', 'Source: Estimate from the ingredients, with official food tables. Brands can differ.'),
+    )
+  const names =
+    missing.length > 4 ? `${missing.slice(0, 4).join(', ')} and ${missing.length - 4} more` : missing.join(', ')
+  return h(
+    'div.stack.tight',
+    h(
+      'div.note',
+      h('p', h('b', 'No nutrition, because it would be wrong.')),
+      h(
+        'p',
+        missing.length
+          ? `It can’t be told how much this adds: ${names}. Either the recipe doesn’t say how much goes in, or nothing is known about it.`
+          : 'Nothing is known about what goes in.',
+      ),
+      missing.length > 0 && h('p', `Writing down a weight solves it, such as “${missing[0]} (200 g)”.`),
+    ),
+    edit('Edit the ingredients'),
+  )
 }
 
 /** Your own rating and comment, then everyone else's. */

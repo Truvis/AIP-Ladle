@@ -120,6 +120,17 @@ IRREGULAR = {
     "chives": "chive",
     "cloves": "clove",
     "sauces": "sauce",
+    "martinis": "martini",
+    "paninis": "panini",
+    "blinis": "blini",
+    "chapatis": "chapati",
+    "rotis": "roti",
+    "bhajis": "bhaji",
+    "daiquiris": "daiquiri",
+    "biscottis": "biscotti",
+    "broccolis": "broccoli",
+    "kiwis": "kiwi",
+    "salamis": "salami",
 }
 
 
@@ -269,7 +280,7 @@ def seed(con):
     con.execute("INSERT INTO settings(key, value) VALUES('vocab_version', ?)", (str(newest()),))
 
 
-VERSION = 8  # of the dictionary. Goes up when foods marked with a newer version are added to vocab_seed.txt.
+VERSION = 9  # of the dictionary. Goes up when foods marked with a newer version are added to vocab_seed.txt.
 FOOD_KINDS = ("ingredient", "staple")  # the kinds of tags that come from the ingredients
 STAPLE, UNTAGGED = "-", "none"  # what a line in vocab_seed.txt can have in place of a tag
 
@@ -296,6 +307,23 @@ RETAGGED = {
         "tomato sauce": "tomato",
         "nori": "seaweed",
     },
+}
+
+
+# Foods that got a tag of their own: {version: {food: (the tag it had, the one it has now)}}
+MOVED = {
+    9: {
+        "vegan bacon": ("bacon", "vegan bacon"),
+        "vegetarian sausage": ("sausage", "vegetarian sausage"),
+        "veggie dogs": ("sausage", "vegetarian sausage"),
+        "vegan sour cream": ("cream", "vegan sour cream"),
+        "coconut whipped cream": ("cream", "plant-based cream"),
+        "coconut yogurt": ("yogurt", "vegan yogurt"),
+        "vegan cream cheese": ("cream cheese", "vegan cream cheese"),
+        "vegan cheese": ("cheese", "vegan cheese"),
+        "vegan mayonnaise": ("mayonnaise", "vegan mayonnaise"),
+        "peanut butter chips": ("chocolate", "peanut butter"),
+    }
 }
 
 
@@ -365,6 +393,22 @@ def upgrade(con):
             "DELETE FROM aliases WHERE scope='tag' AND key=? AND tag_id=(SELECT id FROM tags WHERE name='main dish')",
             (key("lunch"),),
         )
+    for version, foods in MOVED.items():
+        for name, (old, new) in foods.items() if had < version else ():
+            con.execute(  # unless an admin gave it another one
+                "UPDATE foods SET tag_id=? WHERE name=? AND tag_id=(SELECT id FROM tags WHERE name=?)",
+                (_tag_id(con, new), name, old),
+            )
+    if had < 9:  # Irish was taken for British, and everything from North Africa for Moroccan
+        for label, tag in (("irish", "british"), ("north african", "moroccan")):
+            con.execute(
+                "DELETE FROM aliases WHERE scope='tag' AND key=? AND tag_id=(SELECT id FROM tags WHERE name=?)",
+                (key(label), tag),
+            )
+        for scope, label in (("food", "beef or chicken broth"), ("tag", "easy")):  # easy isn't always quick
+            con.execute("DELETE FROM aliases WHERE scope=? AND key=? AND label=?", (scope, key(label), label))
+        african = _tag_id(con, "african", "cuisine")
+        add_alias(con, "north african", tag_id=african)
     for kind, line in _sections("tag_seed.txt"):
         for signed, others in split_foods(line):
             name, since = known_since(signed)
@@ -437,6 +481,43 @@ HEAD_ENDS = re.compile(
     r"|(?<=[a-z ])/(?=[a-z ])|\bon top\b|\bto (?:add|grease|dust|coat|fry|brush|roll|drizzle|finish|garnish|serve|sprinkle)\b"
     r"|(?<=\s)in(?<!dried tomatoes in)(?=\s+(?!adobo))"
 )
+# What pages have between the ingredients: "Sign up to our newsletter to stay up to date" has no dates in it
+NO_LINE = re.compile(
+    r"newsletter|\bsubscribe\b|\bsign up\b|\bclick (?:here|on)\b|^\W*see (?:the|my|our) (?:\w+ ){0,2}(?:tips?|notes?|post)\b",
+    re.I,
+)
+# "Vegan shredded cheddar" isn't cheddar. {what it imitates: the food it is}, for words that say it is made of plants
+PLANTS = re.compile(
+    r"(?<!non-)(?<!non )\b(?:vegan|dairy[- ]free|non[- ]?dairy|plant[- ]based|egg[- ]free|lactose[- ]free and vegan)\b"
+)
+MEATLESS = re.compile(
+    r"(?<!non-)(?<!non )\b(?:vegan|vegetarian|veggie|plant[- ]based|meatless|meat[- ]free)\b"
+)
+CHEESES = "cheese|cheddar|mozzarella|parmesan|feta|goat cheese|blue cheese|ricotta|cottage cheese|monterey jack|swiss cheese|gouda"
+OF_PLANTS = {
+    "milk": "plant milk",
+    "buttermilk": "plant milk",
+    "cream": "plant-based cream",
+    "cream cheese": "vegan cream cheese",
+    "yogurt": "coconut yogurt",
+    "butter": "vegan butter",
+    "eggs": "egg replacer",
+    "mayonnaise": "vegan mayonnaise",
+    **dict.fromkeys(CHEESES.split("|"), "vegan cheese"),
+}
+WITHOUT_MEAT = {
+    "sausage": "vegetarian sausage",
+    "bacon": "vegan bacon",
+    "fish sauce": "vegan fish sauce",
+    "chicken broth": "vegetable broth",
+    "beef broth": "vegetable broth",
+    **dict.fromkeys(("beef", "chicken", "pork", "turkey", "lamb", "ham", "meatballs"), "meat substitute"),
+}
+# "Hot chicken or vegetable stock cubes": the last word goes with both
+TWO_BROTHS = re.compile(
+    r"\b(chicken|beef|vegetable|veggie|veg|veal|fish|lamb|turkey|pork|ham|seafood|mushroom)(?:\s*,\s*\w+)?\s*(?:\bor\b|\band/or\b|/)\s*"
+    r"(?:an? |low[- ]sodium )?(?:\w+ )?(stock|broth|bouillon)\b(?= ?(?:cubes?|powder|granules?)?)"
+)
 # Diced or chopped tomatoes that come out of a can
 CANNED = re.compile(
     r"\b(?:can(?:ned|s)?|tin(?:ned|s)?|jar|juices?|undrained|drained|sauce|fire[- ]roasted|petite|stewed|crushed|no[- ]salt|rotel|chiles?|chilies)\b"
@@ -461,7 +542,7 @@ TOOLS = re.compile(
     r"|(?:pizza|baking) stones?|(?:cedar|grilling) planks?|(?:pancake|egg|pastry|ring) rings?|(?:taco|cone) holders?"
     r"|(?:baking|sheet|loaf|cake|muffin|pie|tart|bundt|springform|roasting|frying|jelly[ -]roll|tube) (?:pans?|tins?|dish(?:es)?)"
     r"|baking sheets?|cookie sheets?|skillets?|saucepans?|ramekins?|bread machines?|food processors?|blenders?|stand mixers?"
-    r"|slow cookers?|pressure cookers?|waffle irons?|ice cream (?:makers?|machines?|scoops?)|wood chips?|(?<!activated )charcoal)\W*$"
+    r"|pickle crisp(?: granules)?|calcium chloride|slow cookers?|pressure cookers?|waffle irons?|ice cream (?:makers?|machines?|scoops?)|wood chips?|(?<!activated )charcoal)\W*$"
 )
 # "butter to grease the baking dish" and "twists of the pepper mill" aren't about the tool, so only what is before these
 TOOL_ENDS = re.compile(r",|\(|;|\b(?:for|to|in|into|from|with|or|on|of|by|as|and|tied)\b")
@@ -529,6 +610,8 @@ class Vocab:
     tag_names  only the standard names of tags -> their id
     """
 
+    learned: frozenset | set = frozenset()  # ids of the foods that learn() met, if as_new() was called
+
     _kept: tuple = ("", None)  # the mark of the tables, and the Vocab that was read from them
 
     def __init__(self, con):
@@ -574,6 +657,28 @@ class Vocab:
         for keys, ids in ((self.tag_keys, tag_ids), (self.tag_names, tag_ids), (self.food_keys, food_ids)):
             for spelling in [spelling for spelling, one in keys.items() if one in ids]:
                 del keys[spelling]
+        return self
+
+    def as_new(self, con, keep):
+        """Forget the foods that were only learned from recipes, so that they are learned again by the rules of today.
+
+        One that is still found gets its old id back (see learn()). What people used or looked at stays: in a pantry or on
+        a list, or with numbers or a substitute of its own. Returns itself.
+
+        keep: ids of learned foods that were found again already
+        """
+        used = " UNION ".join(
+            f"SELECT food_id FROM {table} WHERE food_id IS NOT NULL"
+            for table in ("list_items", "pantry", "food_facts", "kind_facts", "substitutes")
+        )
+        rows = con.execute(f"SELECT id FROM foods WHERE needs_review=1 AND id NOT IN ({used})")
+        gone = {row["id"] for row in rows} - set(keep)
+        self.dropped = {
+            self.foods[one]["name"].lower(): self.foods.pop(one) for one in gone if one in self.foods
+        }
+        self.food_keys = {spelling: one for spelling, one in self.food_keys.items() if one not in gone}
+        self.food_ids = {name: one for name, one in self.food_ids.items() if one not in gone}
+        self.learned = set()
         return self
 
     def _best_match(self, words):
@@ -631,6 +736,8 @@ class Vocab:
         unit: the unit in front of it. It tells a can of diced tomatoes from three spoons of them, and the spice from the root.
         """
         text = str(text)[:LONGEST]
+        if NO_LINE.search(text):
+            return None
         food, said = self._food_for(text, unit), text.lower()
         instead = ""
         if not food:
@@ -647,7 +754,19 @@ class Vocab:
             instead = "ground cloves"
         elif food["name"] == "black pepper" and re.search(r"(?<!black )(?<!white )\bpeppers\b", said):
             instead = "bell pepper"  # the spice has no plural
+        else:
+            instead = self._without_animals(food, said)
         return self.foods.get(self.food_ids.get(instead)) or food
+
+    def _without_animals(self, food, said):
+        """What a food is when the words in front of it say that it is made of plants, or "": "vegan shredded cheddar"."""
+        head = HEAD_ENDS.split(said, maxsplit=1)[0]
+        its_tag = food["tag"] or food["name"]
+        if PLANTS.search(head) and its_tag in OF_PLANTS:
+            if food["name"] in ("sour cream", "vegan sour cream"):
+                return "vegan sour cream"
+            return OF_PLANTS[its_tag]
+        return WITHOUT_MEAT.get(its_tag, "") if MEATLESS.search(head) else ""
 
     def _food_for(self, text, unit):
         """The work of food_for(), by the words alone."""
@@ -663,6 +782,12 @@ class Vocab:
         if TOOLS.search(TOOL_ENDS.split(text, maxsplit=1)[0]):
             return None
         found = None
+        outside = re.sub(r"\([^)]*\)", " ", text)
+        broths = TWO_BROTHS.search(outside)
+        if broths and not self._best_match(tokens(outside[: broths.start()])):
+            one = {"veggie": "vegetable", "veg": "vegetable", "lamb": "veal"}.get(broths[1], broths[1])
+            if known := self.food_keys.get(key(f"{one} {broths[2]}")):
+                return self.foods[known]
         shared = self._shared_ending(text)
         if shared:
             return self.foods[shared]
@@ -739,6 +864,10 @@ class Vocab:
             return
         spelling = key(item["name"])
         food_id = self.food_keys.get(spelling)
+        if not food_id:  # found again after as_new(), or there under this name while no spelling leads to it
+            row = con.execute("SELECT id FROM foods WHERE name=?", (item["name"],)).fetchone()
+            if row:
+                food_id = self._take_back(con, row["id"], spelling)
         if not food_id:
             tag_id = _tag_id(con, self.new_tag(item["name"]))
             food_id = con.execute(
@@ -758,8 +887,22 @@ class Vocab:
             }
             self.food_keys[spelling] = self.food_ids[item["name"].lower()] = food_id
             self.longest_name = max(self.longest_name, spelling.count(" ") + 1)
+        if isinstance(self.learned, set):
+            self.learned.add(food_id)
         food = self.foods[food_id]
         item.update(food_id=food_id, food=food["name"], name=food["name"], tag=food["tag"])
+
+    def _take_back(self, con, food_id, spelling):
+        """Put a food that is in the database, but not in here, back in here. Returns its id."""
+        row = con.execute(
+            "SELECT f.id, f.name, f.aisle, f.tag_id, t.name AS tag, COALESCE(t.kind, 'staple') AS kind "
+            "FROM foods f LEFT JOIN tags t ON t.id=f.tag_id WHERE f.id=?",
+            (food_id,),
+        ).fetchone()
+        self.foods[food_id] = dict(row)
+        self.food_keys[spelling] = self.food_ids[row["name"].lower()] = food_id
+        add_alias(con, row["name"], food_id=food_id)
+        return food_id
 
     def name_for(self, text, qty=None):
         """The name for a line that no food was found in: clean_name(), or "" when it isn't about food at all."""

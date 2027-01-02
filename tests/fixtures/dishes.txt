@@ -56,7 +56,7 @@ Sourdough Bread | baking | -
 Rosemary Focaccia | baking | italian
 Soft Pretzels | baking | -
 Challah | baking | -
-Irish Soda Bread | baking | british
+Irish Soda Bread | baking | irish
 Jalapeno Cornbread | baking | american
 Hamburger Buns | baking | -
 Chocolate Chip Cookies | dessert | -
@@ -354,7 +354,7 @@ BLT | sandwich | american
 Veggie Wrap | sandwich | -
 Pork Carnitas | main dish | mexican
 Beef Enchiladas | main dish | mexican
-Chicken Quesadillas | sandwich | mexican
+Chicken Quesadillas | main dish | mexican
 Steak Fajitas | main dish | mexican
 Shrimp Tacos with Mango Salsa | main dish | mexican
 Barbacoa | main dish | mexican
@@ -399,7 +399,7 @@ Salade Nicoise | salad | french
 Croque Monsieur | sandwich | french
 Potato Gratin | side dish | french
 Cottage Pie | main dish | british
-Guinness Beef Stew | soup | british
+Guinness Beef Stew | soup | irish
 Corned Beef and Cabbage | main dish | -
 Sauerbraten | main dish | german
 Chicken Fried Steak | main dish | american

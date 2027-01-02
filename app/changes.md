@@ -1,5 +1,28 @@
 # What changed in each version, newest first. The interface shows this under Settings, About.
 
+## 1.17.0, 2027-01-02
+- Settings, Tools, Full rebuild works everything out again: ingredients, tags, nutrition, hints, the search index and small pictures. It makes a backup first, looks for damage at the end, and goes on by itself after a restart. What people typed stays as it is. It takes the place of Recalculate tags and nutrition.
+- After an update the site opens in under a second. Going over thousands of recipes used to keep it closed for up to a minute, and happens in the background now.
+- One recipe that can't be read no longer stops such a run. It stays as it was, and is listed.
+- When two people change the same recipe, the second is asked before the first one's work is replaced. Both versions are kept.
+- Two backups made at the same moment could leave a damaged one until the next day. That can't happen any more, and Run maintenance now makes a damaged one again.
+- Another round of security tests: an intruder with an account who tries every address on somebody else's private recipes, lists and collections. Nothing got through.
+- A full rebuild is a fifth faster than it would have been, the list of possible duplicates comes up three times as fast, and a library is exported in about half the time.
+- The README starts with a compose file and settings to paste into Dockhand, Portainer or a file. If the images can't be downloaded, Docker builds them itself. It also says how Ladle is tested.
+
+## 1.16.0, 2027-01-02
+- Nutrition is only shown when it can be worked out. When something that matters can't be counted, the page names it and says what to write down, where it used to show numbers that were too low. Without servings, the label is for the whole recipe. Salt to taste and toppings without an amount are left out and named.
+- Nutrition says what it is: an estimate with the range the calories are probably in, or the numbers of the site. There is a warning when a site's numbers are less than half or more than twice what the ingredients add up to. One press uses the ingredients instead. Settings, Tools counts these, and fixes them for all recipes at once.
+- Estimates are closer: "1 salmon, about 1½ lbs" weighs that much, "1 cauliflower, cut into florets" is a whole one, vegan cheese, milk and butter aren't counted as dairy, and gelatin with a flavor is mostly sugar. Alcohol that cooks off, oil for deep-frying and salt in the pasta water are taken off. Checked against 505 recipes of real sites.
+- Servings and times are no longer guessed under Settings, Tools, Why, and how to fix it. Only what a recipe says in other words is suggested, such as "divide among 4 bowls" or "ready in 30 minutes", and one press uses all of those. In a test with published recipes, more than nine in ten of them had the same servings. Otherwise it says what is known, such as the weight of the whole dish.
+- Some sites gave lists where each ingredient had all the following ones behind it. Those are taken apart now, and recipes that came in like that are repaired when Ladle starts. Lists that somebody typed stay as they are.
+- Tags were checked one kind at a time with 920 real recipes and 1,300 other names. Smoothies, dressings, breads, soups and salads are found under what they are, also when their site calls them breakfast or dinner. "American", which many sites put on everything, no longer hides that a dish is Korean or Italian. Irish is a cuisine of its own. "Easy" is no longer taken for quick, and what takes over an hour isn't quick.
+- The way of cooking is the main one now. Melting butter in the microwave made 39 of those 920 recipes "microwaved", and letting steam escape made some "steamed".
+- A diet that can't be right is left off, such as "vegan" with three eggs or "gluten-free" with wheat flour, also in the recipes you have. The recipe says why.
+- Vegan cheese, sausage, mayonnaise, yogurt, cream and milk have tags of their own. They counted as cheese, sausage and so on. "Chicken or vegetable stock" is stock, and no longer chicken.
+- The tabs in Settings no longer have a scroll bar, and the counts under Tools are readable on a phone. Food databases is called Food tables.
+- The list of possible duplicates comes up twice as fast.
+
 ## 1.15.0, 2027-01-02
 - Buttons and headings say what they do, and the same thing has the same name everywhere. Under Settings, Tools: Fill gaps from the web is now Get missing data from the original websites, Let AI go over everything is Improve recipes with AI, Read everything again is Recalculate tags and nutrition, and Looking after the site is Maintenance. Only the first of them opens websites, and it comes first. Backup says Restore instead of Put back.
 - Adding a list of thousands of links is about four times faster, and no longer slows down as the library grows. Long pages are searched once instead of dozens of times, and a new recipe is compared with those that have a similar name instead of with all of them. Pages are read exactly as before, which was checked with 1,170 saved ones.

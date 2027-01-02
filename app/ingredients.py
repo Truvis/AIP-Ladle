@@ -21,6 +21,7 @@ parse_block() puts the other foods of a line in "more", each marked with how it 
 
 import re
 import unicodedata
+from functools import lru_cache
 
 # How much one of each unit holds (millilitres) or weighs (grams). Only units in the same table can be added up.
 VOL = {
@@ -225,26 +226,39 @@ EACH = re.compile(r"^\s*each\b(?:\s+(?:of\s+)?)?:?\s*|,?\s+\beach\b\s*$", re.I)
 # --- reading a line ------------------------------------------------------------------------------
 
 
+SPACED_FRACTION = re.compile(r"(\d)\s+/\s+(\d)")
+GLUED_FRACTION = re.compile(r"(?<![\d/.,])([1-9])(1/[2348]|2/3|3/4|[357]/8)(?![\d/])")  # "21/2 cups"
+# Not after a slash: "1/2-3/4 cup" really is a range.
+JOINED_FRACTION = re.compile(r"(?<![/\d.,])(\d+)(?:\s+and\s+|\s*-\s*)(\d+/\d+)")
+
+
 def normalise_fractions(text):
     """Write every fraction as "1/2" and tidy the spaces, so one pattern can read them all.
 
     "1½" becomes "1 1/2". So do "1-1/2" and "1 and 1/2", which would otherwise look like a range.
     """
-    out = []
-    for char in text:
-        # NFKC turns "½" into "1⁄2" with a special slash (U+2044). Only number characters are changed.
-        plain = unicodedata.normalize("NFKC", char) if unicodedata.category(char) == "No" else char
-        if "\u2044" in plain:
-            plain = plain.replace("\u2044", "/")
-            if out and out[-1][-1:].isdigit():
-                plain = " " + plain
-        out.append(plain)
-    text = "".join(out).replace("\u2044", "/")
-    text = re.sub(r"(\d)\s+/\s+(\d)", r"\1/\2", text)
-    text = re.sub(r"(?<![\d/.,])([1-9])(1/[2348]|2/3|3/4|[357]/8)(?![\d/])", r"\1 \2", text)  # "21/2 cups"
-    # Not after a slash: "1/2-3/4 cup" really is a range.
-    text = re.sub(r"(?<![/\d.,])(\d+)(?:\s+and\s+|\s*-\s*)(\d+/\d+)", r"\1 \2", text)
-    return re.sub(r"[\s\u00a0\u2009]+", " ", text).strip()
+    if not text.isascii():
+        out: list[str] = []
+        for char in text:
+            # NFKC turns "½" into "1⁄2" with a special slash (U+2044). Only number characters are changed.
+            plain = _plain(char)
+            if "\u2044" in plain:
+                plain = plain.replace("\u2044", "/")
+                if out and out[-1][-1:].isdigit():
+                    plain = " " + plain
+            out.append(plain)
+        text = "".join(out)
+    if "/" in text:
+        text = SPACED_FRACTION.sub(r"\1/\2", text)
+        text = GLUED_FRACTION.sub(r"\1 \2", text)
+        text = JOINED_FRACTION.sub(r"\1 \2", text)
+    return " ".join(text.split())
+
+
+@lru_cache(maxsize=4000)
+def _plain(char):
+    """A number character such as "½" in plain ones. Any other character as it is."""
+    return unicodedata.normalize("NFKC", char) if unicodedata.category(char) == "No" else char
 
 
 def to_number(text):
@@ -361,6 +375,7 @@ def parse(line):
     """Split one ingredient line. See the top of this file for what comes back."""
     original = re.sub(r"\s+", " ", str(line)[:LONGEST]).strip(" \t-•*▢☐□·")
     text = normalise_fractions(original)
+    text = re.sub(r"(?<=\d)\s?fl\.?\s?oz\b", " fl oz", text, flags=re.I)  # "500ml/17fl oz stock"
     text = ABOUT.sub("", text)
     text = SIZE_BEHIND_WORD.sub(lambda m: str(WORD_NUMBERS[m.group(1).lower()]) + " ", text)
     text = _amount_first(re.sub(r"^(\d+),\s+(?=\d+(?:\.\d+)?\s*-?\s*(?:oz|ounce|g|ml|lb)\b)", r"\1 ", text))
@@ -378,7 +393,7 @@ def parse(line):
         rest = re.sub(r"^(?:an?|the)\s+(?=[A-Za-z])", "", rest)
     if qty_max is not None and qty_max <= qty:  # "4-3 eggs" isn't a range
         qty_max = None
-    alt_qty, alt_unit = _other_measure(rest, qty, unit)
+    alt_qty, alt_unit = _other_measure(rest, qty, unit, qty_max)
     fruit = JUICE_OF.match(rest) if qty is None else None
     if fruit:
         word = fruit.group(1).lower()
@@ -395,11 +410,12 @@ def parse(line):
     }
 
 
-def _other_measure(rest, qty, unit):
+def _other_measure(rest, qty, unit, qty_max=None):
     """The amount in brackets, as (amount, unit): "(about 2 cups)" gives (2, "cup"). (None, "") if there is none.
 
     One right behind the number is the size of each: "2 (6-ounce) fillets" is 12 ounces. One further on is the size
-    of everything together, unless it says "each": "3 chicken breasts (about 1 1/2 lb)".
+    of everything together, unless it says "each": "3 chicken breasts (about 1 1/2 lb)". So is the one behind "3 to 4": nobody
+    knows how many, so the weight is what counts.
     """
     for found in re.finditer(r"\(([^()]*)\)", rest):
         for piece in re.split(r"[/;,]", found.group(1).replace("1/", "1\u2044")):
@@ -411,7 +427,9 @@ def _other_measure(rest, qty, unit):
             if amount is None:
                 continue
             counted = unit not in VOL and unit not in WEIGHT  # not for "1 1/2 cups (180 g) flour"
-            each = (found.start() == 0 and counted) or re.search(r"\beach\b", m.group(4) or "")
+            each = (found.start() == 0 and counted and not qty_max) or re.search(
+                r"\beach\b", m.group(4) or ""
+            )
             return round(amount * (qty if each and qty else 1), 4), other
     return None, ""
 
@@ -575,6 +593,8 @@ def part_used(original, food):
     if not (food or "").strip():
         return ""
     text = str(original).lower()
+    if not any(part in text for part in ("zest", "juice", "peel", "rind")):  # as in nearly every line
+        return ""
     if food.lower().split()[-1:] in (["juice"], ["zest"], ["peel"]):
         return ""
     before = re.match(

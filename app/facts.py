@@ -42,6 +42,7 @@ def recipe_facts(ctx):
     vocab, said = Vocab(ctx.con), json.loads(recipe["nutrition"])
     items = nutrition.with_aisles(vocab, _items(ctx, vocab, recipe["id"]))
     known = {row["food_id"]: row["source"] for row in ctx.all("SELECT food_id, source FROM food_facts")}
+    method = nutrition.Method(json.loads(recipe["steps"]))
     lines = [
         {
             "text": line["item"].get("original") or line["item"]["name"],
@@ -52,11 +53,11 @@ def recipe_facts(ctx):
             "from": origin(line["item"], known),
             "counts": line["counts"],
         }
-        for line in nutrition.lines(items, recipe["servings"])
+        for line in nutrition.lines(items, recipe["servings"], method)
     ]
     by = said.get("by", "site")
     site = json.loads(recipe["nutrition_site"]) if recipe["nutrition_site"] else said if by == "site" else {}
-    estimated, share, _ = nutrition.estimate(items, recipe["servings"])
+    estimated, share, _ = nutrition.estimate(items, recipe["servings"], method)
     kept = nutrition.read(ctx.con, recipe["id"]) or {"source": "", "facts": {}}
     return {
         "source": {"estimate": "ingredients", "": "ingredients"}.get(kept["source"], kept["source"]),
@@ -79,8 +80,13 @@ def origin(item, known):
 @route("/api/recipes/{id:int}/nutrition", "PUT", "user")
 def recipe_facts_save(ctx):
     """Choose the numbers of a recipe: {"use": "site"}, {"use": "ingredients"}, or {"use": "person", "facts": {...}}."""
-    recipe = get_editable(ctx, ctx.path["id"])
-    use, said = ctx.data.get("use"), json.loads(recipe["nutrition"])
+    facts = ctx.data.get("facts") if isinstance(ctx.data.get("facts"), dict) else {}
+    use_numbers(ctx, get_editable(ctx, ctx.path["id"]), ctx.data.get("use"), facts)
+
+
+def use_numbers(ctx, recipe, use, facts=None):
+    """Give a recipe other numbers. use: site, ingredients, or person with its "facts". What the site said is kept."""
+    said = json.loads(recipe["nutrition"])
     site = json.loads(recipe["nutrition_site"]) if recipe["nutrition_site"] else {} if "by" in said else said
     if use == "site":
         if not site:
@@ -89,9 +95,8 @@ def recipe_facts_save(ctx):
     elif use == "ingredients":
         chosen = {"by": "ingredients"}
     elif use == "person":
-        facts = ctx.data.get("facts") if isinstance(ctx.data.get("facts"), dict) else {}
         chosen = nutrition.numbers(
-            {name: str(value) for name, value in facts.items() if value not in (None, "")}
+            {name: str(value) for name, value in (facts or {}).items() if value not in (None, "")}
         )
         if not chosen:
             raise Fail("Fill in at least one number.")

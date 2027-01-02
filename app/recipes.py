@@ -6,6 +6,7 @@ The words used throughout:
     vocab the dictionary of standard names (see vocab.Vocab)
 """
 
+import hashlib
 import json
 import re
 import secrets
@@ -254,8 +255,9 @@ def _history(ctx, rid):
 
 @route("/api/recipes/{id:int}")
 def read(ctx):
-    """One recipe."""
-    return full(ctx, get_visible(ctx, ctx.path["id"]))
+    """One recipe. Who may change it also gets its "version", to send along as "based_on" when saving it."""
+    recipe = full(ctx, get_visible(ctx, ctx.path["id"]))
+    return {**recipe, "version": _fingerprint(ctx, recipe["id"])} if recipe["can_edit"] else recipe
 
 
 @route("/api/shared/{token}")
@@ -394,6 +396,8 @@ GAPS = {
     "no_time": "r.total_min IS NULL",
     "no_servings": "r.servings IS NULL",
     "no_steps": "r.steps='[]'",
+    "odd_nutrition": "EXISTS(SELECT 1 FROM nutrition n WHERE n.recipe_id=r.id AND n.source='site' AND n.counted>0 "
+    "AND n.calories>0 AND (n.calories>n.counted*2 OR n.calories*2<n.counted))",  # as nutrition._in_doubt() has it
     # A serving with this much in it is rather a whole cake, or a dish for six
     "odd_servings": "r.servings IS NOT NULL AND EXISTS(SELECT 1 FROM nutrition n WHERE n.recipe_id=r.id AND n.calories>1400)",
     # Many pages simply have no notes, so only those that nobody has looked at count
@@ -798,7 +802,7 @@ def _details(value):
 
 DETAILS = {
     **dict.fromkeys(("rating", "rating_count"), int),
-    **dict.fromkeys(("category", "cuisine", "keywords", "diet", "equipment", "read_by"), list),
+    **dict.fromkeys(("category", "cuisine", "keywords", "diet", "equipment", "read_by", "doubted"), list),
     **dict.fromkeys(
         (
             *(
@@ -868,6 +872,26 @@ def resolve_tags(ctx, vocab, names, create=True):
 def remember(ctx, rid, why):
     """Keep a recipe as it is before this request changes it. See upkeep.remember()."""
     upkeep.remember(ctx.con, rid, ctx.uid, why)
+
+
+def _fingerprint(ctx, rid):
+    """A short text that is another one as soon as somebody changes what a recipe says."""
+    data = upkeep.as_data(ctx.con, rid)
+    for name in ("tags", "hidden_tags"):
+        data[name] = sorted(data[name])
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _last_to_change(ctx, rid):
+    """Who changed a recipe last, for the start of a sentence."""
+    last = ctx.one(
+        "SELECT v.user_id, u.display_name AS name FROM revisions v LEFT JOIN users u ON u.id=v.user_id "
+        "WHERE v.recipe_id=? ORDER BY v.id DESC LIMIT 1",
+        rid,
+    )
+    if last and last["user_id"] == ctx.uid:
+        return "You"
+    return last["name"] if last and last["name"] else "Somebody"
 
 
 @route("/api/recipes/{id:int}/versions", need="user")
@@ -1065,8 +1089,16 @@ def create(ctx):
 
 @route("/api/recipes/{id:int}", "PUT", "user")
 def update(ctx):
-    """Replace a recipe. See write() for what to send."""
+    """Replace a recipe. See write() for what to send.
+
+    "based_on": the "version" that the recipe had when somebody began to change it. If another person saved it since, this
+    answers 409 with code "changed" and nothing is saved. Without it, the last one to save wins.
+    """
     recipe = get_editable(ctx, ctx.path["id"])
+    if "based_on" in ctx.data and ctx.data["based_on"] != _fingerprint(ctx, recipe["id"]):
+        raise Fail(
+            f"{_last_to_change(ctx, recipe['id'])} changed this recipe in the meantime.", 409, code="changed"
+        )
     remember(ctx, recipe["id"], "Edited")
     rid, notes = write(ctx, ctx.data, recipe["id"])
     return {"id": rid, "notes": notes}

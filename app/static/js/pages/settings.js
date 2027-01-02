@@ -33,7 +33,7 @@ export function layout(root, current, ...sections) {
       ['/settings/names', 'Standard names'],
       ['/settings/nutrition', 'Nutrition'],
       ['/settings/substitutes', 'Substitutes'],
-      ['/settings/databases', 'Food databases'],
+      ['/settings/databases', 'Food tables'],
       ['/settings/tools', 'Tools'],
       ['/settings/backup', 'Backup'],
     )

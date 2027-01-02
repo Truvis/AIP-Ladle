@@ -10,7 +10,7 @@ import { layout, section } from './settings.js'
 const LOOK_AGAIN = 1000 // milliseconds between looking how far a job is
 
 const JOBS = {
-  rebuild: 'Recalculate tags and nutrition',
+  rebuild: 'Full rebuild',
   refetch: 'Get missing data from the original websites',
   ai: 'Improve recipes with AI',
   check: 'Check for damage',
@@ -25,7 +25,7 @@ const STATES = { running: 'Running', done: 'Done', stopped: 'Stopped', failed: '
 function outcome(job) {
   if (job.note) return job.note
   const did = {
-    rebuild: `${plural(job.done, 'recipe')} recalculated, ${job.changed} changed`,
+    rebuild: `${plural(job.done, 'recipe')} worked out again, ${job.changed.toLocaleString()} changed`,
     refetch: `${plural(job.done, 'website page')} opened, ${plural(job.changed, 'recipe')} improved`,
     ai: `${plural(job.done, 'recipe')} looked at, ${job.changed} with something to change`,
     check: '',
@@ -70,6 +70,7 @@ export default async function toolsPage(root, params) {
     guard(async () => {
       await api('/api/tools/jobs', 'POST', { kind, ...options })
       await load()
+      running.scrollIntoView({ block: 'center' }) // how far it is stands at the top, and the button may be far below
     })
 
   /** The counts of what could be better. Each opens the recipes it is about, and says what fixes it. */
@@ -77,7 +78,7 @@ export default async function toolsPage(root, params) {
     const line = (count, text, help, href, why) =>
       count > 0 &&
       h(
-        'div.line',
+        'div.line.count-line',
         h('b.count-number', count.toLocaleString()),
         h('span.grow', text, help && h('span.help', help)),
         why && h('a', { href: why }, 'Why, and how to fix it'),
@@ -98,9 +99,18 @@ export default async function toolsPage(root, params) {
       gap(
         'no_nutrition',
         'have no nutrition at all',
-        'Mostly because the servings or the amounts are missing. Once those are there, it is worked out by itself.',
+        'Because their servings or an amount that matters is missing. A guess would be wrong too often, so their page says what to fill in.',
       ),
-      gap('no_servings', 'don’t say how many they serve'),
+      gap(
+        'odd_nutrition',
+        'have nutrition from their site that looks wrong',
+        'The ingredients add up to less than half or more than twice as many calories.',
+      ),
+      gap(
+        'no_servings',
+        'don’t say how many they serve',
+        'Their nutrition is shown for the whole recipe until that is filled in.',
+      ),
       gap('odd_servings', 'probably say the wrong servings', 'One of them would have over 1,400 calories.'),
       gap('no_time', 'don’t say how long they take'),
       gap('no_picture', 'have no picture'),
@@ -148,7 +158,13 @@ export default async function toolsPage(root, params) {
           bar,
           h(
             'div.row.between',
-            h('span.soft', now.total ? `${now.done} of ${now.total}, ${now.changed} changed` : 'Starting…'),
+            h(
+              'span.soft',
+              now.note ||
+                (now.total
+                  ? `${now.done.toLocaleString()} of ${now.total.toLocaleString()}, ${now.changed.toLocaleString()} changed`
+                  : 'Starting…'),
+            ),
             h('button.btn', { type: 'button', onclick: stop(now) }, 'Stop'),
           ),
           h('p.help', 'This goes on by itself, also when you leave this page or the server restarts.'),
@@ -283,8 +299,12 @@ export default async function toolsPage(root, params) {
     if (!params.isOpen()) return
     drawCounts(answer)
     const job = drawJobs(answer)
-    if (wasRunning && !job) await drawSuggestions() // something just finished
-    wasRunning = job
+    const hasEnded = wasRunning && !job
+    wasRunning = job // before waiting for anything, or a job that starts meanwhile would be forgotten
+    if (hasEnded) {
+      await drawSuggestions()
+      drawCare(await api('/api/care')) // a full rebuild also makes a backup and looks for damage
+    }
   }
 
   const browser = h('p.help', 'Looking for the browser…')
@@ -426,13 +446,20 @@ export default async function toolsPage(root, params) {
       ),
     ),
     section(
-      'Recalculate tags and nutrition',
-      'Uses only what is already saved here. It doesn’t open any websites.',
+      'Full rebuild',
+      'Works everything out again from what is saved here. It doesn’t open any websites.',
       h(
         'p',
-        'Works out the foods, tags, cooking style, nutrition and search of every recipe again from its text. This happens by itself after an update or a change to the standard names, so you rarely need it. What you typed is never changed.',
+        'Makes a backup first. Then it goes over every recipe with the newest rules: ingredients, standard names, tags, nutrition and unclear steps. At the end it makes the search again, mends small pictures and looks for damage. You can keep using the site meanwhile.',
       ),
-      h('div', jobButton('rebuild', 'Recalculate tags and nutrition')),
+      h(
+        'p.help',
+        'After an update that needs it, the recipes are done by themselves. What people typed isn’t changed. When something in a recipe from a website is put right, how it was is under “Earlier versions”.',
+      ),
+      h(
+        'div',
+        jobButton('rebuild', 'Full rebuild', () => ({ full: true })),
+      ),
     ),
     section(
       'Maintenance',

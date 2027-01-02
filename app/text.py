@@ -180,3 +180,49 @@ def words_of(value):
     for item in value if isinstance(value, list) else [value]:
         out += [word.strip() for word in re.split(r"[,;|]", clean(item)) if word.strip()]
     return out
+
+
+# --- how long a method takes ----------------------------------------------------------------------
+
+LENGTH = re.compile(
+    r"((?:\d+\s+)?\d+/\d+|\d+(?:\.\d+)?|half an|an?|one|two|three)\s*(?:(?:-|–|to|or)\s*(\d+(?:\.\d+)?)\s*)?(?:more |full |additional )?"
+    r"(minutes?|mins?|hours?|hrs?)\b",
+    re.I,
+)
+IN_WORDS = {"half an": 0.5, "a": 1, "an": 1, "one": 1, "two": 2, "three": 3}
+# Sentences about keeping it, or about doing something meanwhile, rather than about making it
+NOT_MAKING = re.compile(
+    r"\b(?:stor(?:e|ed|age)|leftovers?|keeps?|every|ahead|reheat|optional(?:ly)?|within|"
+    r"up to (?:\d+|an?|one|two|three) (?:days?|hours?|weeks?|months?))\b",
+    re.I,
+)
+PART_OF_IT = re.compile(r"\b(?:after|last|final|first|about half|remaining)\s*(?:about )?$", re.I)
+
+
+def _as_number(text):
+    """ "1 1/2", "half an" or "20" as a number."""
+    if text.lower() in IN_WORDS:
+        return IN_WORDS[text.lower()]
+    whole, _, part = text.rpartition(" ")
+    if "/" in part:
+        above, below = part.split("/")
+        return float(whole or 0) + int(above) / (int(below) or 1)
+    return float(text)
+
+
+def minutes_in(steps):
+    """What the times named in a method add up to, in minutes: "bake 30 minutes" and "rest 10" are 40."""
+    total = 0.0
+    for step in steps:
+        for sentence in re.split(r"(?<=[.!?;])\s+", normalise_fractions(step["text"])):
+            if NOT_MAKING.search(sentence):
+                continue
+            for found in LENGTH.finditer(sentence):
+                if PART_OF_IT.search(sentence[: found.start()]):
+                    continue
+                number = _as_number(found[1])
+                number = (number + float(found[2])) / 2 if found[2] else number
+                total += number * (60 if found[3][0].lower() == "h" else 1)
+            if re.search(r"\bovernight\b", sentence, re.I):
+                total += 480
+    return total

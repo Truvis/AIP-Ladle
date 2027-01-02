@@ -1,6 +1,7 @@
 """Work on the whole library: read everything again, fill gaps, let AI go over it, and check that nothing is broken.
 
-    rebuild   works out foods, tags, nutrition and the search again from the text of every recipe (see upkeep.py)
+    rebuild   works out foods, tags, nutrition and the search again from the text of every recipe (see upkeep.py). The full
+              one makes a backup first, and also mends the search index and small pictures
     refetch   opens the page each recipe came from once more, and fills in what is missing here
     ai        has AI fill gaps, name the groups of ingredients and write vague steps out in full
     check     looks for damage in the database and for pictures without a file
@@ -14,8 +15,9 @@ upkeep.remember), and what AI suggests is only used by itself when it passes the
 import json
 import logging
 import threading
+import time
 
-from . import ai, browser, care, config, db, download, importer, nutrition, upkeep, workers
+from . import ai, browser, care, config, db, download, importer, nutrition, substitutes, upkeep, workers
 from .importing import _copy_pictures, _dish_tags, _read_link, _who
 from .recipes import GAPS, get_editable, get_visible, remember, visible, write
 from .vocab import FOOD_KINDS, Vocab
@@ -25,6 +27,9 @@ log = logging.getLogger("ladle")
 
 KINDS = ("rebuild", "refetch", "ai", "check")
 BETWEEN_PAGES = 1.5  # seconds between two pages when refetching, so no site takes it for an attack
+AT_ONCE = 200  # recipes that an update reads again before the site opens. More are done in the background
+HOLD = 0.5  # seconds that a rebuild keeps others from saving, before it lets them go first
+BREATHE = 0.15  # seconds that it waits for that. Who waits tries again every tenth of a second
 GIVE_UP_AFTER = 5  # times in a row that AI can't be reached
 SITE_NAMES = {name: standard for name, (standard, _) in nutrition.FACTS.items()}
 
@@ -83,6 +88,7 @@ def job_start(ctx):
     again   for "refetch": true to open the page of every recipe, also those that were read before or seem complete
     only    for "ai": "gaps" (the default) for recipes that miss something or have vague steps, or "all"
     apply   for "ai": true to use what passes the checks straight away. Otherwise everything waits for somebody to look.
+    full    for "rebuild": true to make a backup first, and then also the search index and lost small pictures again
     then    for "refetch": "ai" to have AI go over the gaps that are left, once it is done
     """
     kind = ctx.data.get("kind")
@@ -94,6 +100,7 @@ def job_start(ctx):
         "only": "all" if ctx.data.get("only") == "all" else "gaps",
         "apply": ctx.data.get("apply") is True,
         "again": ctx.data.get("again") is True,
+        "full": ctx.data.get("full") is True and kind == "rebuild",
         "gap": ctx.data["gap"] if ctx.data.get("gap") in GAPS else "",
         "then": "ai" if ctx.data.get("then") == "ai" and kind == "refetch" else "",
     }
@@ -405,25 +412,60 @@ def _each_recipe(job, stop, condition, work, many=1, pause=None):
 # --- the jobs ------------------------------------------------------------------------------------
 
 
-def _rebuild(job, stop):
-    """Read every recipe again from its text, a few hundred at a time so that others can save in between."""
+def _phase(job, text):
+    """Say what a job is doing besides going over the recipes. The page shows it while the job runs."""
     with db.session() as con:
+        con.execute("UPDATE jobs SET note=? WHERE id=? AND state='running'", (text, job["id"]))
+
+
+def _rebuild(job, stop):
+    """Work everything out again that is worked out: read every recipe from its text, a second of work at a time so that
+    others can save in between.
+
+    With the option "full" also what is only needed when something is wrong: first a backup to go back to, and afterwards the
+    search index from nothing, small pictures that are lost, and a look for damage.
+    """
+    from . import manage  # here, because that module needs this one
+
+    options, parts = json.loads(job["options"]), []
+    full = options.get("full")
+    if full and not job["position"] and config.KEEP_BACKUPS > 0:
+        _phase(job, "Making a backup to go back to")
+        if config.has_room(3 * config.DB_PATH.stat().st_size):
+            manage.make_backup(config.BACKUP_DIR / manage.BEFORE_REBUILD, pictures=False)
+        else:
+            parts.append("There was no room for a backup")
+    with db.session() as con:
+        substitutes.name_main_foods(con)
         ids = [
             row["id"]
             for row in con.execute("SELECT id FROM recipes WHERE id>? ORDER BY id", (job["position"],))
         ]
         step(con, job, stop, total=job["done"] + len(ids))
+    _phase(job, "")
     known: dict = {}
-    for begin in range(0, len(ids), 200):
-        part = ids[begin : begin + 200]
+    with db.session() as con:  # learned foods that were found again, also by the part before a restart
+        found = con.execute("SELECT DISTINCT food_id FROM ingredients WHERE recipe_id<=?", (job["position"],))
+        again = {row[0] for row in found} - {None}
+    place, size = 0, 50
+    while part := ids[place : place + size]:
+        started = time.monotonic()
         with db.session() as con:
             con.execute("BEGIN IMMEDIATE")
-            vocab = Vocab(con)
-            there = {
+            there = [
                 row[0]
-                for row in con.execute(f"SELECT id FROM recipes WHERE id IN ({','.join(map(str, part))})")
-            }
-            changed = sum(upkeep.reread(con, rid, vocab, known) for rid in part if rid in there)
+                for row in con.execute(
+                    f"SELECT id FROM recipes WHERE id IN ({','.join(map(str, part))}) ORDER BY id"
+                )
+            ]
+            changed, failed = upkeep.reread_many(con, there, known, again)
+            con.executemany(
+                "INSERT OR REPLACE INTO job_problems(job_id, recipe_id, note) VALUES(?,?,?)",
+                [
+                    (job["id"], rid, "It couldn't be read again, and is as it was. The log says why.")
+                    for rid in failed
+                ],
+            )
             step(
                 con,
                 job,
@@ -431,11 +473,62 @@ def _rebuild(job, stop):
                 position=part[-1],
                 done=job["done"] + len(part),
                 changed=job["changed"] + changed,
+                failed=job["failed"] + len(failed),
             )
+        place += len(part)
+        stop.wait(
+            BREATHE
+        )  # SQLite doesn't keep a queue: without this, somebody who saves may wait until the end
+        size = min(400, max(10, round(size * HOLD / max(0.01, time.monotonic() - started))))
+    if full:
+        _phase(job, "Making the search index")
+        with db.session() as con:
+            con.execute("BEGIN IMMEDIATE")
+            upkeep.search_again(con)
     with db.session() as con:
-        con.execute("DELETE FROM recipe_fts WHERE rowid NOT IN (SELECT id FROM recipes)")
-        upkeep.forget_unused(con)
-    return ""
+        upkeep.finish(con)
+    if not full:
+        return ""
+    _phase(job, "Looking for lost pictures and damage")
+    with db.session() as con:
+        mended, loose = care.mend_pictures(con), care.mend_links(con)
+    try:
+        manage.nightly_backup(look=True)  # if there is none from today, or the next lines would complain
+    except Exception:
+        log.exception("There is no nightly backup")
+    care.daily(now=True)
+    with db.session() as con:
+        problems = care.problems(con)
+    parts.insert(0, f"{job['done']:,} recipes worked out again, {job['changed']:,} changed")
+    parts += [f"{job['failed']:,} couldn't be read"] if job["failed"] else []
+    parts += [f"{mended:,} small pictures made again"] if mended else []
+    parts += [f"{loose:,} loose ends of things that are gone were cleared"] if loose else []
+    parts += problems or ["No damage found"]
+    return ". ".join(part.rstrip(".") for part in parts) + "."
+
+
+def after_update(con):
+    """See to it that every recipe is read again once, when this version reads them differently. Called when the app starts.
+
+    With many recipes that is done by a job in the background, so that the site is there meanwhile. One that an update cut
+    off begins from the start.
+    """
+    if not upkeep.is_due(con):
+        return
+    if con.execute("SELECT COUNT(*) FROM recipes").fetchone()[0] <= AT_ONCE:
+        upkeep.rebuild(con)
+        return
+    now = json.dumps({"version": upkeep.VERSION})
+    if con.execute(
+        "SELECT 1 FROM jobs WHERE state='running' AND kind='rebuild' AND json_extract(options, '$.version')=?",
+        (upkeep.VERSION,),
+    ).fetchone():
+        return
+    con.execute(
+        "UPDATE jobs SET state='stopped', note='An update began it again', finished_at=CURRENT_TIMESTAMP "
+        "WHERE state='running' AND kind='rebuild'"
+    )
+    con.execute("INSERT INTO jobs(kind, options) VALUES('rebuild', ?)", (now,))
 
 
 def _check(job, stop):

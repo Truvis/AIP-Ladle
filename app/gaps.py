@@ -7,15 +7,14 @@ saved without a person agreeing to it.
 """
 
 import json
-import re
 from collections import Counter
 
-from . import nutrition, upkeep
+from . import nutrition, portions, upkeep
+from .facts import use_numbers
 from .ingredients import parse_block
 from .recipes import GAPS, get_editable, remember, visible, write
 from .steps import explain
-from .sense import servings_of
-from .text import normalise_fractions, servings
+from .text import minutes_in
 from .vocab import Vocab
 from .web import Fail, as_id, as_number, route
 
@@ -31,6 +30,7 @@ FILLED = {
 # What each means, and what to do: "fix" is one of
 #   read   open the page again        open   in the browser beside Ladle, one by one      fill   type a number, with a suggestion
 #   ai     let AI go over them        edit   change the recipe       servings, foods, names   another page to go to
+#   count  use the numbers from the ingredients instead of the site's
 #   none   nothing is wrong
 
 CAUSES = {
@@ -62,12 +62,14 @@ CAUSES = {
     ),
     "no_servings": (
         "It isn’t known how many they serve",
-        "The ingredients can be added up, but not divided. Once the servings are there, the nutrition follows by itself.",
+        "The numbers for the whole recipe are on its page. They can’t be divided until the servings are filled in, and then the "
+        "rest follows by itself.",
         "servings",
     ),
     "no_amounts": (
-        "The amounts are missing",
-        "Most ingredients are named without how much of them, so there is nothing to add up. Adding the amounts fixes it.",
+        "It isn’t clear how much goes in of something that matters",
+        "Such as “1 recipe pizza dough” or “cheese”. Numbers without it would be wrong, so there are none. Write down what it "
+        "weighs, such as “1 recipe pizza dough (500 g)”.",
         "edit",
     ),
     "no_values": (
@@ -103,6 +105,18 @@ CAUSES = {
         "They were added up from the ingredients. Nothing is wrong with these. You can check one on its page, under Nutrition.",
         "none",
     ),
+    "site_low": (
+        "The site says less than half of what the ingredients add up to",
+        "Recipe sites have these worked out by a program, which often skips an ingredient or uses another number of servings. "
+        "If the servings here are right, the numbers from the ingredients are the better ones.",
+        "count",
+    ),
+    "site_high": (
+        "The site says more than twice what the ingredients add up to",
+        "Often that is for the whole dish, or for other servings than the recipe says. If the servings here are right, the "
+        "numbers from the ingredients are the better ones.",
+        "count",
+    ),
     "chosen": ("Somebody chose the estimate", "On the recipe’s page, under Nutrition.", "none"),
     "ai": ("AI estimated them", "Because too little was known to add them up.", "none"),
 }
@@ -123,6 +137,7 @@ def _rows(ctx, gap):
     """The recipes with a gap, each with why its page couldn't be read, if that was tried."""
     return ctx.all(
         "SELECT r.id, r.title, r.source_url, r.source_name, r.looked_at, r.yield_text, r.servings, r.steps, r.notes, "
+        "r.description, "
         "r.nutrition, COALESCE(p.code,'') AS code, COALESCE(p.note,'') AS problem FROM recipes r "
         "LEFT JOIN job_problems p ON p.recipe_id=r.id AND p.job_id=(SELECT MAX(q.job_id) FROM job_problems q "
         "JOIN jobs j ON j.id=q.job_id WHERE q.recipe_id=r.id AND j.kind='refetch') "
@@ -149,6 +164,7 @@ def why(ctx):
             "unclear": _unclear,
             "estimated": _estimated,
             "odd_servings": _odd_servings,
+            "odd_nutrition": _odd_nutrition,
         }.get(gap)
         if about:
             row["cause"], row["detail"] = about(ctx, vocab, row, foods)
@@ -156,7 +172,7 @@ def why(ctx):
             row["cause"] = _cause_on_web(row)
             row["detail"] = row["problem"] if row["cause"] in ("refused", "gone") else ""
         if gap in FILLED and number < MOST_LISTED:
-            row["suggest"], row["from"] = (_guess_time if gap == "no_time" else _guess_servings)(
+            row["suggest"], row["from"] = (_time_told if gap == "no_time" else _servings_told)(
                 ctx, vocab, row
             )
     counts = Counter(row["cause"] for row in rows)
@@ -196,23 +212,27 @@ def _nutrition(ctx, vocab, row, foods):
     items = _items(ctx, vocab, row["id"])
     if not items:
         return "no_ingredients", ""
+    about = nutrition.read(ctx.con, row["id"])
+    if about and about["whole"]:
+        return "no_servings", ""
     unknown, unmeasured, unread = [], [], []
+    matter = set(about["missing"] if about else ())
     for line in nutrition.lines(nutrition.with_aisles(vocab, items), row["servings"]):
         item = line["item"]
         if line["grams"] is not None or not line["counts"]:
             continue
         if not item["food"]:
-            unread.append(item["name"] or item["rest"][:40])
+            unread.append(nutrition.called(item))
+        elif item["food"] not in matter:
+            continue
         elif not nutrition.facts_of(item):
             unknown.append(item["food"])
         else:
             unmeasured.append(item["food"])
-    if not row["servings"]:
-        return "no_servings", ""
     foods.update(set(unknown))
     groups = (("no_values", unknown), ("no_amounts", unmeasured), ("no_foods", unread))
     cause, names = max(groups, key=lambda group: len(group[1]))
-    return cause, _names(names)
+    return cause, f"Can’t be counted: {_names(names)}" if names else ""
 
 
 def _unclear(ctx, vocab, row, _):
@@ -232,6 +252,16 @@ def _unclear(ctx, vocab, row, _):
     return ("silent" if row["looked_at"] else "notes"), _names(missing, 3).capitalize()
 
 
+def _odd_nutrition(ctx, vocab, row, _):
+    """What a site says and what we count, when those are far apart, as (cause, detail)."""
+    now = nutrition.read(ctx.con, row["id"])
+    says, counted = now["facts"]["calories"], now["counted"]
+    return (
+        "site_low" if says < counted else "site_high",
+        f"The site says {says:,.0f} calories, the ingredients add up to {counted:,.0f}",
+    )
+
+
 def _odd_servings(ctx, vocab, row, _):
     """What a recipe says now, when one serving is too much for anybody, as (cause, detail)."""
     now = nutrition.read(ctx.con, row["id"])
@@ -246,103 +276,59 @@ def _estimated(ctx, vocab, row, _):
 
 # --- suggestions ---------------------------------------------------------------------------------
 
-# What a serving usually has, in calories. These are the middles of what several hundred recipe sites give themselves.
-A_SERVING = (
-    ("sauce", 130),
-    ("drink", 240),
-    ("dessert", 360),
-    ("baking", 340),
-    ("breakfast", 360),
-    ("appetizer", 300),
-    ("snack", 300),
-    ("side dish", 300),
-)
-A_MEAL = 490
 
-
-def _guess_servings(ctx, vocab, row):
-    """How many a recipe may serve, as (number or None, what that is from)."""
-    number, _ = servings_of(*servings(row["yield_text"]), row["title"])
-    if number:
-        return number, f"it makes {row['yield_text']}"
+def _servings_told(ctx, vocab, row):
+    """How many a recipe serves by its own words, as (number, where that is from). Without them, (None, what is known)."""
+    method = nutrition.Method(json.loads(row["steps"]))
     items = nutrition.with_aisles(vocab, _items(ctx, vocab, row["id"]))
-    whole, _, _ = nutrition.estimate(items, 1)
-    if not whole or not whole["calories"]:
+    lines = list(nutrition.lines(items, None, method))
+    texts = (row["description"], row["notes"])
+    number, basis = portions.servings(row["title"], texts, json.loads(row["steps"]), lines, row["yield_text"])
+    if number:
+        return number, basis
+    grams, whole = sum(line["grams"] or 0 for line in lines), nutrition.reckon(items, None, method)["whole"]
+    if not whole:
         return None, ""
-    tags = {
-        tag["name"]
-        for tag in ctx.all(
-            "SELECT t.name FROM recipe_tags rt JOIN tags t ON t.id=rt.tag_id WHERE rt.recipe_id=? AND rt.source<>'hidden'",
-            row["id"],
-        )
-    }
-    one = next((calories for name, calories in A_SERVING if name in tags), A_MEAL)
     return (
-        max(1, min(48, round(whole["calories"] / one))),
-        f"all of it has about {whole['calories']:,.0f} calories",
+        None,
+        f"all of it weighs about {grams / 1000:.1f} kg and has {round(whole['calories'], -1):,.0f} calories",
     )
 
 
-LENGTH = re.compile(
-    r"((?:\d+\s+)?\d+/\d+|\d+(?:\.\d+)?|half an|an?|one|two|three)\s*(?:(?:-|–|to|or)\s*(\d+(?:\.\d+)?)\s*)?(?:more |full |additional )?"
-    r"(minutes?|mins?|hours?|hrs?)\b",
-    re.I,
-)
-IN_WORDS = {"half an": 0.5, "a": 1, "an": 1, "one": 1, "two": 2, "three": 3}
-# Sentences about keeping it, or about doing something meanwhile, rather than about making it
-NOT_MAKING = re.compile(
-    r"\b(?:stor(?:e|ed|age)|leftovers?|keeps?|every|ahead|reheat|optional(?:ly)?|within|"
-    r"up to (?:\d+|an?|one|two|three) (?:days?|hours?|weeks?|months?))\b",
-    re.I,
-)
-PART_OF_IT = re.compile(r"\b(?:after|last|final|first|about half|remaining)\s*(?:about )?$", re.I)
-
-
-def _as_number(text):
-    """ "1 1/2", "half an" or "20" as a number."""
-    if text.lower() in IN_WORDS:
-        return IN_WORDS[text.lower()]
-    whole, _, part = text.rpartition(" ")
-    if "/" in part:
-        above, below = part.split("/")
-        return float(whole or 0) + int(above) / (int(below) or 1)
-    return float(text)
-
-
-def minutes_in(steps):
-    """What the times named in a method add up to, in minutes: "bake 30 minutes" and "rest 10" are 40."""
-    total = 0.0
-    for step in steps:
-        for sentence in re.split(r"(?<=[.!?;])\s+", normalise_fractions(step["text"])):
-            if NOT_MAKING.search(sentence):
-                continue
-            for found in LENGTH.finditer(sentence):
-                if PART_OF_IT.search(sentence[: found.start()]):
-                    continue
-                number = _as_number(found[1])
-                number = (number + float(found[2])) / 2 if found[2] else number
-                total += number * (60 if found[3][0].lower() == "h" else 1)
-            if re.search(r"\bovernight\b", sentence, re.I):
-                total += 480
-    return total
-
-
-def _guess_time(ctx, vocab, row):
-    """How long a recipe may take, as (minutes or None, what that is from)."""
+def _time_told(ctx, vocab, row):
+    """How long a recipe takes by its own words, as (minutes, where that is from). Without them, (None, what is known)."""
+    minutes, basis = portions.minutes(row["title"], (row["description"], row["notes"]))
     cooking = minutes_in(json.loads(row["steps"]))
-    if not cooking:
-        return None, ""
-    lines = ctx.one("SELECT COUNT(*) AS n FROM ingredients WHERE recipe_id=? AND part=''", row["id"])["n"]
-    total = cooking + 5 + lines  # washing, peeling and measuring: about a minute for each
-    return round(total / 5) * 5 or 5, f"its steps name {cooking:.0f} minutes"
+    if minutes and minutes >= cooking:
+        return minutes, basis
+    return None, f"its steps name {cooking:.0f} minutes, without preparing" if cooking else ""
+
+
+def _count_instead(ctx):
+    """Use the numbers from the ingredients for several recipes, instead of what their sites say. Returns how many."""
+    values = ctx.items("values")
+    if len(values) > MOST_LISTED:
+        raise Fail(f"That's {len(values):,}. Change up to {MOST_LISTED} at a time.")
+    done = 0
+    for one in values:
+        recipe = get_editable(ctx, as_id(one.get("id") if isinstance(one, dict) else None))
+        now = nutrition.read(ctx.con, recipe["id"])
+        if not now or not now["counted"]:
+            continue  # somebody was faster
+        use_numbers(ctx, recipe, "ingredients")
+        done += 1
+    return done
 
 
 @route("/api/tools/gaps/{gap}", "POST", "admin")
 def fill_in(ctx):
     """Fill in numbers for several recipes at once: {"values": [{"id", "value"}]}, for no_servings or no_time.
 
-    How each recipe was is kept under its earlier versions. Returns how many were "changed".
+    For odd_nutrition, {"values": [{"id"}]} uses the numbers from the ingredients instead of the site's. How each recipe was
+    is kept under its earlier versions. Returns how many were "changed".
     """
+    if ctx.path["gap"] == "odd_nutrition":
+        return {"changed": _count_instead(ctx)}
     column = FILLED.get(ctx.path["gap"])
     if not column:
         raise Fail("That can't be filled in with a number.", 404)

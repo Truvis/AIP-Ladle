@@ -206,8 +206,14 @@ def test_the_editor_is_told_about_every_food(ana):
         ("Roast the carrots in the oven.", {"roasted"}),
         (
             "Heat the oil in a skillet. Sauté the onion, then simmer for 10 minutes.",
-            {"pan-fried", "simmered"},
+            {"simmered"},  # the onion isn't the dish
         ),
+        ("Sear the steak in a hot skillet, 4 minutes per side.", {"pan-fried"}),
+        ("Sear the beef on all sides. Put it in the slow cooker for 8 hours.", {"slow cooker"}),
+        ("Melt the butter in the microwave. Bake for 20 minutes.", {"baked"}),
+        ("Cook the pasta in a large skillet of boiling water. Let the steam escape.", set()),
+        ("Turn the oven to broil. Cook for 5 minutes.", {"broiled"}),
+        ("Bake at 350. Turn the oven to broil for the last minute.", {"baked"}),
         ("Preheat the grill to medium-high. Grill for 5 minutes.", {"grilled"}),
         ("Cook in the air fryer at 380 until golden.", {"air fryer"}),
         ("Put everything in the slow cooker on low for 8 hours.", {"slow cooker"}),
@@ -358,18 +364,29 @@ def test_estimate(ana):
     """200 g of flour, 100 g of sugar and 2 eggs for 4 people, by hand: (728 + 387 + 143) / 4 = 315 calories."""
     rid = new(ana, "Dough", ["200 g flour", "100 g sugar", "2 eggs", "salt", "1 cup water"], servings=4)
     facts = ana.get(f"/api/recipes/{rid}")["facts"]
-    assert facts["source"] == "estimate" and facts["left_out"] == [] and facts["share"] == 1
+    assert facts["source"] == "estimate" and facts["left_out"] == ["salt"] and facts["share"] == 1
     assert facts["facts"]["calories"] == 314 or facts["facts"]["calories"] == 315
     assert facts["facts"]["protein"] == pytest.approx((2 * 10.3 + 12.6) / 4, abs=0.1)
     assert facts["facts"]["cholesterol"] == 93
 
 
 def test_no_estimate_from_too_little(ana):
-    rid = new(ana, "Vague", ["1 lb beef", "some moonroot", "rice", "2 cups flumpet"], servings=2)
+    rid = new(ana, "Vague", ["1 tbsp oil", "some moonroot", "rice", "2 cups flumpet"], servings=2)
     facts = ana.get(f"/api/recipes/{rid}")["facts"]
     assert facts["source"] == "" and facts["facts"] == {} and "rice" in facts["left_out"]
-    rid = new(ana, "Unknown servings", ["1 lb beef"])
-    assert ana.get(f"/api/recipes/{rid}")["facts"]["source"] == ""
+
+
+def test_unknown_servings_arent_guessed(ana):
+    """Then there are the numbers for all of it, unless the recipe says in other words how many it makes."""
+    facts = ana.get(f"/api/recipes/{new(ana, 'Roast', ['3 lb beef chuck roast', '2 lb potatoes'])}")["facts"]
+    assert facts["source"] == "" and facts["facts"] == {} and facts["low"] is None
+    assert 2000 < facts["whole"]["calories"] < 4500
+    rid = new(ana, "Little things", ["3 lb beef chuck roast"], yield_text="24 meatballs")
+    facts = ana.get(f"/api/recipes/{rid}")["facts"]
+    assert facts["people"] == 24 and facts["source"] == "estimate" and "24 meatballs" in facts["basis"]
+    rid = new(ana, "Known", ["3 lb beef chuck roast"], servings=6)
+    facts = ana.get(f"/api/recipes/{rid}")["facts"]
+    assert facts["people"] is None and facts["low"] < facts["facts"]["calories"] < facts["high"]
 
 
 def test_search_by_nutrition(ana, people):

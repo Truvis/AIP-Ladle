@@ -4,9 +4,11 @@ Sites give nutrition as text ("12 g", "320 kcal", "1,200 mg"). numbers() turns t
 can be searched and sorted by protein, fiber and the rest, and shown as the label known from food packages.
 
 When a site says nothing, estimate() adds up the ingredients with the built-in table in nutrition_seed.txt. It reads the
-line for what makes a difference: "low-fat", "cooked", "85% lean", "egg yolk", "large". It stays an estimate: it knows
-nothing about brands, and counts a marinade as if it were all eaten. The interface always says when a figure is an
-estimate, and shows what each ingredient added. All of it can be changed: the numbers of one recipe, and what a food
+line for what makes a difference: "low-fat", "cooked", "85% lean", "egg yolk", "large", and the steps for what doesn't end
+up on the plate: most of the oil that something is fried in, salt in the water, alcohol that cooks off (see Method). It stays
+an estimate: it knows nothing about brands, and counts a marinade as if it were all eaten. So reckon() also says between
+what numbers the calories probably are, and which main ingredient it couldn't count. The interface shows all of that, and
+what each ingredient added. All of it can be changed: the numbers of one recipe, and what a food
 contains, for every recipe it is in (see facts.py).
 
 The numbers of each recipe are kept in the nutrition table. They can be worked out again at any time (see upkeep.py).
@@ -16,8 +18,9 @@ import json
 import re
 from functools import cache
 
-from . import data, tables
-from .ingredients import VOL, WEIGHT, every_food
+from . import data, portions, tables
+from .ingredients import NUMBER, UNITS, VOL, WEIGHT, every_food, to_number
+from .text import minutes_in
 
 # Our name -> (the name in schema.org's standard, its unit). In the order of the label.
 FACTS = {
@@ -88,6 +91,12 @@ SPECIAL = {
     ("slice", "tomatoes"): 20,
 }
 # Words that stay in the text of a line, although they say how the food is packed: "1 block feta"
+# What all of them or each of them weigh, behind a comma: "1 salmon, about 1 1/2 lbs", "4 fillets, 6 oz each"
+WEIGHS = re.compile(
+    rf"[,–—-]\s*(?:about |approx(?:imately|\.)? ?|roughly |around |~ ?)?({NUMBER})(?:\s*(?:-|–|to)\s*({NUMBER}))?\s*-?"
+    r"(oz|ounces?|lbs?|pounds?|g|grams?|kg|kilos?)\b\.?\s*(each|apiece|per piece)?(?=\s*(?:$|[,;.)]|total|in total|altogether))",
+    re.I,
+)
 PACKED = re.compile(
     r"^(block|brick|log|bar|loaf|square|envelope|sachet|rack|slab|ball|tube)s?\b(?: of\b)?", re.I
 )
@@ -103,6 +112,20 @@ PARTS_OF_ONE = {
     "wedge": 60,
     "wedges": 60,
 }
+# Words behind one of these say what to do with a whole one: "1 cabbage, cut into wedges"
+TO_DO = re.compile(r"[,(]|\b(?:cut|sliced?d|chopped|broken|separated|divided|torn|into|in)\b", re.I)
+# The same for smaller foods, as a part of one: "2 thin slices lemon", "20 carrot sticks"
+SHARE_OF_ONE = {
+    "lea": 0.1,
+    "rin": 0.1,
+    "sli": 0.13,
+    "wed": 0.17,
+    "flo": 0.1,
+    "sti": 0.15,
+    "chu": 0.15,
+    "cub": 0.1,
+}
+SMALL_ONE = 40  # grams: a slice of something smaller, or a leaf of basil, is what the table has as one
 PARTS_OF_ONE |= {
     "floret": 12,
     "florets": 12,
@@ -150,6 +173,7 @@ FOR_WATER = re.compile(
 # Without an amount these hardly count, so an estimate is complete without them.
 TRIFLES = ("Spices & seasonings",)
 TRIFLE_FOODS = {
+    "sausage casings",
     "cooking spray",
     "water",
     "cilantro",
@@ -167,7 +191,32 @@ EXTRA = re.compile(
     r"|\bgarnish|\btoppings?\b|\bwedges?\b|as needed|if (?:desired|you like)|on the side",
     re.I,
 )
-ENOUGH = 0.75  # the share of ingredients that has to be counted before an estimate says anything
+# What is left of the alcohol after simmering or baking for so many minutes. From USDA's table of retention factors, release 6
+ALCOHOL_LEFT = ((0, 0.85), (15, 0.4), (30, 0.35), (60, 0.25), (90, 0.2), (120, 0.1), (150, 0.05))
+ALCOHOL = (
+    25  # calories in 100 g that fat, carbohydrate and protein don't explain. Vinegar has fewer than this.
+)
+NO_ALCOHOL = ("Baking",)  # aisles of baking powder and citric acid, where the rest is acid
+HEAT = re.compile(
+    r"\b(?:simmer|boil|bak(?:e|ing)|roast|reduc|cook|saut|brais|stew|fry|fried|fries|grill|broil|oven|pressure)",
+    re.I,
+)
+DEEP_FRIED = re.compile(
+    r"\bdeep[- ]?(?:fat[- ]?)?fr|\bfry(?:ing)?\b.{0,60}\bbatches|\bbatches\b.{0,60}\bfry|\b(?:inch(?:es)?|cm) of (?:the )?oil|"
+    r"\b(?:oil|fat)\b.{0,80}\b(?:3[2-9]\d|1[6-9]\d)\s*(?:°|degrees|[FC]\b)",
+    re.I,
+)
+DEEP_OIL = 150  # grams: less than this isn't a pan to fry in
+SALTED_WATER = re.compile(r"\bsalt(?:ed)?\b.*\bwater\b|\bwater\b.*\bsalt", re.I)
+BRINE = re.compile(r"\bbrin(?:e|ing)\b", re.I)
+BRINE_SALT = 30  # grams: what makes a brine, and not a sauce
+ENOUGH = 0.75  # the share of ingredients that has to be counted before there is an estimate
+TRUSTED = 0.9  # the share from which our own count is good enough to doubt what a site says
+DOUBT = 2  # times as many calories, or as few: then one of the two is wrong
+NEVER = 8  # times as few calories as we count can't be right at all
+ALWAYS_OFF = 0.08  # what every estimate can be off by: how a food grew, how much was left in the bowl
+# So many times the spread. With this, three of four recipe sites that count properly are inside the range
+LIKELY = 2
 
 
 # --- what a site says ----------------------------------------------------------------------------
@@ -245,6 +294,40 @@ def _possible(facts):
             facts["calories"] = round(least)
     return facts
 
+
+# --- what the steps say --------------------------------------------------------------------------
+
+
+class Method:
+    """What the steps of a recipe say about how much of an ingredient ends up on the plate."""
+
+    def __init__(self, steps=()):
+        """steps: [{"text"}]. Without any, everything is taken to be eaten."""
+        texts = [str(step.get("text") or "") for step in steps]
+        self.sentences = [one for text in texts for one in re.split(r"(?<=[.!?;])\s+", text)]
+        self.deep_fried = any(DEEP_FRIED.search(one) for one in self.sentences)
+        self.brined = any(BRINE.search(one) for one in self.sentences)
+        salt = [one for one in self.sentences if re.search(r"\bsalt", one, re.I)]
+        # Only when the steps use salt for nothing else: "Cook the pasta in salted water"
+        self.salted_water = bool(salt) and all(SALTED_WATER.search(one) and HEAT.search(one) for one in salt)
+
+    def alcohol_left(self, food):
+        """The part of the alcohol in a food such as "red wine" that is left when the dish is done."""
+        word = food.split()[-1]
+        first = next((place for place, one in enumerate(self.sentences) if word in one.lower()), None)
+        if first is None:
+            return 1.0
+        heated = [one for one in self.sentences[first:] if HEAT.search(one)]
+        if not heated:  # a drink, or a splash at the table
+            return 1.0
+        time = minutes_in([{"text": one} for one in heated]) or 10
+        for (start, more), (end, less) in zip(ALCOHOL_LEFT, ALCOHOL_LEFT[1:], strict=False):
+            if time <= end:
+                return more + (less - more) * (time - start) / (end - start)
+        return ALCOHOL_LEFT[-1][1]
+
+
+NO_STEPS = Method()
 
 # --- estimating ----------------------------------------------------------------------------------
 
@@ -404,7 +487,7 @@ def _is_cooked(text, unit):
     "cooked according to the package" says what to do.
     """
     said = re.search(
-        r"(?<!un)(?<!not )(?<!\w)(?:pre-?)?cooked\b(?! (?:according|as|per|to|until|al dente|in|for|following))|\bleftover\b|\brotisserie\b",
+        r"(?<!un)(?<!not )(?<!\w)(?:pre-?)?cooked\b(?! (?:according|as|per|to|until|al dente|in|for|following))|\bleftover\b|\brotisserie\b|\b(?:microwav\w+|ready) rice\b",
         text,
         re.I,
     )
@@ -423,6 +506,11 @@ def _is_dried(text, unit, aisle):
     )
 
 
+FULL_FAT = re.compile(
+    r"^[^(]*\bfull[- ]fat\b|\bfull[- ]fat or\b", re.I
+)  # "full fat or light": the first is what is meant
+
+
 def facts_of(item):
     """The row of the table for a line of a recipe: the kind it names ("skim milk"), or else the food in general."""
     text = f"{item.get('about') or ''} {item.get('rest') or ''}{' canned' if item['unit'] == 'can' else ''}"
@@ -435,7 +523,9 @@ def facts_of(item):
             continue
         if "cooked" in words and cooked:
             return row
-        if any(_says(word).search(text) for word in words if word != "cooked"):
+        if any(_says(word).search(text) for word in words if word != "cooked") and not (
+            words[0] in ("light", "lite", "low-fat", "reduced-fat") and FULL_FAT.search(text)
+        ):
             return row
     return _facts_for(item["food"], item["tag"])
 
@@ -464,9 +554,14 @@ def grams(item, row):
     _, cup, each = row
     middle = (item["qty"] + item["qty_max"]) / 2 if item["qty"] and item["qty_max"] else item["qty"]
     pairs = [(middle, item["unit"]), (item["alt_qty"], item["alt_unit"])]
+    text = item.get("rest") or ""
     if item["alt_unit"] in WEIGHT:  # "1 1/2 cups (180 g)": the scales know best
         pairs.reverse()
-    packed = PACKED.match(item.get("rest") or "")
+    elif middle and item["unit"] in PIECES and (said := WEIGHS.search(text)):
+        number = to_number(said[1])
+        number = (number + (to_number(said[2]) or number)) / 2 if said[2] else number
+        pairs.insert(0, (number * (middle if said[4] else 1), UNITS[said[3].lower()]))
+    packed = PACKED.match(text)
     for amount, unit in pairs:
         if not amount:
             continue
@@ -483,9 +578,12 @@ def grams(item, row):
         if word and (known := _package(word, item["food"])):
             return amount * known
         if unit in PIECES and each:
-            text = item.get("rest") or ""
-            if part := PART_OF_ONE.search(text):  # "6 leaves napa cabbage", "12 pineapple rings"
-                return amount * PARTS_OF_ONE[part.group(1).lower()] if each > 150 else amount * each
+            if part := PART_OF_ONE.search(TO_DO.split(text, maxsplit=1)[0]):  # "6 leaves napa cabbage"
+                word = part.group(1).lower()
+                if each > 150:
+                    return amount * PARTS_OF_ONE[word]
+                known = SPECIAL.get((word.rstrip("s"), item["food"]))
+                return amount * (known or each * (SHARE_OF_ONE[word[:3]] if each > SMALL_ONE else 1))
             weight = amount * each * _size(item)
             # "600 tomatoes", "6 bone-in chicken", "17.3 puff pastry": a unit or a word is missing, so nobody knows
             odd = amount > 3 and amount * 4 % 1 > 0.01
@@ -498,7 +596,7 @@ def grams(item, row):
     return None
 
 
-def _eaten(item, weight, servings=None):
+def _eaten(item, weight, servings=None, method=NO_STEPS):
     """The part of an ingredient that ends up on the plate: little of the oil for frying, or the salt in the water."""
     text = item.get("rest") or ""
     if item["food"] == "cooking spray":
@@ -507,11 +605,14 @@ def _eaten(item, weight, servings=None):
         each = weight / (servings or 1)
         much = weight > MUCH_OIL and each > MUCH_OIL_EACH
         much = much or (servings or 1) > 1 and weight > 150 and each > TOO_MUCH_OIL_EACH
+        much = much or method.deep_fried and weight > DEEP_OIL
         if much or (weight > 60 and FRYING.search(text)):
             return min(110, max(40, weight * FAT_KEPT))
     if re.search(r"\bzest", text, re.I) and not re.search(r"juice", text, re.I) and item["unit"] not in VOL:
         return min(weight, 6 * (item["qty"] or 1))
-    if item["food"] == "salt" and FOR_WATER.search(text):
+    if item["food"] == "salt" and (
+        FOR_WATER.search(text) or method.salted_water or method.brined and weight >= BRINE_SALT
+    ):
         return weight * 0.05
     return weight
 
@@ -580,49 +681,164 @@ def _is_extra(item):
     return not item["qty"] and bool(EXTRA.search(said))
 
 
-def lines(items, servings=None):
-    """What each ingredient adds: {"item", "grams", "facts", "counts"}. "grams" is None if it can't be told.
+def _alcohol(item, row):
+    """The calories from alcohol in 100 grams of a food: those that its fat, carbohydrate and protein don't explain."""
+    facts = row[0]
+    rest = facts["calories"] - 9 * facts["fat"] - 4 * facts["carbs"] - 4 * facts["protein"]
+    return rest if rest > ALCOHOL and item.get("aisle") not in NO_ALCOHOL else 0
+
+
+SEVERAL = re.compile(  # "5 tbsp curry powder 1 tsp turmeric"
+    r"\b([a-z]+) (?:\d+(?: \d/\d|/\d|\.\d+)?|[¼½¾⅓⅔⅛]) ?"
+    r"(?:cups?|c|tbsp|tbs|tsp|tablespoons?|teaspoons?|cans?|large|small) (?!of |is |can |or |each |total)[a-z]{3,}",
+    re.I,
+)
+SAME_ONE = frozenset(  # "1 cup or 8 oz", "2/3 cup minus 1 tablespoon", "1 stick 1/2 cup butter", "scant 1/2 teaspoon"
+    "a about and another around approximately at bag box bunch can cans container each equal equals extra for from g generous heaping in "
+    "into is jar least less level made makes minus need of or ounce ounces oz pack package packet plus pound pounds reserve "
+    "reserved rounded scant ml stick sticks sub substitute than then to total use used using weighing with x".split()
+)
+
+
+def _is_several(item):
+    """Whether a page put several ingredients on one line, so that the amount in front is only for the first of them."""
+    text = re.sub(r"\([^()]*\)", "", (item.get("original") or "")[:300])
+    return any(
+        match[1].lower() not in SAME_ONE and re.search(r"\d|[¼½¾⅓⅔⅛]", text[: match.start()])
+        for match in SEVERAL.finditer(text)
+    )
+
+
+def lines(items, servings=None, method=NO_STEPS):
+    """What each ingredient adds: {"item", "grams", "facts", "counts", "row"}. "grams" is None if it can't be told.
 
     servings: of the whole recipe, which tells oil for frying from oil in the dough
-        counts: whether leaving it out makes the total incomplete. A trifle such as "salt to taste" doesn't.
+    method:   what the steps say, see Method
+
+    counts: whether leaving it out makes the total incomplete. A trifle such as "salt to taste" doesn't.
+    row:    its row of the table, None if there is none
     """
     for item in _counted(items):
         row = facts_of(item) if item["food"] else None
-        weight = grams(item, row) if row else None
+        weight = grams(item, row) if row and not _is_several(item) else None
         if weight is None:
             trifle = item["food"] in TRIFLE_FOODS or item.get("aisle") in TRIFLES
-            yield {"item": item, "grams": None, "facts": {}, "counts": bool(item["qty"]) or not trifle}
+            counts = bool(item["qty"]) or not trifle
+            yield {"item": item, "grams": None, "facts": {}, "counts": counts, "row": row}
             continue
-        weight = _eaten(item, weight, servings)
+        weight = _eaten(item, weight, servings, method)
         facts = {
             name: row[0][name] * weight / 100 * (_sodium(item) if name == "sodium" else 1)
             for name in IN_TABLE
         }
-        yield {"item": item, "grams": weight, "facts": facts, "counts": True}
+        if alcohol := _alcohol(item, row):
+            facts["calories"] -= alcohol * weight / 100 * (1 - method.alcohol_left(item["food"]))
+        yield {"item": item, "grams": weight, "facts": facts, "counts": True, "row": row}
 
 
-def estimate(items, servings):
-    """Add up the ingredients.
+def _unsure(line):
+    """How far the calories of a line may be off, as a part of them. Most for what was counted instead of weighed.
+
+    The numbers are what the same food differs by between two cooks: a cup of flour by a tenth, an onion by a quarter.
+    """
+    item = line["item"]
+    weighed = item["unit"] in WEIGHT or item["alt_unit"] in WEIGHT
+    off = 0.07 if weighed else 0.12 if item["unit"] in VOL else 0.25
+    if item["qty_max"] and item["qty"] and not weighed:  # "2 to 4 tablespoons"
+        off += (item["qty_max"] - item["qty"]) / (item["qty_max"] + item["qty"])
+    if source_of(item["food"], item["tag"]).startswith("~"):  # the closest food that the tables have
+        off += 0.15
+    if (item.get("tag") or "").endswith("oil") and FRYING.search(item.get("rest") or ""):
+        off += 0.4
+    return off
+
+
+SOMETHING_MADE = re.compile(
+    r"\b(?:recipe|batch|packages?|box|cans?|jars?|loaf|bags?|tubs?)\b", re.I
+)  # "1 recipe pizza dough"
+
+
+def _is_main(item):
+    """Whether an ingredient that can't be counted is enough of one to matter: a pound or a package, not a teaspoon."""
+    unit, amount = item["unit"], item["qty"] or 0
+    if _is_several(item):
+        return True
+    if not amount or _is_extra(item) or item.get("aisle") in TRIFLES or item["food"] in TRIFLE_FOODS:
+        return False
+    if unit in VOL:
+        return amount * VOL[unit] >= VOL["cup"] / 4
+    if unit in WEIGHT:
+        return amount * WEIGHT[unit] >= 50
+    if unit in ("pinch", "dash", "drop", "sprig", "leaf", "spritz", "splash", "clove"):
+        return False
+    return bool(item["food"] or unit or SOMETHING_MADE.search(item.get("original") or ""))
+
+
+def called(item):
+    """What to call an ingredient that couldn't be counted: "pizza dough" for "1 recipe pizza dough"."""
+    return item["food"] or re.sub(r"^(?:recipe|batch) (?:of )?", "", item["name"] or item["rest"][:40])
+
+
+def reckon(items, servings, method=NO_STEPS):
+    """Add up the ingredients, and say how sure that is.
 
     items: lines from parse_block(), or rows of the ingredients table with "food", "tag" and "aisle" added
 
-    Returns (facts for one serving, or None if too much is unknown; share of ingredients counted; names left out).
+    Returns {"facts": for one serving, "whole": for all of it, "share": of the ingredients that were counted, "left_out":
+    names of the others, "missing": those without which the numbers can't be right, "low" and "high": between what the
+    calories of a serving probably are}. With something missing there are no numbers at all: in a test, such an estimate was
+    within a fifth of what the site says for 28 of 100 recipes, and the others for 68. "facts" is None too without servings.
     """
-    total, counted, missing, left_out = dict.fromkeys(IN_TABLE, 0.0), 0, 0, []
-    for line in lines(items, servings):
+    total, counted, unknown, off = dict.fromkeys(IN_TABLE, 0.0), 0, 0, 0.0
+    left_out, missing = [], []
+    for line in lines(items, servings, method):
         item = line["item"]
-        if line["grams"] is None and line["counts"]:
-            left_out.append(item["food"] or item["name"] or item["rest"][:40])
-            missing += not _is_extra(item)
-            continue
+        if line["grams"] is None:
+            name = called(item)
+            if line["counts"]:
+                left_out.append(name)
+                unknown += not _is_extra(item)
+                if _is_main(item):
+                    missing.append(name)
+                continue
+            if item["food"] == "salt" and not FOR_WATER.search(item.get("original") or ""):
+                left_out.append(name)  # it makes no difference to the calories, but all to the sodium
         counted += 1
         for name, value in line["facts"].items():
             total[name] += value
-    share = counted / (counted + missing) if counted else 0
-    if not servings or share < ENOUGH:
-        return None, share, left_out
+        if line["grams"]:
+            off += (line["facts"]["calories"] * _unsure(line)) ** 2
+    share = counted / (counted + unknown) if counted else 0
+    if share < ENOUGH and not missing:
+        missing.extend(name for name in left_out if name != "salt")
+    names = {"left_out": list(dict.fromkeys(left_out)), "missing": list(dict.fromkeys(missing))}
+    out = {"facts": None, "whole": None, "share": share, **names, "low": None, "high": None}
+    if missing or share < ENOUGH or not any(total.values()):
+        return out
+    out["whole"] = _round(total)
+    if not servings:
+        return out
+    calories = total["calories"] / servings
+    # What goes wrong for one ingredient has nothing to do with the next, so it partly evens out. The rest doesn't.
+    spread = (off / servings**2 + (ALWAYS_OFF * calories) ** 2) ** 0.5 * LIKELY
+    return {
+        **out,
+        "facts": _round({name: value / servings for name, value in total.items()}),
+        "low": round(max(0, calories - spread)),
+        "high": round(calories + spread),
+    }
+
+
+def _round(facts):
+    """Facts with as many digits as make sense."""
     digits = {"calories": 0, "cholesterol": 0, "sodium": 0}
-    return {name: round(total[name] / servings, digits.get(name, 1)) for name in IN_TABLE}, share, left_out
+    return {name: round(value, digits.get(name, 1)) for name, value in facts.items()}
+
+
+def estimate(items, servings, method=NO_STEPS):
+    """The short form of reckon(): (facts for one serving or None, share of ingredients counted, names left out)."""
+    found = reckon(items, servings, method)
+    return found["facts"], found["share"], found["left_out"]
 
 
 # --- keeping the numbers -------------------------------------------------------------------------
@@ -668,42 +884,80 @@ def _for_one_serving(facts, guess, servings):
     return facts if calories < (8 * guess if guess else 5000) else None
 
 
-def store(con, vocab, rid, said, items, servings):
+def store(con, vocab, rid, said, items, servings, steps=(), title="", texts=(), makes=""):
     """Work out a recipe's numbers and keep them.
 
     said:  what the site or a person gave (the recipe's nutrition column, already read from JSON)
     items: its lines from parse_block()
+    steps: its method, [{"text"}]
+    title, texts, makes: its name, its description and notes, and "24 cookies". For when servings is None, see portions.py
     """
     facts, source, share, left_out = numbers(said), said.get("by") or "site", 1.0, []
     if source == "ingredients":  # somebody would rather have the estimate than what the site says
         facts = {}
-    calories = facts.get("calories", 0)
-    if len(facts) < 2 or (source == "site" and calories > MANY_CALORIES):
-        guess, counted, others = estimate(with_aisles(vocab, items), servings)
-        if len(facts) < 2:  # calories alone say too little to put the rest at zero
-            share, left_out = counted, others
-            if guess:
-                facts, source = _with_calories(guess, calories, source == "site"), "estimate"
-        else:
-            facts = _for_one_serving(facts, guess and guess["calories"], servings)
-            if not facts:
-                facts, share, left_out = guess or {}, counted, others
-                source = "estimate" if guess else ""
+    counted_lines, method, people, basis = with_aisles(vocab, items), Method(steps), servings, ""
+    if not servings:
+        people, basis = portions.servings(title, texts, steps, lines(counted_lines, None, method), makes)
+    about = reckon(counted_lines, people, method)
+    guess = about["facts"]
+    sure = bool(guess and servings) and about["share"] >= TRUSTED  # enough to doubt a site
+    counted = guess["calories"] if source == "site" and len(facts) > 1 and sure else None
+    if len(facts) < 2:  # calories alone say too little to put the rest at zero
+        share, left_out = about["share"], about["left_out"]
+        if guess:
+            facts, source = _with_calories(guess, facts.get("calories", 0), source == "site"), "estimate"
+    elif source == "site":
+        calories = facts.get("calories", 0)
+        if calories > MANY_CALORIES:
+            facts = _for_one_serving(facts, servings and guess and guess["calories"], servings)
+        elif counted and 0 < calories * NEVER < counted:  # "2 calories" for a slice of bread
+            facts = None
+        if not facts:
+            facts, counted = guess or {}, None
+            share, left_out = about["share"], about["left_out"]
+            source = "estimate" if guess else ""
     con.execute("DELETE FROM nutrition WHERE recipe_id=?", (rid,))
     if not facts and not items:
         return
-    names = ", ".join(facts)
-    marks = ",?" * (len(facts) + 4)
+    by_us = source == "estimate" and guess
+    exact = by_us and facts["calories"] == guess["calories"]
+    values = {
+        "recipe_id": rid,
+        "source": source if facts else "",
+        "share": round(share, 2),
+        "left_out": json.dumps(left_out[:20]),
+        "missing": json.dumps([] if facts else about["missing"][:20]),
+        "whole": json.dumps(about["whole"]) if about["whole"] and not facts else "",
+        "low": about["low"] if exact else None,
+        "high": about["high"] if exact else None,
+        "counted": counted,
+        "people": people if by_us and not servings else None,
+        "basis": basis if by_us else "",
+        **facts,
+    }
     con.execute(
-        f"INSERT INTO nutrition(recipe_id, source, share, left_out{', ' if names else ''}{names}) VALUES({marks[1:]})",
-        (rid, source if facts else "", round(share, 2), json.dumps(left_out[:20]), *facts.values()),
+        f"INSERT INTO nutrition({', '.join(values)}) VALUES({', '.join('?' * len(values))})",
+        tuple(values.values()),
     )
 
 
-def read(con, rid):
-    """A recipe's numbers for one serving: {"facts", "source", "share", "left_out"}, or None.
+def _in_doubt(calories, counted):
+    """Whether what a site says is so far from our own count that one of the two is wrong. recipes.GAPS has the same in SQL."""
+    return bool(counted and calories and not counted / DOUBT <= calories <= counted * DOUBT)
 
-    source: site, person, ai or estimate. "" means that an estimate was tried, but too much was unknown.
+
+def read(con, rid):
+    """A recipe's numbers for one serving: {"facts", "source", "share", "left_out", "missing", "whole", "low", "high",
+    "counted", "people", "basis"}, or None.
+
+    source:    site, person, ai or estimate. "" means that there are none, and one of the next two says why.
+    missing:   main ingredients that couldn't be counted, without which the numbers would be wrong
+    whole:     the numbers for all of the recipe, when it isn't known how many it serves
+    left_out:  for an estimate: what it goes without, because the recipe doesn't say how much. Little things only
+    low, high: for an estimate: between what the calories probably are
+    counted:   for the numbers of a site: the calories by our own count, if that is twice as many or half as many. None if
+               it agrees, or if our own count isn't complete
+    people, basis: for how many the estimate is when only the text of the recipe says it, and where, see portions.py
     """
     row = con.execute("SELECT * FROM nutrition WHERE recipe_id=?", (rid,)).fetchone()
     if not row:
@@ -713,4 +967,11 @@ def read(con, rid):
         "source": row["source"],
         "share": row["share"],
         "left_out": json.loads(row["left_out"]),
+        "missing": json.loads(row["missing"]),
+        "whole": json.loads(row["whole"]) if row["whole"] else None,
+        "low": row["low"],
+        "high": row["high"],
+        "counted": row["counted"] if _in_doubt(row["calories"], row["counted"]) else None,
+        "people": row["people"],
+        "basis": row["basis"],
     }

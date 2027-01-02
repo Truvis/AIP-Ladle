@@ -44,7 +44,8 @@ def test_import_published_data(people, web):
         "To serve",
     ]
     assert {"main dish", "mexican", "quick", "gluten-free"} <= set(r["tags"]) and r["ignored_keywords"] == [
-        "tacos night"
+        "easy",
+        "tacos night",
     ]
     assert {"chicken", "cilantro", "tortilla", "lime", "cream", "garlic"} | {
         "salt",

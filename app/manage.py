@@ -4,6 +4,7 @@ import contextlib
 import json
 import logging
 import re
+import secrets
 import shutil
 import sqlite3
 import tempfile
@@ -920,7 +921,8 @@ def make_backup(destination: Path, pictures=True):
         finally:
             source.close()
             target.close()
-        unfinished = destination.with_suffix(".part")
+        # A name of its own: two at the same moment would otherwise write into one file, and leave a damaged backup
+        unfinished = destination.with_name(f"{destination.stem}.{secrets.token_hex(4)}.part")
         with zipfile.ZipFile(unfinished, "w") as archive:
             archive.write(copy, "ladle.db", zipfile.ZIP_DEFLATED)
             archive.writestr("about.json", json.dumps({"version": VERSION, "pictures": bool(pictures)}))
@@ -1000,23 +1002,40 @@ def housekeeping():
             log.exception("Part of the daily upkeep failed")
 
 
-def nightly_backup():
+one_backup = threading.Lock()  # held while the nightly backup is made
+BEFORE_REBUILD = "before-rebuild.zip"  # what a full rebuild keeps to go back to, without pictures
+
+
+def nightly_backup(look=False):
     """Make today's backup, try it out, and remove the ones that are older than what is kept.
 
     If the new one turns out to be damaged, the older ones stay, because one of them may be needed.
+
+    look: also try out the one that is there from today, and make it again if it is damaged
     """
-    file = config.BACKUP_DIR / f"ladle-{datetime.now():%Y-%m-%d}.zip"
-    if config.KEEP_BACKUPS > 0 and not file.exists():
+    if config.KEEP_BACKUPS <= 0:
+        return
+    with one_backup:  # whoever comes second finds that it was made
+        file = config.BACKUP_DIR / f"ladle-{datetime.now():%Y-%m-%d}.zip"
+        if file.exists() and not (look and _is_damaged(file)):
+            return
         with db.session() as con:
             pictures = db.get_settings(con)["backup_pictures"]
         make_backup(file, pictures)
-        try:
-            care.check_backup(file)
-        except Fail as e:
-            log.error("Tonight's backup can't be used: %s", e)
+        if _is_damaged(file):
             return
         for old in sorted(config.BACKUP_DIR.glob("ladle-*.zip"))[: -config.KEEP_BACKUPS]:
             old.unlink()
+
+
+def _is_damaged(file):
+    """Whether a backup can't be restored. The log says why."""
+    try:
+        care.check_backup(file)
+    except Fail as e:
+        log.error("This backup can't be used: %s", e)
+        return True
+    return False
 
 
 def _remove_leftovers():
@@ -1039,6 +1058,10 @@ def _remove_leftovers():
         busy = con.execute("SELECT 1 FROM import_queue WHERE kind='recipe' AND file<>''").fetchone()
         if not con.execute("SELECT 1 FROM jobs WHERE state='running' AND kind='restore'").fetchone():
             leftovers += config.DATA_DIR.glob("restore-*.zip")  # a backup that somebody looked into
+    # The copy of the database that a backup is made from, when the power went in the middle of it
+    for folder in config.DATA_DIR.glob("tmp*"):
+        if folder.is_dir() and time.time() - folder.stat().st_mtime > DAY:
+            shutil.rmtree(folder, ignore_errors=True)
     leftovers += [
         f
         for f in config.QUEUE_DIR.glob("*")

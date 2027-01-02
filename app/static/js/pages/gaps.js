@@ -4,7 +4,7 @@ import { fill, h, icon } from '../dom.js'
 import { plural, showMinutes } from '../format.js'
 import { openRemote } from '../remote.js'
 import { go, reload } from '../router.js'
-import { guard, iconButton, toast } from '../widgets.js'
+import { confirmAction, guard, iconButton, toast } from '../widgets.js'
 import { layout } from './settings.js'
 
 const TITLES = {
@@ -16,6 +16,7 @@ const TITLES = {
   no_picture: 'No picture',
   no_steps: 'No steps',
   odd_servings: 'Servings that are probably wrong',
+  odd_nutrition: 'Nutrition from the site that looks wrong',
   estimated: 'Nutrition that is an estimate',
 }
 // What the number is, for the gaps that somebody can fill in with one
@@ -49,6 +50,29 @@ export default async function gapsPage(root, params, gap) {
       reload()
     })
 
+  /** Fills in every suggestion at once, after asking. What was typed in already stays. */
+  const useAll = (told) =>
+    guard(async (event) => {
+      const text = 'The numbers are from the text of each recipe. How it was is kept under its earlier versions.'
+      if (!(await confirmAction(`Fill in ${plural(told.length, 'recipe')}?`, text, 'Fill in'))) return
+      for (const recipe of told) inputs.get(recipe.id).value ||= String(recipe.suggest)
+      await save(told.map((recipe) => recipe.id))(event)
+    })
+
+  /** Uses the numbers from the ingredients instead of the site's, for some recipes. */
+  const countInstead = (recipes) =>
+    guard(async () => {
+      const text = 'Each keeps what its site said, so you can go back under “Edit nutrition”.'
+      if (
+        recipes.length > 1 &&
+        !(await confirmAction(`Change ${plural(recipes.length, 'recipe')}?`, text, 'Use the ingredients'))
+      )
+        return
+      const { changed } = await api(`/api/tools/gaps/${gap}`, 'POST', { values: recipes.map(({ id }) => ({ id })) })
+      toast(`${plural(changed, 'recipe')} changed`)
+      reload()
+    })
+
   const numberBox = (recipe) => {
     const input = h('input.number', {
       inputmode: 'decimal',
@@ -69,7 +93,7 @@ export default async function gapsPage(root, params, gap) {
     h(
       'button.link',
       { type: 'button', onclick: () => (inputs.get(recipe.id).value = String(recipe.suggest)) },
-      `About ${gap === 'no_time' ? showMinutes(recipe.suggest) : recipe.suggest}?`,
+      `Use ${gap === 'no_time' ? showMinutes(recipe.suggest) : recipe.suggest}`,
     )
 
   const openHere = (recipe) =>
@@ -104,7 +128,8 @@ export default async function gapsPage(root, params, gap) {
       recipe.suggest && hasRoom && guessOf(recipe),
       hasRoom && numberBox(recipe),
       fix === 'open' && state.site.browser && openHere(recipe),
-      !hasRoom && fix !== 'none' && h('a', { href: `/recipe/${recipe.id}/edit` }, 'Edit'),
+      fix === 'count' && h('button.link', { type: 'button', onclick: countInstead([recipe]) }, 'Use the ingredients'),
+      !hasRoom && !['none', 'count'].includes(fix) && h('a', { href: `/recipe/${recipe.id}/edit` }, 'Edit'),
       recipe.source_url &&
         h('a', { href: recipe.source_url, target: '_blank', rel: 'noopener noreferrer' }, 'Original page'),
     )
@@ -118,10 +143,15 @@ export default async function gapsPage(root, params, gap) {
       return button(`Open ${plural(count, 'original page')} again`, startJob('refetch', { again: gap === 'unclear' }))
     if (fix === 'ai' && state.site.ai) return button('Let AI write them out', startJob('ai'), 'spark')
     if (fix === 'ai') return h('p.help', 'AI is off. It can be turned on under Site and AI.')
+    if (fix === 'count')
+      return button(
+        `Use the ingredients for ${recipes.length > 1 ? `all ${recipes.length}` : 'it'}`,
+        countInstead(recipes),
+      )
     if (fix === 'servings') return link('Fill in the servings', '/settings/tools/why/no_servings')
     if (fix === 'foods') return link('Fill in nutrition for these foods', '/settings/nutrition')
     if (fix === 'names') return link('Check the names', '/settings/names?show=check')
-    const guessed = recipes.filter((recipe) => recipe.suggest)
+    const told = recipes.filter((recipe) => recipe.suggest)
     if (fix !== 'fill' || !hasRoom) {
       const canAsk = state.site.ai && ['no_servings', 'no_time', 'no_nutrition'].includes(gap) && fix === 'fill'
       return canAsk && button('Let AI fill them in', startJob('ai'), 'spark')
@@ -130,17 +160,11 @@ export default async function gapsPage(root, params, gap) {
       'div.stack.tight',
       h(
         'div.row',
-        guessed.length > 0 &&
+        told.length > 0 &&
           h(
             'button.btn',
-            {
-              type: 'button',
-              onclick: () => {
-                for (const recipe of guessed) inputs.get(recipe.id).value ||= String(recipe.suggest)
-                toast('Look them over, then save')
-              },
-            },
-            `Put in all ${guessed.length} suggestions`,
+            { type: 'button', onclick: useAll(told) },
+            `Use ${told.length > 1 ? 'all ' : ''}${plural(told.length, 'suggestion')}`,
           ),
         h(
           'button.btn.main',
@@ -148,13 +172,12 @@ export default async function gapsPage(root, params, gap) {
           'Save what is filled in',
         ),
       ),
-      guessed.length > 0 &&
-        h(
-          'p.help',
-          gap === 'no_time'
-            ? 'The suggestions add up the times in the steps, with some for preparing. They are a guess, so look them over.'
-            : 'The suggestions go by how much food it is, compared with what a serving usually has. They are a guess, so look them over.',
-        ),
+      h(
+        'p.help',
+        gap === 'no_time'
+          ? 'A time is only suggested when the text says one, such as “ready in 30 minutes”. Adding up the steps was wrong too often.'
+          : 'A number is only suggested when the recipe itself says it, such as “divide among 4 bowls”, or has 4 pork chops. Going by the weight was wrong too often.',
+      ),
     )
   }
 

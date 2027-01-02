@@ -339,7 +339,7 @@ export function suggestBox({ placeholder, label, kind = 'tag', source, onpick, f
     await new Promise((resolve) => setTimeout(resolve, 110)) // wait for a pause in typing
     if (mine !== request) return
     const found = await (source || fromServer)(text).catch(() => [])
-    if (mine === request) show(found)
+    if (mine === request && document.activeElement === input) show(found)
   }
 
   /** Shows suggestions, or nothing for an empty list. */
@@ -431,7 +431,8 @@ export function completing(input, source, onpick) {
     if (mine !== request) return
     const answer = await source(line).catch(() => ({ typed: '', names: [] }))
     const isDone = answer.names.length === 1 && answer.names[0].toLowerCase() === answer.typed.toLowerCase()
-    if (mine === request) show(isDone ? { typed: '', names: [] } : answer)
+    if (mine !== request || document.activeElement !== input) return
+    show(isDone ? { typed: '', names: [] } : answer)
   }
 
   /** Shows the names, or nothing. */
@@ -450,6 +451,12 @@ export function completing(input, source, onpick) {
     return list.scrollIntoView({ block: 'nearest' }) // it may open below the edge of the window
   }
 
+  /** Puts the list away, also one that is still on its way. */
+  function close() {
+    request++
+    show({ typed: '', names: [] })
+  }
+
   /** Puts a name in place of what was typed of it. */
   function take(name) {
     const end = input.selectionStart
@@ -463,10 +470,13 @@ export function completing(input, source, onpick) {
   }
 
   input.addEventListener('input', lookUp)
-  input.addEventListener('blur', () => setTimeout(() => show({ typed: '', names: [] }), 180))
+  input.addEventListener('blur', () => setTimeout(close, 180))
   input.addEventListener(
     'keydown',
     (event) => {
+      // Nobody chose a name, so Enter does what it always does, such as adding the line. Names that are still on their way
+      // would only cover what comes then
+      if (event.key === 'Enter' && highlighted < 0) return close()
       if (list.hidden) return
       const names = found.names
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -476,7 +486,7 @@ export function completing(input, source, onpick) {
         list.children[highlighted]?.scrollIntoView({ block: 'nearest' })
       } else if (event.key === 'Tab' && !event.shiftKey) take(names[Math.max(0, highlighted)])
       else if (event.key === 'Enter' && highlighted >= 0) take(names[highlighted])
-      else if (event.key === 'Escape') show({ typed: '', names: [] })
+      else if (event.key === 'Escape') close()
       else return
       event.preventDefault()
       event.stopImmediatePropagation() // not also for the form or dialog around it

@@ -427,8 +427,19 @@ export async function editRecipePage(root, params, id) {
     ...recipe,
     auto_tags: recipe.tags.filter((tag) => tag.source === 'auto').map((tag) => tag.name),
   }
+  /** Asks before replacing what somebody else, or you in another window, saved after this page was opened. */
+  const onsave = async (data) => {
+    try {
+      return await api(`/api/recipes/${id}`, 'PUT', { ...data, based_on: recipe.version })
+    } catch (error) {
+      if (error.code !== 'changed') throw error
+      const text = `${error.message} If you save yours, it takes the place of that one. The other stays under “Earlier versions” in the recipe’s menu.`
+      if (!(await confirmAction('This recipe was changed', text, 'Save mine'))) return null
+      return api(`/api/recipes/${id}`, 'PUT', data)
+    }
+  }
   const form = recipeForm(start, {
-    onsave: (data) => api(`/api/recipes/${id}`, 'PUT', data),
+    onsave,
     saveLabel: 'Save changes',
   })
   fill(root, h('div.page-head', h('h1', 'Edit recipe')), form)

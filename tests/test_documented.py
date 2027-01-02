@@ -113,3 +113,18 @@ def test_both_ways_to_start_it_take_the_same_settings():
         return [line for line in lines if line.strip() and not re.match(r"#|\s+(image|build): ", line)]
 
     assert settings("docker-compose.yml") == settings("docker-compose.release.yml")
+
+
+def test_what_the_readme_gives_to_paste_is_what_is_in_the_files():
+    """Its compose file and its settings are the ones in the repository, word for word, and no setting is left out."""
+    readme = (ROOT / "README.md").read_text("utf-8")
+    compose = (ROOT / "docker-compose.release.yml").read_text("utf-8").strip()
+    example = (ROOT / ".env.example").read_text("utf-8").strip()
+    assert f"```yaml\n{compose}\n```" in readme
+    assert f"```sh\n{example}\n```" in readme
+    used = set(re.findall(r"\$\{(\w+):-", compose))
+    offered = set(re.findall(r"^(?:# )?([A-Z_]+)=", example, re.M))
+    assert used <= offered, used - offered
+    assert offered - used == {"COMPOSE_PROFILES"}  # Docker Compose itself reads this one
+    # A remark behind a value would become part of the value in some of the places where this is pasted
+    assert not re.search(r"^(?:# )?[A-Z_]+=.*[ \t]#", example, re.M)

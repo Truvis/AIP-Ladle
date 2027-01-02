@@ -341,7 +341,7 @@ Take somebody out of a household, or leave it yourself.
 
 For: anyone
 
-One recipe.
+One recipe. Who may change it also gets its "version", to send along as "based_on" when saving it.
 
 ### GET /api/shared/{token}
 
@@ -402,6 +402,11 @@ Add a recipe. See write() for what to send.
 For: signed in
 
 Replace a recipe. See write() for what to send.
+
+```text
+"based_on": the "version" that the recipe had when somebody began to change it. If another person saved it since, this
+answers 409 with code "changed" and nothing is saved. Without it, the last one to save wins.
+```
 
 ### DELETE /api/recipes/{id:int}
 
@@ -1106,6 +1111,7 @@ gap     only recipes that miss this, one of recipes.GAPS
 again   for "refetch": true to open the page of every recipe, also those that were read before or seem complete
 only    for "ai": "gaps" (the default) for recipes that miss something or have vague steps, or "all"
 apply   for "ai": true to use what passes the checks straight away. Otherwise everything waits for somebody to look.
+full    for "rebuild": true to make a backup first, and then also the search index and lost small pictures again
 then    for "refetch": "ai" to have AI go over the gaps that are left, once it is done
 ```
 
@@ -1188,7 +1194,8 @@ For: admins
 Fill in numbers for several recipes at once: {"values": [{"id", "value"}]}, for no_servings or no_time.
 
 ```text
-How each recipe was is kept under its earlier versions. Returns how many were "changed".
+For odd_nutrition, {"values": [{"id"}]} uses the numbers from the ingredients instead of the site's. How each recipe was
+is kept under its earlier versions. Returns how many were "changed".
 ```
 
 ## Looking after the site
@@ -1233,7 +1240,7 @@ Everything else after "?" is a filter for the recipes, as for /api/recipes: ?are
 
 For: admins
 
-The backups of everything that are made each night, newest first, and how many are kept.
+The backups of everything that are made each night, newest first, and how many are kept. "before_rebuild" is the one that the last full rebuild made first, or null.
 
 ### GET /api/backups/{name}
 

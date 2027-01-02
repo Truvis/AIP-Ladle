@@ -1,8 +1,11 @@
 """The daily care of a site: backups that are tried out, damage that is found, and old things that are thrown away."""
 
 import json
+import os
 import shutil
+import threading
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 import pytest
@@ -63,6 +66,42 @@ def test_a_damaged_backup_does_not_push_out_good_ones(nightly, monkeypatch):
     assert [file.exists() for file in old] == [True, False, False]
 
 
+def test_two_backups_at_the_same_moment(nightly, people):
+    """They wrote into the same unfinished file once, which left a damaged backup for the rest of the day."""
+    both = [threading.Thread(target=people["admin"], args=("POST", "/api/care")) for _ in range(4)]
+    for one in both:
+        one.start()
+    for one in both:
+        one.join()
+    assert care.check_backup(care.newest_backup()) and len(list(nightly.glob("*"))) == 1
+
+    def into_one_file(number):
+        """What the rebuild and the download could do to each other."""
+        manage.make_backup(nightly / "same.zip", pictures=False)
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(into_one_file, range(4)))
+    assert care.check_backup(nightly / "same.zip")
+
+
+def test_a_damaged_backup_of_today_is_made_again(nightly, people):
+    manage.nightly_backup()
+    spoil(care.newest_backup())
+    assert not any("damaged" in one for one in people["admin"]("POST", "/api/care")["problems"])
+    assert care.check_backup(care.newest_backup())
+
+
+def test_what_a_backup_leaves_when_the_power_goes(nightly):
+    old, new = config.DATA_DIR / "tmpabc", config.DATA_DIR / "tmpdef"
+    for folder in (old, new):
+        folder.mkdir()
+        (folder / "ladle.db").write_bytes(b"x")
+    os.utime(old, (1, 1))
+    manage._remove_leftovers()
+    assert not old.exists() and new.exists()
+    shutil.rmtree(new)
+
+
 def test_problems_are_found_and_told_once(nightly, people, monkeypatch):
     boss, sent = people["admin"], []
     monkeypatch.setattr(mail, "enabled", lambda settings: True)
@@ -89,7 +128,8 @@ def test_problems_are_found_and_told_once(nightly, people, monkeypatch):
         con.execute("DELETE FROM images WHERE id='gone-picture'")
     assert boss("POST", "/api/care")["problems"] == []
     spoil(care.newest_backup())
-    assert "damaged" in boss("POST", "/api/care")["problems"][0]
+    care.daily(now=True)  # by night, when nobody presses the button that makes it again
+    assert "damaged" in boss.get("/api/care")["problems"][0]
     care.newest_backup().rename(nightly / "ladle-2020-01-01.zip")
     with db.session() as con:
         assert "isn’t being made" in care.find_problems(con, False)[0]

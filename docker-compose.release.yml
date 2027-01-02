@@ -1,8 +1,9 @@
-# The same as docker-compose.yml, with the images that GitHub builds instead of building them here:
-#   docker compose -f docker-compose.release.yml up -d
+# Ladle, ready to paste into Dockhand, Portainer, or a file called docker-compose.yml. It needs nothing else beside it.
+# Every ${...} is a setting with its default. Change one in the environment of the stack, not here.
 services:
   ladle:
     image: ghcr.io/truvis/aip-ladle:latest
+    build: https://github.com/Truvis/AIP-Ladle.git#main # only used when the image can't be downloaded
     container_name: ladle
     restart: unless-stopped
     ports:
@@ -17,7 +18,7 @@ services:
       MAX_IMPORT_MB: ${MAX_IMPORT_MB:-2000}
       # How many pages are read at the same time. auto: what the processor and memory are good for
       WORKERS: ${WORKERS:-auto}
-      # The browser below. Put BROWSER_URL=off in .env to do without it.
+      # The browser below. BROWSER_URL=off is to do without it.
       BROWSER_URL: ${BROWSER_URL:-http://browser:3000}
       ALLOW_PRIVATE_URLS: ${ALLOW_PRIVATE_URLS:-false}
       # true: never contact anything outside your own network. See "Without internet" in the README.
@@ -51,6 +52,7 @@ services:
   # data and isn't reachable from outside. To do without it, see "Sites that refuse" in the README.
   browser:
     image: ghcr.io/truvis/aip-ladle-browser:latest
+    build: https://github.com/Truvis/AIP-Ladle.git#main:browser
     container_name: ladle-browser
     restart: unless-stopped
     environment:
@@ -71,8 +73,8 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  # Optional local AI:  docker compose --profile ai up -d
-  # Then download a model once:  docker compose exec ollama ollama pull gemma3:4b
+  # Optional local AI. It only starts with COMPOSE_PROFILES=ai among the settings.
+  # Then download a model once:  docker exec ladle-ollama ollama pull gemma3:4b
   ollama:
     image: ollama/ollama:latest
     container_name: ladle-ollama

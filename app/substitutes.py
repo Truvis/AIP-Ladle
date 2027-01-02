@@ -236,10 +236,13 @@ def _choose(rows, item):
 ALL_EATEN = 1_000_000  # servings: with so many, no amount of oil counts as oil for frying
 
 
-def _facts(items, vocab, servings=None):
-    """What some lines add up to: (facts or None if something in them is unknown, grams). servings: of the recipe."""
+def _facts(items, vocab, servings=None, method=nutrition.NO_STEPS):
+    """What some lines add up to: (facts or None if something in them is unknown, grams).
+
+    servings, method: of the recipe, see nutrition.lines()
+    """
     total, weight = dict.fromkeys(nutrition.IN_TABLE, 0.0), 0.0
-    for line in nutrition.lines(nutrition.with_aisles(vocab, items), servings):
+    for line in nutrition.lines(nutrition.with_aisles(vocab, items), servings, method):
         if line["grams"] is None:
             if line["counts"]:
                 return None, None
@@ -288,20 +291,21 @@ def _one(row, item, vocab, eaten):
     }
 
 
-def for_items(con, vocab, items, servings=None):
+def for_items(con, vocab, items, servings=None, steps=()):
     """For every line of a recipe: its nutrition in the whole recipe, and what can be used instead.
 
     items:    from parse_block()
     servings: of the whole recipe, if it says so
+    steps:    its method, which says what doesn't end up on the plate
 
     Returns [{"grams", "facts", "from", "subs"}]. "facts" and "grams" are None when the amount or the food isn't known.
     """
     alone = [item for item in items if item["food_id"] and not any(m["part"] != "or" for m in item["more"])]
     rows = of_foods(con, {item["food_id"] for item in alone})
     known = {row["food_id"]: row["source"] for row in con.execute("SELECT food_id, source FROM food_facts")}
-    out = []
+    out, method = [], nutrition.Method(steps)
     for item in items:
-        facts, weight = _facts([item], vocab, servings)
+        facts, weight = _facts([item], vocab, servings, method)
         counted = facts is not None and (weight or item["food"] == "water")
         full = _weight(item) if item in alone else None
         eaten = weight / full if weight and full else 1.0
@@ -324,7 +328,9 @@ def _answer(ctx, recipe):
         recipe["id"],
     )
     vocab = Vocab(ctx.con)
-    lines = for_items(ctx.con, vocab, parse_block(rows, vocab), recipe["servings"])
+    lines = for_items(
+        ctx.con, vocab, parse_block(rows, vocab), recipe["servings"], json.loads(recipe["steps"])
+    )
     return {"servings": recipe["servings"], "lines": lines}
 
 
@@ -350,7 +356,7 @@ def collection_list(ctx):
 @route("/api/shared/{token}/ingredients")
 def shared_ingredients(ctx):
     """The same for somebody who followed a share link."""
-    recipe = ctx.one("SELECT id, servings FROM recipes WHERE share_token=?", ctx.path["token"])
+    recipe = ctx.one("SELECT id, servings, steps FROM recipes WHERE share_token=?", ctx.path["token"])
     if not recipe:
         raise Fail("This link has been switched off.", 404)
     return _answer(ctx, recipe)

@@ -103,6 +103,13 @@ def save(data):
     return image_id
 
 
+def make_card(image_id):
+    """Make the version of a picture for lists from the large one."""
+    with Image.open(path(image_id), formats=["WEBP"]) as picture:
+        picture.thumbnail((SIZES["card"], SIZES["card"]), Image.Resampling.LANCZOS)
+        picture.save(path(image_id, "card"), "WEBP", quality=82)
+
+
 def stacked(pages):
     """Several photos as one, below each other: the pages of a recipe for AI, which gets one picture.
 

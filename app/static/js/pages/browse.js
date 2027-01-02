@@ -96,6 +96,7 @@ export const GAP_NAMES = {
   no_time: 'Without a time',
   no_servings: 'Without servings',
   odd_servings: 'With servings that look wrong',
+  odd_nutrition: 'With nutrition from the site that looks wrong',
   no_steps: 'Without steps',
   no_notes: 'Website not opened for notes',
   unread: 'With an unknown food',

@@ -28,12 +28,12 @@ const KINDS = [
 
 /** /settings/backup. Filters in the address, as the recipe list has them, choose the recipes. */
 export default async function backupPage(root, params) {
-  const [{ keep, pictures: nightlyPictures, backups }, { households }, { tags }, { collections }] = await Promise.all([
-    api('/api/backups'),
-    api('/api/households'),
-    api('/api/tags'),
-    api('/api/collections'),
-  ])
+  const [
+    { keep, pictures: nightlyPictures, backups, before_rebuild: beforeRebuild },
+    { households },
+    { tags },
+    { collections },
+  ] = await Promise.all([api('/api/backups'), api('/api/households'), api('/api/tags'), api('/api/collections')])
 
   /* everything */
 
@@ -334,6 +334,16 @@ export default async function backupPage(root, params) {
             h('a', { href: `/api/backups/${one.name}`, download: '' }, 'Download'),
           ),
         ),
+        beforeRebuild &&
+          h(
+            'div.line',
+            h(
+              'span.grow',
+              showDay(beforeRebuild.day),
+              h('span.help', `${showSize(beforeRebuild.size)}, without pictures. Made before the last full rebuild.`),
+            ),
+            h('a', { href: `/api/backups/${beforeRebuild.name}`, download: '' }, 'Download'),
+          ),
         keep > 0 && !backups.length && h('p.soft', 'None yet. The first one is made within an hour.'),
       ),
     ),

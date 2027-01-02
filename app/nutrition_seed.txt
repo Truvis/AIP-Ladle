@@ -731,15 +731,16 @@
 586 63.5 39.7 170 18 2.2 0 2.2 1.6 | 230 | - | k12-592 Cream, fresh, clotted : clotted cream
 198 19.4 10.1 59 31 4.6 0 3.4 2.4 | 230 | - | ~u1056 Cream, sour, cultured : mexican crema
 159 15.1 1.3 0 7 1.2 0.2 0.7 6.1 | 235 | - | mix 85% u16127 Tofu, soft, prepared with calcium sulfate and magnesium chloride (nigari) + 12% u4582 Oil, canola + 3% u9152 Lemon juice, raw : vegan sour cream
+41 1.1 0.2 0 26 7.8 0 5 0.2 | 244 | - | ~c18899 Oat drink, plain, no added sugar, not fortified, prepacked : plant milk
 124 5.1 2.9 0 0 14.7 0 14.4 5 | 260 | - | c19684 Egg custard, refrigerated : custard
 152 14.7 1.6 0 25 2 0 1.6 3.2 | 240 | - | c11214 Soy "cream" : cooking cream
 330 34.7 30.8 0 4 6.7 2.2 0 3.6 | 120 | - | ~u12115 Nuts, coconut cream, raw (liquid expressed from grated meat) : coconut whipped cream
 78 0 0 3 47 17 0 5.9 2.9 | 245 | - | u1295 Yogurt, vanilla, non-fat / u1119 Yogurt, vanilla, low fat, 11 grams protein per 8 ounce : vanilla yogurt
 106 3 1.6 10 37 12.3 0 12 7.3 | 245 | - | u1294 Yogurt, Greek, fruit, whole milk : fruit yogurt
-230 23.8 21.1 0 15 5.5 2.2 3.3 2.3 | 245 | - | ~u12117 Nuts, coconut milk, raw (liquid expressed from grated meat and water) : coconut yogurt
+230 23.8 21.1 0 15 5.5 2.2 3.3 2.3 | 245 | - | ~u12117 Nuts, coconut milk, raw (liquid expressed from grated meat and water) : coconut yogurt, plant-based cream
 171 17.9 11.7 52 16 0.8 0 0.8 1.4 | 240 | - | ~c19410 Cream 30% fat, thick, refrigerated x 0.6 : labneh
 127 3.6 2.3 13 63 21.6 0 19.9 3 | 174 | - | u42187 Frozen yogurts, flavors other than chocolate / c39517 Frozen yogurt : frozen yogurt
-350 34.4 20.2 101 314 5.5 0 3.8 6.2 | 232 | - | ~u1017 Cheese, cream : vegan cream cheese
+251 25.5 19.4 0 6 1.1 0.2 0.6 5.3 | 232 | - | mix 74% u16127 Tofu, soft, prepared with calcium sulfate and magnesium chloride (nigari) + 23% u4047 Oil, coconut + 3% u9152 Lemon juice, raw : vegan cream cheese
 275 20.6 12.1 65 574 14.1 0 13 8.2 | 232 | - | s14301100 Cream cheese, regular, flavored : flavored cream cheese
 399 28.5 17 97 538 1.2 0 0 33.9 | 100 | 28 | c12123 Grana Padano cheese, from cow's milk : grana padano
 356 25.6 15.9 90 760 0 0 0 32.1 | 100 | 28 | c12761 Asiago cheese, from cow's milk : asiago
@@ -906,6 +907,12 @@
 358 1.5 0.3 0 3 80 1 0.5 6.1 | 100 | - | c9874 Pasta, dry, gluten-free, raw / u20091 Pasta, gluten-free, corn, dry : gluten-free pasta
 358 2.2 0.4 0 7 63.1 10.8 0 23.9 | 100 | - | ~u16144 Lentils, pink or red, raw : chickpea pasta
 288 2.3 0.3 73 26 54.7 3.2 2.5 11.3 | 130 | - | u20093 Pasta, fresh-refrigerated, plain, as purchased / c9815 Pasta, fresh, with egg, raw : fresh pasta
+271 20.1 17.4 0 751 23.5 2.3 0.2 0.2 | 113 | 28 | c1029 Plant-based cheese, without soybean, prepacked : cheese, cheddar, mozzarella, fresh mozzarella, parmesan, feta, goat cheese, gouda, provolone, monterey jack, pepper jack, ricotta ~ vegan, dairy-free, dairy free, non-dairy, nondairy, plant-based, plant based, vegan-friendly
+251 25.5 19.4 0 6 1.1 0.2 0.6 5.3 | 232 | - | mix 74% u16127 Tofu, soft, prepared with calcium sulfate and magnesium chloride (nigari) + 23% u4047 Oil, coconut + 3% u9152 Lemon juice, raw : cream cheese, mascarpone ~ vegan, dairy-free, dairy free, non-dairy, nondairy, plant-based, plant based, vegan-friendly
+41 1.1 0.2 0 26 7.8 0 5 0.2 | 244 | - | ~c18899 Oat drink, plain, no added sugar, not fortified, prepacked : milk, buttermilk ~ vegan, dairy-free, dairy free, non-dairy, nondairy, plant-based, plant based, vegan-friendly
+717 80.7 15.2 0 751 0.7 0 0 0.2 | 227 | 113 | ~u4610 Margarine, regular, 80% fat, composite, stick, with salt : butter ~ vegan, dairy-free, dairy free, non-dairy, nondairy, plant-based, plant based, vegan-friendly
+230 23.8 21.1 0 15 5.5 2.2 3.3 2.3 | 245 | - | ~u12117 Nuts, coconut milk, raw (liquid expressed from grated meat and water) : yogurt, greek yogurt, heavy cream, whipped cream, half-and-half ~ vegan, dairy-free, dairy free, non-dairy, nondairy, plant-based, plant based, vegan-friendly
+381 0 0 0 466 90.5 0 86 7.8 | 150 | - | u19172 Gelatin desserts, dry mix : gelatin ~ strawberry, raspberry, cherry, lime, lemon, orange, grape, peach, watermelon, flavored, flavoured, dessert, jello, jell-o
 158 0.9 0.2 0 1 30.9 1.8 0.6 5.8 | 140 | - | u20121 Pasta, cooked, enriched, without added salt : cooked pasta
 371 1.5 0.3 0 6 74.7 3.2 2.7 13 | 85 | 8 | u20120 Pasta, dry, enriched : manicotti
 371 1.5 0.3 0 6 74.7 3.2 2.7 13 | - | 15 | u20120 Pasta, dry, enriched : no-boil lasagna noodles
@@ -915,7 +922,7 @@
 9 0 0 0 3 2.4 0.2 0.1 0.2 | 200 | - | ~u11663 Seaweed, agar, dried x 0.03 : kelp noodles
 7 0 0 0 10 3 2.9 0.1 0.2 | 200 | - | j02005 Shirataki noodles : shirataki noodles
 356 0.8 0.1 0 1840 74.1 4.3 0 11.3 | 100 | - | u20116 Noodles, japanese, somen, dry : somen noodles
-475 15.4 2.2 0 1174 72.8 3.7 5.7 8.1 | 45 | - | u20113 Noodles, chinese, chow mein : crispy noodles
+475 15.4 2.2 0 1174 72.8 3.7 5.7 8.1 | 45 | - | u20113 Noodles, chinese, chow mein : crispy noodles, wonton strips
 223 0.4 0.1 0 12 48.5 2.3 0.1 4.6 | 150 | 10 | ~u20055 Rice, white, glutinous, unenriched, cooked x 2.3 : rice cakes
 17 0.3 0.1 0 8 3.1 1 2.5 1.2 | 100 | - | u11477 Squash, summer, zucchini, includes skin, raw : spiralized zucchini
 361 3.4 0.6 0 0 77.2 4.2 0.7 7.6 | 190 | - | f100349 Rice, black, unenriched, raw : black rice
@@ -1145,6 +1152,7 @@
 88 0 0 0 23 17 0.8 14.9 0.5 | 255 | - | u2069 Vinegar, balsamic / c11091 Vinegar, balsamic : balsamic vinegar
 46 0 0 0 12 7.4 0 0 0.2 | 239 | - | j17016 Rice vinegar : rice vinegar
 53 0.6 0.1 0 5493 4.9 0.8 0.4 8.1 | 255 | - | u16123 Soy sauce made from soy and wheat (shoyu) / c11104 Soy sauce, prepacked : soy sauce
+53 0.6 0.1 0 5493 4.9 0.8 0.4 8.1 | 255 | - | ~u16123 Soy sauce made from soy and wheat (shoyu) : vegan fish sauce
 35 0 0 0 7851 3.6 0 3.6 5.1 | 288 | - | u6179 Sauce, fish, ready-to-serve : fish sauce
 51 0.2 0 0 2733 10.9 0.3 0 1.4 | 288 | - | u6176 Sauce, oyster, ready-to-serve / c11223 Oyster sauce, prepacked : oyster sauce
 220 3.4 0.6 3 1615 44.1 2.8 27.3 3.3 | 256 | - | u6175 Sauce, hoisin, ready-to-serve : hoisin sauce
@@ -1289,7 +1297,7 @@
 58 2.4 1.3 8 69 6 0.4 5.7 4.4 | 245 | - | k17-832 Raita, homemade : raita
 40 0.1 0 0 4 9.3 1.7 4.2 1.1 | 240 | - | ~u11282 Onions, raw : onion juice
 357 0.3 0.1 0 55 83.1 5.9 3.5 6.9 | 120 | - | ~u11413 Potato flour : maca powder
-232 19.2 3.3 24 497 16 0 6 0.3 | 225 | - | s83108000 Vegan mayonnaise : vegan mayonnaise
+482 47.7 7.5 0 353 15.8 0 6 0.1 | 225 | - | u4029 Salad dressing, mayonnaise, imitation, soybean without cholesterol : vegan mayonnaise
 592 63.8 9.9 36 858 3.4 0.3 2.8 1.1 | 225 | - | mix 85% u4025 Salad dressing, mayonnaise, regular + 15% u6631 Sauce, hot chile, sriracha : chipotle mayonnaise
 427 43.3 6 40 867 7.4 0.1 6.7 1.9 | 245 | - | u43017 Salad dressing, green goddess, regular : buttermilk dressing
 151 11.2 1.1 0 2300 4.3 0 1.7 6.9 | 250 | - | ~c11013 Mustard : spicy brown mustard
@@ -1618,13 +1626,14 @@
 222 0.7 0.1 0 35 88.9 39.8 49.1 4.6 | 103 | - | u16055 Carob flour : carob
 579 38.3 22 6 10 52.4 8 36.7 6.1 | 90 | - | ~u19903 Chocolate, dark, 60-69% cacao solids : chocolate shavings
 471 37.3 22.5 54 18 30.1 4.4 21.5 4.6 | 250 | - | mix 55% u19903 Chocolate, dark, 60-69% cacao solids + 45% u1053 Cream, fluid, heavy whipping : ganache
+471 37.3 22.5 54 18 30.1 4.4 21.5 4.6 | 250 | 12 | mix 55% u19903 Chocolate, dark, 60-69% cacao solids + 45% u1053 Cream, fluid, heavy whipping : chocolate truffles
 411 10.4 6.4 14 45 76.4 1.7 73.1 2.4 | 150 | 17 | u19100 Candies, fudge, chocolate, prepared-from-recipe : fudge
 579 49.9 3.8 0 1 21.6 12.5 4.3 21.1 | 143 | 1.4 | ~u12061 Nuts, almonds : marcona almonds
 590 52.5 4 0 19 18.7 9.9 4.6 21.4 | 145 | 1.2 | u12062 Nuts, almonds, blanched : blanched almonds
 629 54 4.3 0 480 17.3 8.2 4.6 18.6 | 138 | 1.2 | c15062 Almond, grilled, salted, smoked : smoked almonds
 465 14.7 1.2 0 35 80.3 4.6 68.3 5.2 | 150 | 3 | c31036 Sugared almond : candied almonds
 619 59.3 3.5 0 2 9.6 6.8 1.1 24.1 | 125 | - | u12154 Nuts, walnuts, black, dried : black walnuts
-500 35.7 3.6 0 446 47.6 3.6 32.1 8.3 | 115 | 2 | ~u12156 Nuts, walnuts, glazed : candied pecans
+500 35.7 3.6 0 446 47.6 3.6 32.1 8.3 | 115 | 2 | ~u12156 Nuts, walnuts, glazed : candied pecans, candied walnuts
 574 45.2 7 0 349 30 7.1 16.1 20.7 | 146 | - | s42111500 Peanuts, honey roasted : honey-roasted peanuts
 587 49.4 9.8 0 15 27.6 2 0 17.6 | 256 | - | u12088 Nuts, cashew butter, plain, without salt added : cashew butter
 560 45.3 5.9 0 1 27.2 10.6 7.7 20.2 | 256 | - | ~u12151 Nuts, pistachio nuts, raw : pistachio paste
@@ -1653,7 +1662,7 @@
 0 0 0 0 2 0 0 0 0 | 237 | - | u14555 Water, bottled, generic : water
 231 0 0 0 1 0 0 0 0 | 222 | - | u14051 Alcoholic beverage, distilled, vodka, 80 proof / c1008 Vodka : vodka
 231 0 0 0 1 0 0 0 0 | 222 | - | u14050 Alcoholic beverage, distilled, rum, 80 proof / c1004 Rum : rum, dark rum, white rum
-231 0 0 0 1 0 0 0 0 | 222 | - | u14037 Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof / c1005 Whisky : bourbon, irish whiskey
+231 0 0 0 1 0 0 0 0 | 222 | - | u14037 Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof / c1005 Whisky : bourbon, irish whiskey, whiskey
 231 0 0 0 1 0 0 0 0 | 222 | - | u14037 Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof : tequila, mezcal
 231 0 0 0 1 0 0 0 0 | 222 | - | u14037 Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof / c1023 Brandy, Armagnac or Cognac type : brandy, calvados, cognac
 231 0 0 0 1 0 0 0 0 | 222 | - | u14037 Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof / c1002 Gin : gin
@@ -1924,7 +1933,7 @@
 377 1.7 0 0 3 81.3 2.2 0 7.2 | 190 | - | f100353 Fonio, grain, dry, raw : fonio
 336 2.1 0.4 0 5 72.1 10.7 6.8 13.1 | 192 | - | u20069 Triticale / u20140 Spelt, uncooked : triticale
 337 2.1 0.2 0 5 70.6 11.1 7.8 14.5 | 186 | - | u20138 Wheat, KAMUT khorasan, uncooked : kamut
-346 3.8 0 0 0 68.7 8.9 0 15.1 | 180 | - | f100351 Einkorn, grain, dry, raw : einkorn
+346 3.8 0 0 0 68.7 8.9 0 15.1 | 180 | - | f100351 Einkorn, grain, dry, raw : einkorn, einkorn flour
 353 1.3 0 0 1 72.2 0.6 0 13.3 | 190 | - | j01138 Job's tears, polished : job's tears
 346 4.4 0 0 1 69.7 3.3 0 11.2 | 190 | - | j01002 Foxtail millet, polished : foxtail millet
 382 4.2 0.5 0 4 75.1 3.5 1.7 10.8 | 119 | - | ~u20647 Millet flour : finger millet flour
@@ -2165,6 +2174,7 @@
 7 package, envelope, sachet: yeast, gelatin
 85 package, brick, block: ramen noodles
 96 package, box: pudding mix, jello
+400 package, box: pie crust
 397 block, package, container: tofu
 200 block, package: feta, halloumi, paneer
 113 log, package, container: goat cheese

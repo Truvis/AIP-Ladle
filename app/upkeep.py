@@ -5,16 +5,21 @@ works out which foods are in each line, the tags, the nutrition and what the sea
 any time, and has to be when the dictionary changes or a new version of Ladle reads things better than before.
 """
 
+import copy
 import json
+import logging
+import sqlite3
 
-from . import dishes, nutrition, steps
+from . import db, diets, dishes, nutrition, steps
 from .ingredients import every_food, is_heading, read_line
-from .sense import servings_of
+from .sense import make_sense
 from .vocab import FOOD_KINDS, Vocab, key, tokens
 
 # Goes up when a new version of the code would read the same recipe differently. Every recipe is then read again
 # once, when the app starts (see db.init).
-VERSION = 7
+VERSION = 8
+
+log = logging.getLogger("ladle")
 
 COLUMNS = (
     "pos",
@@ -119,7 +124,18 @@ def store(con, vocab, rid, recipe, items, chosen, hidden):
         vocab, items, recipe["title"], recipe["steps"], recipe["total_min"], chosen, labels
     )
     _put_tags(con, rid, automatic, chosen, hidden)
-    nutrition.store(con, vocab, rid, recipe["nutrition"], items, recipe["servings"])
+    nutrition.store(
+        con,
+        vocab,
+        rid,
+        recipe["nutrition"],
+        items,
+        recipe["servings"],
+        recipe["steps"],
+        recipe["title"],
+        (recipe.get("description"), recipe["notes"]),
+        recipe.get("yield_text") or "",
+    )
     lines = [with_aisle(vocab, item) for item in items]
     unclear = steps.count_unclear(steps.explain(recipe["steps"], lines, recipe["notes"], recipe["title"]))
     con.execute("UPDATE recipes SET unclear=? WHERE id=?", (unclear, rid))
@@ -176,8 +192,9 @@ def reread(con, rid, vocab=None, known=None):
     )  # here, because importing it is slow and starting up doesn't always need it
 
     vocab, known = vocab or Vocab(con), {} if known is None else known
-    row = dict(con.execute("SELECT * FROM recipes WHERE id=?", (rid,)).fetchone())
     before = _snapshot(con, rid)
+    _put_right(con, rid)
+    row = dict(con.execute("SELECT * FROM recipes WHERE id=?", (rid,)).fetchone())
     items = []
     lines = con.execute(
         "SELECT section, original FROM ingredients WHERE recipe_id=? AND part='' ORDER BY pos, id", (rid,)
@@ -201,14 +218,7 @@ def reread(con, rid, vocab=None, known=None):
     chosen = [tag["tag_id"] for tag in tags if tag["source"] == "manual"]
     hidden = [tag["tag_id"] for tag in tags if tag["source"] == "hidden"]
     recipe = {**row, "steps": json.loads(row["steps"]), "nutrition": json.loads(row["nutrition"])}
-    if (
-        row["source_url"] and '"read_by"' in row["details"]
-    ):  # "1 loaf" was taken for one serving until version 1.12
-        number, text = servings_of(row["servings"], row["yield_text"], row["title"])
-        if (number, text) != (row["servings"], row["yield_text"]):
-            remember(con, rid, None, "Counted the slices")
-            con.execute("UPDATE recipes SET servings=?, yield_text=? WHERE id=?", (number, text, rid))
-            recipe["servings"] = number
+    chosen = _without_wrong_tags(con, vocab, rid, recipe, items, chosen)
     store(con, vocab, rid, recipe, items, chosen, hidden)
     link = same_page(row["source_url"])
     if link != row["source_key"]:
@@ -216,30 +226,130 @@ def reread(con, rid, vocab=None, known=None):
     return before != _snapshot(con, rid) or link != row["source_key"]
 
 
+def _put_right(con, rid):
+    """Do for a recipe from a page what is done today when one is added (see sense.py), if an older version didn't.
+
+    Such as taking lines apart that hold all that follow, and dropping a list that is there twice. A recipe that somebody
+    changed is left alone, and so is what people typed. How it was is kept among the earlier versions.
+    """
+    row = con.execute("SELECT source_url, details, servings FROM recipes WHERE id=?", (rid,)).fetchone()
+    if not row["source_url"] and '"read_by"' not in row["details"]:
+        return
+    if con.execute("SELECT 1 FROM revisions WHERE recipe_id=? AND user_id IS NOT NULL", (rid,)).fetchone():
+        return
+    was = as_data(con, rid)
+    now = make_sense(copy.deepcopy(was))
+    if '"read_by"' not in row["details"]:  # before version 1.12 it isn't known who filled in the servings
+        now |= {name: was[name] for name in ("servings", "yield_text")}
+    if now == was or not now["ingredients"] and was["ingredients"] or not now["steps"] and was["steps"]:
+        return
+    remember(con, rid, None, "Put right what its page had wrong")
+    con.execute(
+        "UPDATE recipes SET servings=?, yield_text=?, steps=?, notes=? WHERE id=?",
+        (now["servings"], now["yield_text"], json.dumps(now["steps"]), now["notes"], rid),
+    )
+    if now["ingredients"] != was["ingredients"]:  # read properly by reread(), right after this
+        con.execute("DELETE FROM ingredients WHERE recipe_id=?", (rid,))
+        con.executemany(
+            "INSERT INTO ingredients(recipe_id, pos, section, original) VALUES(?,?,?,?)",
+            [(rid, place, line["section"], line["text"]) for place, line in enumerate(now["ingredients"])],
+        )
+
+
+def _without_wrong_tags(con, vocab, rid, recipe, items, chosen):
+    """The chosen tags without a diet that came from the site and can't be right, see diets.py. Returns their ids.
+
+    "Quick" goes too, when it takes over an hour.
+
+    That is done once for a recipe, and noted in its details as "doubted". Whoever puts the tag back keeps it.
+    """
+    details = json.loads(recipe["details"])
+    if not (recipe["source_url"] or "read_by" in details) or "doubted" in details:
+        return chosen
+    named = {vocab.tags[tag]["name"]: tag for tag in chosen if tag in vocab.tags}
+    wrong = diets.contradicted(vocab, [name for name in named if name in diets.KNOWN], items)
+    if "quick" in named and (recipe["total_min"] or 0) > dishes.NOT_QUICK:
+        wrong["quick"] = str(recipe["total_min"])
+    if not wrong:
+        return chosen
+    remember(con, rid, None, "Took off a tag that can’t be right")
+    details["doubted"] = [f"{diet}: {food}" for diet, food in wrong.items()]
+    con.execute("UPDATE recipes SET details=? WHERE id=?", (json.dumps(details), rid))
+    return [tag for tag in chosen if tag not in {named[diet] for diet in wrong}]
+
+
 def rebuild(con, progress=lambda done, total: None):
     """Read every recipe again and bring its foods, tags, nutrition and search text up to date.
 
     progress: called now and then with how many recipes are done and how many there are
 
-    Returns {"recipes", "changed", "learned"}: how many were looked at, how many changed, and how many new foods came
-    into the dictionary.
+    Returns {"recipes", "changed", "learned", "failed"}: how many were looked at, how many changed, how many new foods came
+    into the dictionary, and the recipes that couldn't be read.
     """
     from .substitutes import name_main_foods  # here, because that module needs this one
 
     name_main_foods(con)
-    vocab, known, changed = Vocab(con), {}, 0
-    foods_before = len(vocab.foods)
+    learned = {row[0] for row in con.execute("SELECT id FROM foods WHERE needs_review=1")}
     ids = [row["id"] for row in con.execute("SELECT id FROM recipes ORDER BY id")]
-    for done, rid in enumerate(ids):
-        if done % 50 == 0:
-            progress(done, len(ids))
-        changed += reread(con, rid, vocab, known)
+    changed, failed, known, again = 0, [], {}, set()
+    for begin in range(0, len(ids), 200):
+        progress(begin, len(ids))
+        part, wrong = reread_many(con, ids[begin : begin + 200], known, again)
+        changed += part
+        failed += wrong
+    finish(con)
+    progress(len(ids), len(ids))
+    now = {row[0] for row in con.execute("SELECT id FROM foods WHERE needs_review=1")}
+    return {"recipes": len(ids), "changed": changed, "learned": len(now - learned), "failed": failed}
+
+
+def reread_many(con, ids, known, again):
+    """reread() for several recipes. One that can't be read stays as it is, and doesn't keep the others from it. Trouble with
+    the database itself is raised.
+
+    Foods that were only learned from recipes, and that nobody looked at, are learned afresh: "vegan shredded cheddar" may
+    be something the dictionary knows by now.
+
+    known: lines that were read already, kept from one call to the next. It is emptied when somebody changed the dictionary
+    again: the learned foods that were found again so far. It is added to
+
+    Returns (how many changed, the ids of those that couldn't be read).
+    """
+    stamp = "SELECT value FROM settings WHERE key='vocab_stamp'"
+    if known.get(None) != con.execute(stamp).fetchone()[0]:
+        known.clear()
+    vocab, changed, failed = Vocab(con).as_new(con, again), 0, []
+    for rid in ids:
+        con.execute("SAVEPOINT one_recipe")
+        try:
+            changed += reread(con, rid, vocab, known)
+        except (sqlite3.OperationalError, MemoryError):
+            raise  # a full disk, for example: that isn't about this recipe, and would be the same for all the others
+        except Exception:
+            log.exception("Recipe %s couldn't be read again, and stays as it was", rid)
+            con.execute("ROLLBACK TO one_recipe")
+            failed.append(rid)
+            known.clear()  # what it learned is gone again
+            vocab = Vocab(con).as_new(con, again)
+        con.execute("RELEASE one_recipe")
+        again |= vocab.learned
+    known[None] = con.execute(stamp).fetchone()[0]
+    return changed, failed
+
+
+def finish(con):
+    """What is left to do once every recipe was read again: the search index, foods nobody uses, and the mark for is_due()."""
     con.execute("DELETE FROM recipe_fts WHERE rowid NOT IN (SELECT id FROM recipes)")
-    learned = len(vocab.foods) - foods_before
     forget_unused(con)
     con.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('data_version', ?)", (str(VERSION),))
-    progress(len(ids), len(ids))
-    return {"recipes": len(ids), "changed": changed, "learned": learned}
+
+
+def search_again(con):
+    """Make the search index from nothing, for when it is damaged or something is missing in it."""
+    con.execute("DROP TABLE IF EXISTS recipe_fts")
+    con.execute(db.FTS)
+    for row in con.execute("SELECT id FROM recipes ORDER BY id").fetchall():
+        index(con, row["id"])
 
 
 def names_now(con):

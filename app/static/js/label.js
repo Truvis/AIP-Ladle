@@ -46,7 +46,7 @@ export function rounded(name, value) {
 
 /**
  * @param {{facts: Record<string, number>, source: string, share: number, left_out: string[]}} nutrition From the server.
- * @param {{servings?: number, yield_text?: string}} recipe
+ * @param {{servings?: number, whole?: boolean}} recipe whole: the numbers are for all of it, without a serving to compare
  */
 export function nutritionLabel({ facts }, recipe) {
   const line = ([name, text, unit, level]) => {
@@ -57,7 +57,7 @@ export function nutritionLabel({ facts }, recipe) {
       'tr',
       { class: `level-${level}` },
       h('th', { scope: 'row' }, level ? text : h('b', text), ` ${value} ${unit}`),
-      h('td', DAILY[name] ? h('b', `${daily}%`) : ''),
+      h('td', DAILY[name] && !recipe.whole ? h('b', `${daily}%`) : ''),
     )
   }
   const count = recipe.servings && `${Math.round(recipe.servings * 10) / 10} servings per recipe`
@@ -68,20 +68,28 @@ export function nutritionLabel({ facts }, recipe) {
     count && h('p', count),
     h(
       'p.serving',
-      h('b', 'Serving size'),
-      h('b', recipe.servings ? `1/${Math.round(recipe.servings * 10) / 10} of the recipe` : '1 serving'),
+      h('b', recipe.whole ? 'Numbers for' : 'Serving size'),
+      h(
+        'b',
+        recipe.whole
+          ? 'The whole recipe'
+          : recipe.servings
+            ? `1/${Math.round(recipe.servings * 10) / 10} of the recipe`
+            : '1 serving',
+      ),
     ),
-    h('p.amount', h('b', 'Amount per serving')),
+    h('p.amount', h('b', recipe.whole ? 'Amount in all of it' : 'Amount per serving')),
     facts.calories !== undefined &&
       h('p.calories', h('span', 'Calories'), h('span', String(rounded('calories', facts.calories)))),
     h(
       'table',
-      h('thead', h('tr', h('th', { class: 'sr-only' }, 'Nutrient'), h('th', '% Daily Value*'))),
+      h('thead', h('tr', h('th', { class: 'sr-only' }, 'Nutrient'), !recipe.whole && h('th', '% Daily Value*'))),
       h('tbody', LINES.map(line)),
     ),
-    h(
-      'p.daily',
-      '* The % Daily Value tells you how much a nutrient in a serving contributes to a daily diet. 2,000 calories a day is used for general nutrition advice.',
-    ),
+    !recipe.whole &&
+      h(
+        'p.daily',
+        '* The % Daily Value tells you how much a nutrient in a serving contributes to a daily diet. 2,000 calories a day is used for general nutrition advice.',
+      ),
   )
 }

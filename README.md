@@ -6,27 +6,168 @@ Everything it needs is in its Docker image, and everything you add is in one dat
 
 ## Quick start
 
-You need [Docker](https://docs.docker.com/get-docker/) with Compose, about 3 GB of disk, and 1 GB of free memory. It runs on PCs and servers (amd64) and on a 64-bit Raspberry Pi (arm64).
+You need Docker with Compose, about 3 GB of disk, and 1 GB of free memory. It runs on PCs and servers (amd64) and on a 64-bit Raspberry Pi (arm64).
 
 ### 1. Start it
 
-```sh
-git clone https://github.com/Truvis/AIP-Ladle.git
-cd AIP-Ladle
-docker compose up -d --build
+**With Dockhand, Portainer, Dockge or something like it:** make a new stack called `ladle`, paste the compose file, paste the settings as its environment variables, and deploy.
+
+**On the command line:** put the two in an empty folder as `docker-compose.yml` and `.env`, and run `docker compose up -d`.
+
+The compose file:
+
+```yaml
+# Ladle, ready to paste into Dockhand, Portainer, or a file called docker-compose.yml. It needs nothing else beside it.
+# Every ${...} is a setting with its default. Change one in the environment of the stack, not here.
+services:
+  ladle:
+    image: ghcr.io/truvis/aip-ladle:latest
+    build: https://github.com/Truvis/AIP-Ladle.git#main # only used when the image can't be downloaded
+    container_name: ladle
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8000"
+    volumes:
+      - ladle-data:/data
+    environment:
+      TZ: ${TZ:-America/New_York}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      KEEP_BACKUPS: ${KEEP_BACKUPS:-7}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+      MAX_IMPORT_MB: ${MAX_IMPORT_MB:-2000}
+      # How many pages are read at the same time. auto: what the processor and memory are good for
+      WORKERS: ${WORKERS:-auto}
+      # The browser below. BROWSER_URL=off is to do without it.
+      BROWSER_URL: ${BROWSER_URL:-http://browser:3000}
+      ALLOW_PRIVATE_URLS: ${ALLOW_PRIVATE_URLS:-false}
+      # true: never contact anything outside your own network. See "Without internet" in the README.
+      OFFLINE: ${OFFLINE:-false}
+      # Optional. Anything set here is locked in the Settings page.
+      SITE_NAME: ${SITE_NAME:-}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_URL: ${AI_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_KEY: ${AI_KEY:-}
+      MAIL_METHOD: ${MAIL_METHOD:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURITY: ${SMTP_SECURITY:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MS_TENANT: ${MS_TENANT:-}
+      MS_CLIENT_ID: ${MS_CLIENT_ID:-}
+      MS_CLIENT_SECRET: ${MS_CLIENT_SECRET:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      SITE_URL: ${SITE_URL:-}
+    # It can write to its data and to /tmp, can't run anything from there, and has none of the rights that root would have
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev
+    pids_limit: 300
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # A real browser with a window on a screen in memory, for recipe sites that refuse a plain request. It has no access to Ladle's
+  # data and isn't reachable from outside. To do without it, see "Sites that refuse" in the README.
+  browser:
+    image: ghcr.io/truvis/aip-ladle-browser:latest
+    build: https://github.com/Truvis/AIP-Ladle.git#main:browser
+    container_name: ladle-browser
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-America/New_York}
+      ALLOW_PRIVATE_URLS: ${ALLOW_PRIVATE_URLS:-false}
+      # off: run it "headless". That saves some memory, and more sites refuse it.
+      WINDOW: ${BROWSER_WINDOW:-on}
+      TABS: ${BROWSER_TABS:-auto}
+    # What sites want remembered, such as that you answered them, so that a restart doesn't undo it
+    volumes:
+      - ladle-browser:/state
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 2g
+    pids_limit: 500
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Optional local AI. It only starts with COMPOSE_PROFILES=ai among the settings.
+  # Then download a model once:  docker exec ladle-ollama ollama pull gemma3:4b
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ladle-ollama
+    profiles: [ai]
+    restart: unless-stopped
+    volumes:
+      - ollama-data:/root/.ollama
+
+volumes:
+  ladle-data:
+  ladle-browser:
+  ollama-data:
 ```
 
-The first build takes a few minutes, because it downloads Chromium. After that it starts in seconds.
-
-**Without building anything**, with the images that GitHub makes from this repository:
+The settings. All of them are optional, so this can also be left out. `PORT` and `TZ` are the two to look at:
 
 ```sh
-mkdir ladle && cd ladle
-curl -o docker-compose.yml https://raw.githubusercontent.com/Truvis/AIP-Ladle/main/docker-compose.release.yml
-docker compose up -d
+# Settings for Ladle. Every line is optional. Remove the # in front of one to use it.
+
+# Where the site listens on your server: http://<your-server>:8080
+PORT=8080
+# Your time zone, for the nightly backup and for what "today" is
+TZ=America/New_York
+# true only when a reverse proxy with HTTPS (Caddy, Traefik, Nginx) sits in front
+TRUST_PROXY=false
+# The address people open, for the links in mail
+# SITE_URL=https://recipes.example.com
+
+# How many nightly backups to keep. 0 turns them off.
+KEEP_BACKUPS=7
+# The largest photo or file, and the largest export of another recipe app, in MB
+MAX_UPLOAD_MB=20
+MAX_IMPORT_MB=2000
+# How many pages are read at the same time. auto: what the processor and memory are good for
+WORKERS=auto
+
+# true: never contact anything outside your own network
+OFFLINE=false
+# true: also import from recipe sites on your own network
+ALLOW_PRIVATE_URLS=false
+
+# The browser for sites that refuse a plain request. BROWSER_URL=off does without it, BROWSER_WINDOW=off saves some memory.
+# BROWSER_URL=off
+# BROWSER_WINDOW=off
+# BROWSER_TABS=auto
+
+# From here on, everything can also be set in the app, under Settings. What is set here can't be changed there.
+# SITE_NAME=Our Kitchen
+
+# AI with imports. AI_PROVIDER is ollama, openai or anthropic. COMPOSE_PROFILES=ai also starts Ollama beside Ladle.
+# COMPOSE_PROFILES=ai
+# AI_PROVIDER=ollama
+# AI_URL=http://ollama:11434
+# AI_MODEL=gemma3:4b
+# AI_KEY=
+
+# A mail server. SMTP_SECURITY is starttls, ssl or none.
+# MAIL_FROM=recipes@example.com
+# SMTP_HOST=smtp.example.com
+# SMTP_PORT=587
+# SMTP_SECURITY=starttls
+# SMTP_USER=
+# SMTP_PASSWORD=
+
+# Or Exchange Online (Microsoft 365), which doesn't take a password from programs
+# MAIL_METHOD=microsoft
+# MS_TENANT=
+# MS_CLIENT_ID=
+# MS_CLIENT_SECRET=
 ```
 
-If that says `denied`, the images aren't public. Use the first way.
+- **The images** are made by GitHub from this repository. If they can't be downloaded (`denied`), Docker builds them from the same repository instead. That takes a few minutes, because it downloads Chromium.
+- **Do you have Ladle already?** Docker names the data after the stack or folder. Run `docker volume ls`: with `aip-ladle_ladle-data` in that list, call the new stack `aip-ladle`, or it starts empty. First stop the old one with `docker compose down`, **without** `-v`, because two containers can't both be called `ladle`.
+- **From a copy of this repository:** `git clone https://github.com/Truvis/AIP-Ladle.git && cd AIP-Ladle && docker compose up -d --build`
 
 ### 2. Create your account
 
@@ -51,13 +192,7 @@ Then press **Add recipe** and paste a link, or up to 5,000 at once. Coming from 
 
 ### 4. Change the port, or anything else about the server
 
-```sh
-cp .env.example .env      # without the repository: make an empty file with this name
-nano .env                 # for example PORT=1111 and TZ=America/Chicago
-docker compose up -d
-```
-
-Every line is optional. All of them are under [Settings for the server](#settings-for-the-server).
+Change it in the environment of the stack, for example `PORT=1111`, and deploy the stack again. On the command line, change `.env` and run `docker compose up -d`. What each setting does is under [Settings for the server](#settings-for-the-server).
 
 ### 5. Reach it from outside
 
@@ -73,7 +208,7 @@ Run these in the folder with `docker-compose.yml`.
 | Read what went wrong | `docker compose logs --tail 100 ladle` |
 | Stop it, and start it again | `docker compose stop`, `docker compose start` |
 | Update, when you cloned it | `git pull && docker compose up -d --build` |
-| Update, with the images from GitHub | `docker compose pull && docker compose up -d` |
+| Update, with the images from GitHub | `docker compose pull && docker compose up -d`, or **Pull** and **Deploy** in Dockhand or Portainer |
 | Copy the backups out | `docker compose cp ladle:/data/backups ./backups` |
 
 **Never run `docker compose down -v`.** The `-v` deletes your recipes.
@@ -97,11 +232,11 @@ Still stuck? [Open an issue](https://github.com/Truvis/AIP-Ladle/issues), with w
 - **Using it:** [Adding recipes](#adding-recipes) · [Tags, steps and nutrition](#tags-unclear-steps-and-nutrition) · [Substitutes](#substitutes) · [Sharing collections](#sharing-collections) · [Downloading and mailing](#downloading-and-mailing) · [The pattern behind the pages](#the-pattern-behind-the-pages)
 - **People:** [Households](#households) · [People](#people) · [Who can see and do what](#who-can-see-and-do-what)
 - **Looking after it:** [Tools](#tools) · [Backups](#backups) · [Updating](#updating) · [The databases](#the-databases) · [Standard names](#standard-names)
-- **Changing the code:** [Trying it without Docker](#trying-and-testing-it-without-docker) · [How it is built](#changing-the-code)
+- **Changing the code:** [How it is tested](#how-it-is-tested) · [Trying it without Docker](#trying-and-testing-it-without-docker) · [How it is built](#changing-the-code)
 
 ## Settings for the server
 
-These go in `.env`, next to `docker-compose.yml`. Every one is optional. After a change, run `docker compose up -d` again.
+These go in the environment of the stack, or in `.env` next to `docker-compose.yml`. Every one is optional. After a change, deploy the stack again, or run `docker compose up -d`.
 
 Two containers start: Ladle, and the browser for sites that refuse a plain request. Starting only the Ladle image with `docker run` leaves the browser out, and those sites then can't be opened.
 
@@ -123,6 +258,7 @@ Two containers start: Ladle, and the browser for sites that refuse a plain reque
 | `MAIL_METHOD`, `MS_TENANT`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | | For Exchange Online: set `MAIL_METHOD=microsoft` and the three values of the app, see Mail with Microsoft 365 below. `MAIL_FROM` is the mailbox |
 | `BROWSER_TABS` | auto | How many pages the browser container has open at the same time, 1 to 4. Each takes up to 400 MB of memory |
 | `BROWSER_WINDOW` | on | `off` runs the browser container without a window. That saves some memory, and more sites refuse it |
+| `COMPOSE_PROFILES` | | `ai` also starts Ollama beside Ladle, for AI on your own computer |
 | `SITE_URL` | | The address people open, for links in mail, such as https://recipes.example.com |
 | `DATA_DIR` | /data | Only for running without Docker |
 
@@ -147,7 +283,7 @@ Only the first build needs a connection. To run Ladle on a machine that has none
 ```sh
 # on a computer with internet
 docker compose build ladle
-docker save ladle:1.15.0 | gzip > ladle-image.tar.gz
+docker save ladle:1.17.0 | gzip > ladle-image.tar.gz
 # on the server, in the folder with docker-compose.yml and an .env with OFFLINE=true
 docker load < ladle-image.tar.gz
 docker compose up -d --no-build ladle
@@ -211,8 +347,21 @@ Before saving, Ladle looks whether the recipe is already here, by its link and b
 ## Tags, unclear steps and nutrition
 
 - **Every ingredient gets a tag**, and so does the way of cooking (baked, grilled, simmered and so on), which is read from the steps. An ingredient the dictionary doesn't know is learned and tagged too, and listed under **Settings, Standard names, To check**. Staples such as salt and oil are tagged and can be searched for, but aren't shown among the main tags.
+- **Course and cuisine** come from the site when it gives them, and otherwise from the name of the dish and what goes in. What a dish is goes with what the site says: a smoothie that it calls breakfast is a drink too, and "American", which many sites put on everything, doesn't keep a pad thai from being Thai.
+- **The way of cooking** is the main one. Melting butter in the microwave, searing meat for the slow cooker and a last minute under the broiler don't count.
+- **Diets** are never guessed. They only come from the site, and one that can't be right is left off: "vegan" with three eggs, or "gluten-free" with wheat flour. The recipe says so under Tags. That is no promise that the others are right: with an allergy, read the ingredients.
+- **Made of plants.** Vegan cheese, sausage, butter, milk and the like have tags of their own, so a search without cheese finds the recipes with vegan cheese.
+- **How good is it?** In a list of 600 names of recipes that weren't used for making the rules, about 15 got a course that was plainly wrong. Of 125 cuisines that Ladle added to 920 real recipes, one or two were doubtful. You can change every tag, and a tag that you take off stays off.
 - **A recipe page shows the recipe**, without guesses or remarks. Below a step are the amounts of what it uses, and the part of the notes it points to, but only where the recipe itself makes that certain: "mix the sauce ingredients" shows them if the list has a heading "Sauce". AI can put such headings on, see Tools.
-- **Nutrition** comes from the site when it has any. Otherwise it is added up from the ingredients, by what is in the recipe and how much, with a table of what 100 g of each food contains and what a cup or one of it weighs. The values are from the official food tables of seven countries, which are in the image. Most foods have an entry of their own; the others use the closest one or a mix of several, and say so. It is a guide, not something to rely on for a medical diet. Recipes can be filtered and sorted by protein, fiber, calories and the rest.
+- **Nutrition** comes from the site when it has any. Otherwise it is an estimate: the ingredients are added up, with a table of what 100 g of each food contains and what a cup or one of it weighs. The values are from the official food tables of seven countries, which are in the image. They are for the food in general, not for a brand. Most foods have an entry of their own; the others use the closest one or a mix of several, and say so. Recipes can be filtered and sorted by protein, fiber, calories and the rest.
+- **How sure the numbers are** is on the page:
+  - An estimate says between what numbers the calories probably are. Ingredients that are weighed make that range smaller than "2 onions" do.
+  - When something that matters can't be counted, such as "1 recipe pizza dough", there are no numbers. The page says what is missing and how to write it down.
+  - When a recipe doesn't say how many it serves, the label is for the whole recipe, and the page asks for the servings. Only when its own words say it, such as "divide among 4 bowls", or it has 4 pork chops, is one serving worked out from that.
+  - Salt to taste and toppings without an amount are left out, and named below the label.
+  - Recipe sites mostly have their numbers estimated by a program too. When one says less than half or more than twice what the ingredients add up to, the page warns you, and one press uses the ingredients instead. Numbers that can't be true, such as 2 calories for a slice of bread, aren't used.
+- **What the steps say counts too**: most of the oil for deep-frying stays in the pan, salt in the pasta water stays in the water, and alcohol cooks off as in USDA's table of retention factors. Vitamins and minerals aren't shown.
+- **How close is it?** In a test with 505 recipes of real sites, the middle one of the estimates was 2% above its site. Two in three were within 20%, and 93 in 100 within half or twice as many. For comparison, the label of a package may be off by 20% in the US. The large differences were mostly other servings or a mistake of the site. It is a guide, not something to rely on for a medical diet.
 - **Changing nutrition.** Under **Settings, Nutrition** an admin can look up every food, see where its values are from, and change them for all recipes. For one recipe, **Edit nutrition** in its menu chooses between the site's numbers, those from the ingredients, and your own. If AI is on, it looks up foods that the table doesn't have. Answers that can't be true, such as more than 100 g of fat in 100 g, are thrown away.
 - **What each ingredient adds** stands next to the label, in the section Nutrition under the recipe.
 
@@ -228,7 +377,7 @@ The list has about 2,150 substitutes for 810 foods. Under **Settings, Substitute
 
 ## The databases
 
-**Settings, Food databases** shows what is in the dictionary, the food tables and the list of substitutes, with every source, its edition and its terms.
+**Settings, Food tables** shows what is in the dictionary, the food tables and the list of substitutes, with every source, its edition and its terms.
 
 **Which nutrition table comes first** is a choice there, with a note on each:
 
@@ -343,8 +492,10 @@ Under **Settings, Tools**, for admins. It starts with a list of what could be be
 | Their page hasn’t been opened since they were added | An older version of Ladle added them, and read less from a page than this one | **Open … original pages again** |
 | The site turned Ladle away | It only lets people in | **Open in Ladle**, and answer what the site asks |
 | The page couldn’t be opened | It was removed, or the site is gone | Type it in, or let AI estimate it |
-| Their page doesn’t say | Many blogs leave out servings and times | Type it in. Ladle suggests a number from the steps or the amount of food |
-| It isn’t known how many they serve | So the nutrition can't be divided | Fill in the servings, and the nutrition follows |
+| Their page doesn’t say | Many blogs leave out servings and times | Type it in. Ladle says what it knows, such as the weight and calories of the whole dish. It only suggests a number when the recipe says it in other words |
+| It isn’t known how many they serve | The page has the numbers for the whole recipe | Fill in the servings, and the rest follows |
+| It isn’t clear how much goes in of something that matters | "1 recipe pizza dough", or "cheese" | Write down what it weighs |
+| The site says less than half, or more than twice, of what the ingredients add up to | The site's program skipped something, or counts other servings | **Use the ingredients** for one or for all, if the servings are right |
 | Nothing is known about some of the foods | The food tables don't have them | Fill in what 100 g contains, once for all recipes |
 | A step names a mixture, and the list doesn’t say what is in it | "Add the sauce", without a heading "Sauce" | Put the heading in, or let AI write the step out |
 | One serving would have over 1,400 calories | The site counts a whole cake as one serving | Say how many it serves |
@@ -352,7 +503,7 @@ Under **Settings, Tools**, for admins. It starts with a list of what could be be
 
 | Tool | What it does |
 |---|---|
-| Recalculate tags and nutrition | Uses only what is already saved here, and opens no websites. Applies newer tags, names, nutrition and hints to everything you have. This also happens by itself after an update that needs it |
+| Full rebuild | Works everything out again from the text of each recipe: ingredients, tags, nutrition and hints. It also makes the search index from nothing, makes lost small pictures again, clears loose ends and looks for damage. It makes a backup first, without pictures, which is under **Settings, Backup** afterwards. What people typed stays as it is, and no website is opened. Everybody can go on using the site, and after a restart it goes on where it was. 6,000 recipes take one to three minutes |
 | Get missing data from the original websites | The one to use for better data after an update. Gets what is missing, such as notes, a photo or nutrition, from each recipe's own page. It also completes a list that is only half of what the page has, unless somebody changed that list here. Each page is read once. **Open the page of every recipe** reads them all again, which is worth it after an update that reads pages better. Afterwards **Which ones, and why** lists the pages that didn't work; those that ask for a person can be opened there |
 | Improve recipes with AI | Goes through all recipes, fills gaps and writes unclear steps out in full. Changes with a warning, such as a new number, always wait for your approval |
 | Restore from a backup | Started under Settings, Backup |
@@ -436,14 +587,17 @@ What Ladle does by itself:
 - Every page, file and text has a limit on how long and how large it may be to work on, so that none can keep the server busy for hours. Uploads stop while there is still room on the disk for the database and its backup.
 - Both containers run without rights of the system, on a read-only disk. The browser container has no access to your data.
 
-#### The security review
+### The security reviews
 
-For 1.14.0 the whole code went through a deep security review, done by Claude, an AI, for the project. It was not an audit by an independent company. It had two parts:
+The whole code went through a deep security review for 1.14.0, and through further rounds for 1.15.0, 1.16.0 and 1.17.0. They were done by Claude, an AI, for the project. They are not an audit by an independent company. What was done:
 
-- **Everything that somebody can type, paste, upload or send**, signed in or not: each address of the server, each kind of file, recipe pages, pictures, links, names, searches, mail settings and backups. Thousands of nonsense requests were sent to every address, as well as text and pages that are made to be slow.
-- **The rest of the code**: who may see and change what, passwords and sessions, what the database is asked, what is written into pages, documents and mails, requests that go out, the browser container, the browser extension, the Docker files and the build on GitHub.
+- **Everything that somebody can type, paste, upload or send**, signed in or not: each address of the server, each kind of file, recipe pages, pictures, links, names, searches, mail settings and backups.
+- **An intruder with an account.** One person keeps something private in every corner of the site. Then a stranger, somebody of another household, somebody of the same household and another member try every address there is, with every number there is. None of them may see a word of it, and nothing may change. This runs with every change, and new addresses are included by themselves.
+- **Nonsense**: thousands of requests to every address, as a guest, a member, a manager and an admin. A refusal is fine, an error on the server is not.
+- **Text and pages made to be slow**, for everything that reads text. Each stops at a limit.
+- **The rest of the code**: passwords and sessions, what the database is asked, what is written into pages, documents and mails, requests that go out, the browser container, the browser extension, the Docker files and the build on GitHub.
 
-What it found was fixed, and each finding has a test in `tests/test_security.py` that runs with every change:
+What was found is fixed, and has a test that runs with every change:
 
 | Found | Now |
 |---|---|
@@ -454,6 +608,9 @@ What it found was fixed, and each finding has a test in `tests/test_security.py`
 | Uploads could fill the disk until nothing could be saved any more | They stop while there is room left |
 | Kinds of picture files that no photo comes as were opened too | Only photos and the usual kinds of pictures are |
 | The version could be read without an account | Only who is signed in sees it |
+| Two backups at the same moment wrote into one file, which left a damaged one for the rest of the day | Each has a file of its own, and a damaged backup is made again |
+| One recipe that couldn't be read stopped the work after an update | It is left as it was and listed, and the others go on |
+| Who saved last silently replaced what somebody else had just written in the same recipe | The second one is asked first, and both versions are kept |
 
 Found something yourself? Please write to the address at the end of this page rather than opening a public issue.
 
@@ -495,11 +652,31 @@ docker compose start ladle
    - from a zip: put the new files over the old ones, then `docker compose up -d --build`
 3. Open **Settings, About**. It shows the version that is running, and what changed.
 
-Your data stays in the volume `ladle-data`, and an older database is brought up to date when the app starts. After an update that reads recipes better, the first start takes up to a minute for a library of a few thousand. Ladle never looks for a new version by itself.
+Your data stays in the volume `ladle-data`, and an older database is brought up to date when the app starts. After an update that reads recipes better, your recipes are gone over once in the background. That takes a minute or two for a few thousand, and the site can be used meanwhile. Ladle never looks for a new version by itself.
 
 Settings that you have in `.env` stay as they are. If you changed `docker-compose.yml` itself, such as the port, put that in `.env` instead, so an update doesn't undo it.
 
-## Trying and testing it without Docker
+## How it is tested
+
+There are about 1,260 automatic tests. They run in about 15 minutes, and all of them have to pass before a version is released.
+
+| What | How |
+|---|---|
+| Every feature in a real browser | More than 130 tests press the buttons in Chrome, on a computer and at the size of a phone: adding, cooking, planning, shopping, sharing, settings |
+| Reading recipe pages | Recipes from 664 sites were compared with what is known to be right, and 1,170 saved pages have to give the same result after each change to the reader |
+| Files | Exports of other recipe apps, PDF, Word, text, photos, and each kind of backup, there and back again |
+| Tags | 920 recipes of real sites and 1,300 other names, one kind of tag at a time |
+| Nutrition | Estimates were compared with the numbers that 505 published recipes give |
+| A large library | 5,900 recipes, with several people using it during a full rebuild. Nobody got an error, and saving took under a second |
+| Two things at once | Three people at random deleting, merging, renaming, restoring and saving during a rebuild, and then a look at whether everything in the database still fits together |
+| When the power goes | The server was killed 23 times at random moments of one full rebuild. The database was sound each time, and the rebuild ended by itself |
+| What nobody plans for | Pressing Save twice, saving offline, signing out in another window, a recipe that is deleted while somebody changes it, a full disk, a damaged backup |
+| Updating | From earlier versions with their data, which has to come out as if it had been added today |
+| Who may do what | Each address as a guest, member, manager and admin. See [the security reviews](#the-security-reviews) |
+
+Not covered: sites that change tomorrow, recipes in languages other than English beyond the basics, and phones and browsers other than Chrome. If something goes wrong there, [open an issue](https://github.com/Truvis/AIP-Ladle/issues).
+
+### Trying and testing it without Docker
 
 ```sh
 pip install -r requirements.txt -r requirements-dev.txt

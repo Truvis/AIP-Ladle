@@ -23,8 +23,13 @@ from contextlib import contextmanager
 
 from . import config
 
+# The search index, which upkeep.search_again() makes from nothing when it is damaged
+FTS = """CREATE VIRTUAL TABLE IF NOT EXISTS recipe_fts USING fts5(
+  title, description, ingredients, tags, notes, tokenize='porter unicode61 remove_diacritics 2')"""
+
 # Every statement is safe to run again, so this also adds missing tables when the app is updated.
-SCHEMA = """
+SCHEMA = (
+    """
 -- Changes made under Settings. The value is JSON. Anything missing uses DEFAULTS below.
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
@@ -263,8 +268,9 @@ CREATE TABLE IF NOT EXISTS pantry(
   PRIMARY KEY(household_id, food_id));
 
 -- Text search. rowid is the recipe's id. Filled by upkeep.index(). "porter" makes "roasting" find "roast".
-CREATE VIRTUAL TABLE IF NOT EXISTS recipe_fts USING fts5(
-  title, description, ingredients, tags, notes, tokenize='porter unicode61 remove_diacritics 2');
+"""
+    + FTS
+    + """;
 
 -- Links and files waiting to be added, and what became of them (see batch.py)
 -- kind: url, page, photo, archive (an export of another app) or recipe (one out of such an export)
@@ -369,12 +375,17 @@ CREATE TABLE IF NOT EXISTS sent_mail(
 
 -- What one serving contains (see nutrition.py). A column is NULL when that fact isn't known.
 -- source: site, person, ai or estimate. '' when an estimate was tried but too much was unknown.
--- share: the part of the ingredients that an estimate counted. left_out: JSON list with the others.
+-- share: the part of the ingredients that an estimate counted. left_out: JSON list with the others. nutrition.read() says what
+-- the rest is for.
 CREATE TABLE IF NOT EXISTS nutrition(
   recipe_id INTEGER PRIMARY KEY REFERENCES recipes(id) ON DELETE CASCADE,
   source TEXT NOT NULL,
   share REAL NOT NULL DEFAULT 1,
   left_out TEXT NOT NULL DEFAULT '[]',
+  missing TEXT NOT NULL DEFAULT '[]',
+  whole TEXT NOT NULL DEFAULT '',
+  basis TEXT NOT NULL DEFAULT '',
+  low REAL, high REAL, counted REAL, people REAL,
   calories REAL, fat REAL, saturated_fat REAL, trans_fat REAL, cholesterol REAL, sodium REAL,
   carbs REAL, fiber REAL, sugar REAL, added_sugar REAL, protein REAL);
 
@@ -424,6 +435,7 @@ CREATE TABLE IF NOT EXISTS different(
   other INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
   PRIMARY KEY(one, other));
 """
+)
 
 # A mark that changes with every change to the dictionary, so that it only has to be read again then (see vocab.Vocab).
 # It is random rather than a count: a change that is undone afterwards must not leave a mark that comes up again later.
@@ -468,6 +480,13 @@ NEW_COLUMNS = [
     ("recipes", "looked_at", "TEXT NOT NULL DEFAULT ''"),  # 1.9
     ("collections", "share_token", "TEXT"),  # 1.12
     ("collection_recipes", "added_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),  # 1.12
+    ("nutrition", "missing", "TEXT NOT NULL DEFAULT '[]'"),  # 1.16
+    ("nutrition", "whole", "TEXT NOT NULL DEFAULT ''"),  # 1.16
+    ("nutrition", "basis", "TEXT NOT NULL DEFAULT ''"),  # 1.16
+    ("nutrition", "low", "REAL"),  # 1.16
+    ("nutrition", "high", "REAL"),  # 1.16
+    ("nutrition", "counted", "REAL"),  # 1.16
+    ("nutrition", "people", "REAL"),  # 1.16
 ]
 
 # Settings an admin can change, and what they are until then. The type of the default decides the type kept.
@@ -550,7 +569,7 @@ def init():
     from . import (
         nutrition,
         substitutes,
-        upkeep,
+        tools,
         vocab,
     )  # here, because imports would otherwise go round in a circle
 
@@ -564,8 +583,7 @@ def init():
         vocab.seed(con)
         nutrition.load_own(con)
         substitutes.load(con)
-        if upkeep.is_due(con):
-            upkeep.rebuild(con)
+        tools.after_update(con)
 
 
 def upgrade(con):
